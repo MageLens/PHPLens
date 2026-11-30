@@ -154,6 +154,54 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report succeeds
     assert.match(f.execute('bin/finalize.cjs').stderr, /Original deployment inputs changed/);
 });
 
+function browserCounters(f) {
+    const original = path.join(f.root, 'src/custom/plugins/Probe/src/Resources/app/storefront/src/main.js');
+    const sandbox = {};
+    vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app/custom/plugins/Probe/src/Resources/app/storefront/src/main.js'), 'utf8'), sandbox);
+    return {original, counters: sandbox.__coverage__};
+}
+
+test('JavaScript reports drop stale test records and keep unvisited scoped files at zero', t => {
+    const f = prepared(t, 'cypress');
+    const {original, counters} = browserCounters(f);
+    const stale = counters[original];
+    for (const file of ['src/custom/plugins/Probe/src/Test/helper.js', 'src/custom/plugins/Probe/src/example.cy.js', 'cypress/e2e/example.cy.js']) {
+        counters[path.join(f.root, file)] = {...stale, path: path.join(f.root, file)};
+    }
+    f.write('.nyc_output/out.json', counters);
+    const result = f.execute('bin/report-browser.cjs');
+    assert.equal(result.status, 0, result.stderr);
+    const summary = f.read('coverage/js/coverage-summary.json');
+    const scoped = f.read('coverage/javascript-scope.json').included.map(entry => path.join(f.root, 'src', entry.path));
+    assert.deepEqual(Object.keys(summary).sort(), [...scoped, 'total'].sort());
+    assert.ok(summary[original].statements.covered > 0);
+    for (const file of scoped.filter(file => file !== original)) assert.equal(summary[file].statements.covered, 0, file);
+    assert.deepEqual(Object.keys(f.read('.nyc_output/out.json')).sort(), [...scoped].sort());
+});
+
+test('JavaScript reports reject coverage outside the scope, stale counters and unexecuted required files', t => {
+    const f = prepared(t, 'cypress');
+    const {original, counters} = browserCounters(f);
+    const outside = path.join(f.root, 'src/vendor/unexpected.js');
+    f.write('.nyc_output/out.json', {[outside]: {...counters[original], path: outside}});
+    assert.match(f.execute('bin/report-browser.cjs').stderr, /Browser coverage outside the discovered scope/);
+    f.write('.nyc_output/out.json', {[original]: {...counters[original], statementMap: {}}});
+    assert.match(f.execute('bin/report-browser.cjs').stderr, /instrumentation is stale/);
+    const scope = f.read('coverage/javascript-scope.json');
+    f.write('coverage/javascript-scope.json', {...scope, requiredExecuted: ['custom/plugins/Probe/src/Resources/app/administration/src/main.js']});
+    f.write('.nyc_output/out.json', counters);
+    assert.match(f.execute('bin/report-browser.cjs').stderr, /Required JavaScript asset did not execute/);
+});
+
+test('rebuilding a Playwright report does not count its generated aggregate twice', t => {
+    const f = prepared(t, 'playwright');
+    f.write('.nyc_output/playwright-example.json', browserCounters(f).counters);
+    assert.equal(f.execute('bin/report-browser.cjs').status, 0);
+    const first = fs.readFileSync(path.join(f.root, 'coverage/js/coverage-final.json'), 'utf8');
+    assert.equal(f.execute('bin/report-browser.cjs').status, 0);
+    assert.equal(fs.readFileSync(path.join(f.root, 'coverage/js/coverage-final.json'), 'utf8'), first);
+});
+
 test('missing PHP scope fails before replacing previous evidence', t => {
     const f = prepared(t);
     const run = f.read('coverage/run.json');
