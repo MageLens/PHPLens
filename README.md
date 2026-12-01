@@ -1,5 +1,5 @@
 <!--
-Copyright (c)  MageLens
+Copyright (c)  PHPLens
 SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
@@ -59,6 +59,21 @@ COMPOSE_PROJECT_NAME=client-shop ./bin/application-compose exec -T db \
 For a restored Storefront the installer adds a local URL while preserving its existing domains. If it lists multiple candidates, repeat the command with `--domain-id ID` to select the source language, currency and sales channel. The database must match the project's locked core migrations. For an interrupted database initialization, restore a complete backup or start a separate checkout with a new project and empty volume. After an interrupted download, reuse the same checkout and command. If a hard interruption left `.runtime/workflow.lock`, check for a running installer and setup container before removing that empty lock directory.
 
 Container and tooling versions are pinned in `dependencies.yaml`. The Shopware coverage path is under qualification; release readiness requires the Shopware coverage workflow to pass for both runners.
+
+## Parse a Twig template
+
+The parser uses the local Shopware application's Twig environment. Install the development package from GitHub in the running shop:
+
+```bash
+./bin/composer config repositories.twig-code-coverage '{"type":"vcs","url":"https://github.com/MageLens/TwigCodeCoverage.git"}'
+./bin/composer require --dev --prefer-dist --no-scripts --minimal-changes magelens/twig-code-coverage:dev-main
+```
+
+Pass a file path relative to `src/`. The command prints source units and their original lines as JSON.
+
+```bash
+./bin/parse-twig custom/plugins/CustomBlog/src/Resources/views/storefront/page/blog/index.html.twig
+```
 
 ## Run browser tests with coverage
 
