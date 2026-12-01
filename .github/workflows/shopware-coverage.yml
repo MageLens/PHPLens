@@ -1,4 +1,4 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -20,7 +20,7 @@ jobs:
         runner: [cypress, playwright]
     env:
       MAGELENS_RUNNER: ${{ matrix.runner }}
-      SHOPWARE_TEST_VERSION: 6.7.16.1
+      SHOPWARE_TEST_VERSION: 6.7.16.2
       SHOPWARE_COVERAGE_ACCEPTANCE: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
