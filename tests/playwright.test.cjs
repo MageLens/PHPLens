@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const Reporter = require('../../playwright/reporter.cjs');
+const Reporter = require('../playwright/reporter.cjs');
 
 test('Playwright report distinguishes failed, skipped and unexecuted tests from passes', t => {
     const cwd = process.cwd();

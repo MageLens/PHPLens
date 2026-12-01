@@ -1,0 +1,88 @@
+# Copyright (c)  MageLens
+# SPDX-License-Identifier: Elastic-2.0
+# License: see LICENSE in the repository root.
+
+# Platform-independent checks. Shopware installation and coverage run in their own workflows.
+name: Checks
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  static:
+    if: github.event.label.name == 'run-ci'
+    name: Static syntax and workflow checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node tests/ci/static.cjs
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
+  integration:
+    if: github.event.label.name == 'run-ci'
+    name: Integration and PHP unit checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run every integration test and reject skipped tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-concurrency=2 --test-reporter=tap tests/*.test.cjs | tee "$RUNNER_TEMP/integration.tap"
+          grep -qx '# fail 0' "$RUNNER_TEMP/integration.tap"
+          grep -qx '# cancelled 0' "$RUNNER_TEMP/integration.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/integration.tap"
+          grep -qx '# todo 0' "$RUNNER_TEMP/integration.tap"
+      - name: PHP unit checks
+        run: |
+          php tests/report-url.test.php
+          # Collection test uses fixed container paths; this runner is disposable.
+          sudo mkdir /coverage /pcov-state
+          sudo chown "$(id -u):$(id -g)" /coverage /pcov-state
+          php tests/collection.test.php
+  isolation:
+    if: github.event.label.name == 'run-ci'
+    name: Compose project isolation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tests/project-isolation.sh
+  copyright:
+    if: github.event.label.name == 'run-ci'
+    name: Copyright and license notices
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm run check:copyright
+        env:
+          COPYRIGHT_BASE: ${{ github.event.pull_request.base.sha }}
+      - run: node --test tests/copyright.test.cjs

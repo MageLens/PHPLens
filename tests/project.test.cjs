@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {isCoverageExcluded, warmupPaths} = require('../../bin/project.cjs');
+const {isCoverageExcluded, warmupPaths} = require('../bin/project.cjs');
 
 test('warm-up visits the homepage and each fixture page once, without assuming an Admin path', () => {
     assert.deepEqual(warmupPaths({}), ['/']);
@@ -25,21 +25,21 @@ test('warm-up rejects malformed lists and paths outside the application origin',
 
 test('coverage exclusions match whole directory names across file types and path separators', () => {
     for (const file of ['Test/fixture.php', 'Setup/Patch/Data/Example.php',
-        'app/code/Acme/Blog/Test/Unit/example.js', 'app/code/Acme/Blog/Setup/example.html',
-        'app/design/frontend/Acme/shop/Test/example.phtml', 'app/design/adminhtml/Acme/admin/Setup/example.js',
-        'C:\\project\\src\\app\\code\\Acme\\Blog\\Test\\fixture.php']) {
+        'plugins/Acme/Blog/Test/Unit/example.js', 'plugins/Acme/Blog/Setup/example.html',
+        'themes/Acme/Shop/Test/example.twig', 'plugins/Acme/Blog/node_modules/package/index.js',
+        'themes/Acme/Shop/tailwind/config.js', 'C:\\project\\src\\plugins\\Acme\\Blog\\Test\\fixture.php']) {
         assert.equal(isCoverageExcluded(file), true, file);
     }
-    for (const file of ['app/code/Acme/Blog/Test.php', 'app/code/Acme/Blog/Setup.php',
-        'app/code/Acme/Blog/TestHelper/example.js', 'app/code/Acme/Blog/SetupTools/example.html']) {
+    for (const file of ['plugins/Acme/Blog/Test.php', 'plugins/Acme/Blog/Setup.php',
+        'plugins/Acme/Blog/TestHelper/example.js', 'plugins/Acme/Blog/SetupTools/example.html']) {
         assert.equal(isCoverageExcluded(file), false, file);
     }
 });
 
 test('Playwright specs and support code cannot inflate application coverage', () => {
-    for (const file of ['custom/plugins/Client/tests/e2e/playwright/cart.spec.js', 'custom/plugins/Client/src/Resources/app/storefront/src/cart.spec.ts',
-        'custom/plugins/Client/src/Resources/app/storefront/src/playwright/support.js']) {
+    for (const file of ['plugins/Client/tests/e2e/playwright/cart.spec.js', 'plugins/Client/assets/cart.spec.ts',
+        'plugins/Client/assets/cart.cy.js', 'plugins/Client/assets/playwright/support.js', 'plugins/Client/assets/cypress/support.js']) {
         assert.equal(isCoverageExcluded(file), true, file);
     }
-    assert.equal(isCoverageExcluded('custom/plugins/Client/src/Resources/app/storefront/src/cart.js'), false);
+    assert.equal(isCoverageExcluded('plugins/Client/assets/cart.js'), false);
 });
