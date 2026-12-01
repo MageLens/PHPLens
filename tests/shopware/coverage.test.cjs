@@ -22,13 +22,65 @@ function workspace(t) {
     return {root, write};
 }
 
-test('defaults select application browser suites and never tooling tests', t => {
-    const f = workspace(t);
+function defaultSuites(f) {
     f.write('src/tests/e2e/cypress/store.cy.ts', '');
     f.write('src/tests/e2e/playwright/admin.spec.ts', '');
+    f.write('src/custom/plugins/Blog/tests/e2e/cypress/nested/blog.cy.js', '');
+    f.write('src/custom/plugins/Blog/tests/e2e/playwright/blog.spec.js', '');
+    // Not default locations: repository tooling, plugin sources and nested plugin folders.
     f.write('tests/shopware/tooling.spec.ts', '');
-    assert.deepEqual(suites.resolve('cypress', {root: f.root}), ['src/tests/e2e/cypress/store.cy.ts']);
-    assert.deepEqual(suites.resolve('playwright', {root: f.root}), ['src/tests/e2e/playwright/admin.spec.ts']);
+    f.write('tests/e2e/cypress/tooling.cy.js', '');
+    f.write('src/custom/plugins/Blog/src/Resources/app/storefront/src/blog.spec.js', '');
+    f.write('src/custom/plugins/Vendor/Blog/tests/e2e/playwright/nested.spec.js', '');
+}
+const defaultCypress = ['src/custom/plugins/Blog/tests/e2e/cypress/nested/blog.cy.js', 'src/tests/e2e/cypress/store.cy.ts'];
+const defaultPlaywright = ['src/custom/plugins/Blog/tests/e2e/playwright/blog.spec.js', 'src/tests/e2e/playwright/admin.spec.ts'];
+
+test('defaults select application and plugin browser suites and never tooling tests', t => {
+    const f = workspace(t);
+    defaultSuites(f);
+    assert.deepEqual(suites.resolve('cypress', {root: f.root}), defaultCypress);
+    assert.deepEqual(suites.resolve('playwright', {root: f.root}), defaultPlaywright);
+});
+
+test('a runner without configured paths uses its defaults, also when only the other runner is configured', t => {
+    const f = workspace(t);
+    defaultSuites(f);
+    f.write('src/acceptance/cart.cy.js', '');
+    f.write('src/acceptance/cart.spec.js', '');
+    for (const config of [{}, {vendorRoots: []}, {tests: {}}]) {
+        assert.deepEqual(suites.resolve('cypress', {root: f.root, config}), defaultCypress, JSON.stringify(config));
+        assert.deepEqual(suites.resolve('playwright', {root: f.root, config}), defaultPlaywright, JSON.stringify(config));
+    }
+    assert.deepEqual(suites.resolve('cypress', {root: f.root}), defaultCypress, 'missing coverage.config.json');
+    const cypressOnly = {tests: {cypress: ['src/acceptance/*.cy.js']}};
+    assert.deepEqual(suites.resolve('cypress', {root: f.root, config: cypressOnly}), ['src/acceptance/cart.cy.js']);
+    assert.deepEqual(suites.resolve('playwright', {root: f.root, config: cypressOnly}), defaultPlaywright);
+    const playwrightOnly = {tests: {playwright: ['src/acceptance/*.spec.js']}};
+    assert.deepEqual(suites.resolve('playwright', {root: f.root, config: playwrightOnly}), ['src/acceptance/cart.spec.js']);
+    assert.deepEqual(suites.resolve('cypress', {root: f.root, config: playwrightOnly}), defaultCypress);
+});
+
+test('Cypress and Playwright configurations use the same discovery rules as coverage runs', t => {
+    const f = workspace(t);
+    const load = config => {
+        if (config === undefined) fs.rmSync(path.join(f.root, 'coverage.config.json'), {force: true});
+        else f.write('coverage.config.json', config);
+        const result = spawnSync(process.execPath, ['-e', `
+            const cypress = require(${JSON.stringify(path.join(repo, 'cypress.config.cjs'))});
+            const playwright = require(${JSON.stringify(path.join(repo, 'playwright.config.cjs'))});
+            console.log(JSON.stringify({cypress: cypress.e2e.specPattern, playwright: playwright.testMatch}));`],
+        {cwd: f.root, encoding: 'utf8', env: {...process.env, PHPLENS_PLATFORM: ''}});
+        assert.equal(result.status, 0, result.stderr);
+        return JSON.parse(result.stdout);
+    };
+    for (const config of [undefined, {}, {tests: {playwright: ['src/acceptance/*.spec.js']}}, {tests: {cypress: ['src/acceptance/*.cy.js']}}]) {
+        const expected = {cypress: suites.patterns('cypress', config || {}), playwright: suites.patterns('playwright', config || {})};
+        assert.deepEqual(load(config), expected, JSON.stringify(config));
+    }
+    // A Magento-shaped checkout no longer switches the runners to Magento module discovery.
+    f.write('src/app/code/Acme/Blog/etc/module.xml', '<module name="Acme_Blog"/>');
+    assert.deepEqual(load(undefined), {cypress: suites.patterns('cypress', {}), playwright: suites.patterns('playwright', {})});
 });
 
 test('coverage preparation reports the paths it searched when the suite is empty', t => {
@@ -37,7 +89,7 @@ test('coverage preparation reports the paths it searched when the suite is empty
         cwd: root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: 'cypress'}
     });
     assert.equal(result.status, 1);
-    assert.equal(result.stderr, 'No cypress browser tests found. Searched: src/tests/e2e/cypress/**/*.cy.{js,ts}\n'
+    assert.equal(result.stderr, 'No cypress browser tests found. Searched: src/tests/e2e/cypress/**/*.cy.{js,ts}, src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}\n'
         + 'Add a spec at a matching path or update tests.cypress in coverage.config.json.\n');
 });
 
