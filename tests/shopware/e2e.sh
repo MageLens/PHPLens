@@ -36,8 +36,8 @@ qualify_coverage() {
     [[ ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
     # The normal application must still work after coverage restores its mounts.
     ./bin/application-compose exec -T app php /tools/ready.php
-    ./bin/application-compose exec -T app php < "$root/tests/shopware/report-url.php"
-    ./bin/application-compose exec -T app php < "$root/tests/shopware/viewer-url.php"
+    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
+    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/viewer-url.php"
 }
 verify_twig_parser() {
     local template
@@ -98,7 +98,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
         exit 1
     fi
     [[ ! -f coverage/.published && ! -f coverage/.active-run && ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
-    ./bin/application-compose exec -T -e EXPECTED_REPORT_STATUS=404 app php < "$root/tests/shopware/report-url.php"
+    ./bin/application-compose exec -T -e EXPECTED_REPORT_STATUS=404 app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
     rm "$failing_spec"
     # A real source edit must produce fresh instrumentation and evidence.
     printf '\n// Repeated-run acceptance source edit.\n' >> src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src/lazy.ts
