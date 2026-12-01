@@ -77,7 +77,8 @@ mv "$temp" .env
 save_compose_project
 compose_settings
 rm -f .runtime/installed
-mkdir -p .runtime/composer .runtime/caddy
+# Create bind mounts as the checkout owner before Docker can create them as root.
+mkdir -p .runtime/composer .runtime/caddy coverage
 printf '%s\n' "$MAGELENS_RUNNER" > .runtime/runner
 auth=()
 [[ -z ${COMPOSER_AUTH:-} ]] || auth=(-e COMPOSER_AUTH)
