@@ -62,12 +62,7 @@ Container and tooling versions are pinned in `dependencies.yaml`. The Shopware c
 
 ## Parse a Twig template
 
-The parser uses the local Shopware application's Twig environment. Install the development package from GitHub in the running shop:
-
-```bash
-./bin/composer config repositories.twig-code-coverage '{"type":"vcs","url":"https://github.com/MageLens/TwigCodeCoverage.git"}'
-./bin/composer require --dev --prefer-dist --no-scripts --minimal-changes magelens/twig-code-coverage:dev-main
-```
+`./install.sh` installs the Twig parser from GitHub with Composer. The parser uses the local Shopware application's Twig environment. Existing shops can rerun `./install.sh` to install it.
 
 Pass a file path relative to `src/`. The command prints source units and their original lines as JSON.
 

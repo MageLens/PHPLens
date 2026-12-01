@@ -1,0 +1,11 @@
+{
+    "require": {
+        "magelens/twig-code-coverage": "dev-main"
+    },
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/MageLens/TwigCodeCoverage.git"
+        }
+    ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -112,6 +112,9 @@ if (( ${#source_files[@]} )); then
     run_composer validate --no-check-publish --check-lock --no-interaction
     run_composer install --no-interaction --prefer-dist --no-progress
 fi
+say 'Installing the Twig template parser'
+run_app env COMPOSER_VENDOR_DIR=/cache/phplens-twig-parser/vendor \
+    composer --working-dir=/tools/twig-parser install --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
 case "$state" in
     empty)
         options=()
