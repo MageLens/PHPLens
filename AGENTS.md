@@ -6,7 +6,7 @@ License: see LICENSE in the repository root.
 
 # Work on the Shopware installer
 
-Use the Shopware commands in [README.md](README.md) for this fork. The installer owns the root Compose project and runs Shopware CLI in the application container. Keep source in `src/`, operational files in `.runtime/`, and database writes on this checkout's local `db` service. Use `npm run test:shopware` for focused installer, test-discovery, instrumentation and reporting checks. Shopware browser coverage collects PHP and standalone JavaScript/TypeScript through Cypress or Playwright; Twig/template collection is disabled. Application test paths are configured in `coverage.config.json`. The Shopware installer workflow verifies the Storefront, authenticated Administration, source adoption and restored databases with pinned Chrome.
+Use the Shopware commands in [README.md](README.md) for this fork. The installer owns the root Compose project and runs Shopware CLI in the application container. Keep source in `src/`, operational files in `.runtime/`, and database writes on this checkout's local `db` service. Use `npm run test:shopware` for focused installer, test-discovery, instrumentation and reporting checks. Shopware browser coverage collects PHP, standalone JavaScript/TypeScript and server-rendered Twig lines through Cypress or Playwright. Application test paths are configured in `coverage.config.json`. The Shopware installer workflow verifies the Storefront, authenticated Administration, source adoption and restored databases with pinned Chrome.
 
 ## Inherited MageLens tooling
 

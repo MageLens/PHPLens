@@ -79,7 +79,7 @@ Installation provisions Cypress by default. Select Playwright with `./install.sh
 ./bin/run-coverage --start
 ```
 
-The command runs all configured browser scenarios, collecting HTTP PHP coverage and original-source JavaScript/TypeScript coverage. It builds a disposable application copy and restores the normal application afterward. Twig, inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported component sources are listed in `coverage/javascript-scope.json`.
+The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig line coverage. It builds a disposable application copy and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. The Twig report lists covered and uncovered source lines. It counts lines reached while evaluating conditions or loops and while rendering blocks or output. Warm-up requests and client-side Administration templates are excluded. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
 
 Application tests default to `src/tests/e2e/cypress/**/*.cy.{js,ts}` and `src/tests/e2e/playwright/**/*.spec.{js,ts}`. Repository `tests/` contains PHPLens tooling checks. Configure alternative project or extension suites in `coverage.config.json`; each runner entry replaces its default. Paths are relative to this checkout and must remain inside it.
 

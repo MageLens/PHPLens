@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 // TO DO [SW-AUDIT-012]: Retain existing template report labels for the current HTML/PHTML schema.
 // Use engine-specific measurement descriptions before presenting Twig evidence.
@@ -22,13 +24,15 @@ function templateLimitations(templates) {
     };
 }
 
-function writeIndex({run, generatedAt, metrics, php, js, templates, tests}) {
+function writeIndex({run, generatedAt, metrics, php, js, templates, twig, tests}) {
     const runner = run.runner === 'playwright' ? 'Playwright' : 'Cypress';
     const reports = [
         {key: 'php', covered: php.covered, total: php.total, unit: 'lines',
             description: 'Executable PHP in .php and .phtml files; original source, without HTML or JavaScript lines.'},
         {key: 'js', covered: js.total.statements.covered, total: js.total.statements.total, unit: 'statements',
             description: 'Browser JavaScript and TypeScript mapped to original source files.'},
+        ...(twig ? [{key: 'twig', covered: twig.covered, total: twig.total, unit: 'Twig lines',
+            description: 'Original server-rendered Twig source lines reached during browser test requests.'}] : []),
         ...(templates ? [{key: 'templates', covered: templates.lines.covered, total: templates.lines.total, unit: 'template lines',
             description: `HTML/PHTML bindings and inline script execution. DOM presence: ${templates.summary.covered}/${templates.summary.eligible} templates (${templates.summary.percent}%).`}] : [])
     ];
@@ -87,7 +91,7 @@ code { overflow-wrap: anywhere; }
 <main>
 <span class="status">${runner} passed · ${tests.totalPassed}/${tests.totalTests} tests</span>
 <h1>MageLens coverage report</h1>
-<p class="intro">PHP and JavaScript${templates ? ' and browser-template' : ''} coverage from the same ${runner} run. Open a report to inspect individual files.</p>
+<p class="intro">PHP and JavaScript${twig ? ' and Twig' : ''}${templates ? ' and browser-template' : ''} coverage from the same ${runner} run. Open a report to inspect individual files.</p>
 <div class="reports">
 <table>
 <caption>Coverage overview</caption>
@@ -95,7 +99,7 @@ code { overflow-wrap: anywhere; }
 <tbody>${rows}</tbody>
 </table>
 </div>
-<p class="note">PHP measures executable lines; JavaScript measures statements so minified bundles do not distort the percentage. ${templates ? 'Template coverage measures bindings, template expressions and inline scripts in HTML/PHTML, mapped to their original source. Script functions, branches and DOM presence are reported separately.' : 'Templates and inline scripts: not collected.'} Unvisited eligible code remains in the denominator.</p>
+<p class="note">PHP measures executable lines; JavaScript measures statements so minified bundles do not distort the percentage. ${templates ? 'Template coverage measures bindings, template expressions and inline scripts in HTML/PHTML, mapped to their original source. Script functions, branches and DOM presence are reported separately.' : twig ? 'Inline scripts and client-side templates are excluded.' : 'Templates and inline scripts: not collected.'} Unvisited eligible code remains in the denominator.</p>
 ${javascriptDetails}
 ${javascriptWarning}
 ${templateDetails}
@@ -109,4 +113,4 @@ ${templateWarning}
 `);
 }
 
-module.exports = {writeIndex, templateLimitations};
+module.exports = {writeIndex, templateLimitations, escapeHtml};

@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,7 +13,7 @@ const run = read('run.json');
 const summary = read('summary.json');
 assert.equal(summary.run, run.id);
 assert.equal(fs.readFileSync(path.join(directory, '.published'), 'utf8').trim(), run.id);
-assert.deepEqual(summary.collectors, {php: true, js: true, templates: false});
+assert.deepEqual(summary.collectors, {php: true, js: true, templates: false, twig: true});
 const php = read('php/coverage-summary.json');
 assert.equal(php.run, run.id);
 assert.ok(php.requests.length > 0);
@@ -42,6 +44,16 @@ assert.ok(Object.values(lookup('/storefront/src/warmup-only.js').s).every(hit =>
 const warmup = read(run.runner === 'cypress' ? 'warmup-diagnostics.json' : 'warmup-results.json');
 assert.ok(warmup.pages.some(page => page.javascriptFiles.some(file => file.endsWith('/storefront/src/warmup-only.js'))), 'The warm-up-only module did not execute during warm-up');
 assert.ok(!fs.existsSync(path.join(directory, 'templates')));
+const twig = read('twig/coverage-summary.json');
+assert.equal(twig.run, run.id);
+const probe = run.twigSources.find(file => file.endsWith('/storefront/probe.html.twig'));
+assert.ok(probe, 'The controlled Twig template is missing from scope');
+const probeSource = fs.readFileSync(path.resolve(directory, '../src', probe), 'utf8').split('\n');
+for (const [marker, expected] of [['id="coverage-probe-button"', 1], ['Warm-up Twig only', 0]]) {
+    const line = probeSource.findIndex(source => source.includes(marker)) + 1;
+    assert.ok(line > 0);
+    assert.equal(twig.files[probe][line], expected, 'Unexpected Twig hit for ' + marker);
+}
 assert.ok(!fs.existsSync(path.join(directory, '.active-run')));
 
 // Compare semantic outcomes across runner/container paths, not hit frequencies.
@@ -55,6 +67,7 @@ const relative = file => {
     return normalized;
 };
 const equivalence = {
+    twig: twig.files,
     php: Object.fromEntries(Object.entries(lines).map(([file, values]) => [relative(file), values]).sort()),
     js: Object.fromEntries(Object.entries(js).map(([file, data]) => [relative(file), {
         statementMap: data.statementMap, fnMap: data.fnMap, branchMap: data.branchMap,

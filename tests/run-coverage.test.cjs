@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -48,6 +50,7 @@ execute() {
         *theme-state.php\\ save) [[ "$TEST_FAILURE" != theme-save ]] || return 1; echo '[]' > .runtime/pcov/theme-state.json ;;
         *theme-state.php\\ restore) [[ "$TEST_FAILURE" != theme-restore ]] || return 1; rm -f .runtime/pcov/theme-state.json ;;
         *storefront-build*) [[ "$TEST_FAILURE" != build ]] || return 1 ;;
+        *twig-baseline.php) [[ "$TEST_FAILURE" != twig-baseline ]] || return 1 ;;
         *collection.php\\ start) touch coverage/.active-run ;;
         *collection.php\\ stop) rm -f coverage/.active-run ;;
         *run-browser.cjs\\ --warmup|*run-playwright.cjs\\ --warmup) [[ "$TEST_FAILURE" != warmup ]] || return 124 ;;
@@ -85,9 +88,11 @@ for (const runner of ['cypress', 'playwright']) {
         assert.ok(r.calls.indexOf('hooks.php cleanup') < r.calls.lastIndexOf('normal up'));
         assert.ok(r.calls.lastIndexOf('normal up') < r.calls.indexOf('runner node -p'));
         assert.match(r.calls, /normal exec -T -e APPLICATION_DOMAIN=custom\.test -e RUNNER_VIEW_PORT=16081 runner node bin\/coverage\/prepare\.cjs/);
+        assert.ok(r.calls.indexOf('twig-baseline.php') < r.calls.indexOf('collection.php start'));
+        assert.match(r.calls, /bin\/coverage\/twig-report.cjs/);
         assert.doesNotMatch(r.calls, /phpfpm|bin\/magento|template|theme-scope/);
     });
-    for (const failure of ['stopped', 'metadata', 'prepare', 'theme-save', 'theme-restore', 'hook', 'build', 'warmup', 'tests', 'php-report', 'finalize', 'cleanup', 'restore', 'publish', 'signal']) {
+    for (const failure of ['stopped', 'metadata', 'prepare', 'theme-save', 'theme-restore', 'hook', 'build', 'twig-baseline', 'warmup', 'tests', 'php-report', 'finalize', 'cleanup', 'restore', 'publish', 'signal']) {
         test(`${runner}: ${failure} leaves no public success and releases the lock`, t => {
             const r = workflow(t, {runner, failure});
             assert.notEqual(r.status, 0, r.stdout);
