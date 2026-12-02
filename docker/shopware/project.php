@@ -31,6 +31,9 @@ $themes = [];
 $themeFiles = [];
 foreach ($kernel->getBundles() as $name => $bundle) {
     $directory = $bundle->getPath();
+    if ($bundle instanceof ThemeInterface && str_starts_with($directory, "$root/")) {
+        $themeFiles[$name] = "$directory/Resources/theme.json";
+    }
     while (str_starts_with($directory, "$root/") && !is_file("$directory/composer.json")) $directory = dirname($directory);
     if (!str_starts_with($directory, "$root/")) {
         continue;
@@ -42,7 +45,6 @@ foreach ($kernel->getBundles() as $name => $bundle) {
         $extensions[$name] = $relative;
         if ($bundle instanceof ThemeInterface) {
             $themes[$name] = $relative;
-            $themeFiles[$name] = $bundle->getPath() . '/Resources/theme.json';
         }
     }
 }
@@ -66,7 +68,8 @@ if ($themes === []) {
     array_push($twigRoots, ...array_values($extensions));
 } else {
     $themeLoader = new DatabaseSalesChannelThemeLoader($connection);
-    $themeStorage = new ThemeRuntimeConfigStorage($connection);
+    // Early Shopware 6.7 releases read view inheritance directly from theme.json.
+    $themeStorage = class_exists(ThemeRuntimeConfigStorage::class) ? new ThemeRuntimeConfigStorage($connection) : null;
     $assignedThemes = [];
     $channels = $connection->fetchFirstColumn(
         'SELECT LOWER(HEX(id)) FROM sales_channel WHERE active = 1 AND type_id = UNHEX(?)',
@@ -76,7 +79,7 @@ if ($themes === []) {
         array_push($assignedThemes, ...$themeLoader->load($channel));
     }
     $themeViews = static function (string $name) use ($themeStorage, $themeFiles): array {
-        $config = $themeStorage->getByName($name);
+        $config = $themeStorage?->getByName($name);
         if ($config !== null) {
             return $config->viewInheritance;
         }
