@@ -38,9 +38,15 @@ if (templates) {
 for (const [covered, total] of [[php.covered, php.total], [js.total.statements.covered, js.total.statements.total], ...(templates ? [[templates.lines.covered, templates.lines.total]] : [])]) {
     assert.ok(Number.isFinite(covered) && Number.isFinite(total) && covered >= 0 && covered <= total, 'Invalid coverage totals');
 }
-const currentSources = run.platform === 'shopware'
-    ? require('./coverage/prepare.cjs').inventory(run.roots)
-    : require('./prepare.cjs').sourceHashes(run.roots);
+let currentSources;
+if (run.platform === 'shopware') {
+    const {inventory} = require('./coverage/prepare.cjs');
+    const twigFiles = inventory(run.twigRoots, 'src', true);
+    assert.deepEqual(Object.keys(twigFiles).sort().map(file => file.slice(4)), run.twigSources, 'Twig inventory changed during the suite');
+    currentSources = {...inventory(run.roots), ...twigFiles};
+} else {
+    currentSources = require('./prepare.cjs').sourceHashes(run.roots);
+}
 assert.deepEqual(currentSources, run.sources, 'Original sources changed during instrumentation');
 if (run.platform === 'shopware') {
     assert.deepEqual(run.collectors, {php: true, js: true, templates: false, twig: true});

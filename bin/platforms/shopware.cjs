@@ -13,16 +13,28 @@ function excludedSource(file) {
         || /\.(?:cy|spec|test)\.[cm]?[jt]sx?$/.test(file);
 }
 
-function project(metadata, source = 'src') {
-    if (metadata.platform !== 'shopware' || !Array.isArray(metadata.roots)) throw new Error('Missing Shopware project metadata');
-    const roots = [...new Set(metadata.roots)].sort();
-    for (const root of roots) {
-        if (typeof root !== 'string' || !/^(?:src|assets|templates|custom\/(?:plugins|static-plugins|apps)\/[^/]+|vendor\/[^/]+\/[^/]+)(?:\/[^/]+)*$/.test(root)
-            || root.split('/').some(part => part === '.' || part === '..')
-            || !fs.statSync(`${source}/${root}`).isDirectory()
-            || fs.realpathSync(`${source}/${root}`) !== path.resolve(source, root)) throw new Error(`Invalid Shopware source root: ${root}`);
+function validateRoots(roots, source, allowed, label) {
+    if (!Array.isArray(roots)) throw new Error('Missing Shopware ' + label + ' metadata');
+    const unique = [...new Set(roots)].sort();
+    for (const root of unique) {
+        if (typeof root !== 'string' || !allowed(root)
+            || root.split('/').some(part => !part || part === '.' || part === '..')
+            || !fs.existsSync(path.join(source, root)) || !fs.statSync(path.join(source, root)).isDirectory()
+            || fs.realpathSync(path.join(source, root)) !== path.resolve(source, root)) {
+            throw new Error('Invalid Shopware ' + label + ': ' + root);
+        }
     }
-    return {...metadata, roots: roots.filter(root => !roots.some(other => other !== root && root.startsWith(other + '/')))};
+    return unique.filter(root => !unique.some(other => other !== root && root.startsWith(other + '/')));
+}
+
+function project(metadata, source = 'src') {
+    if (metadata.platform !== 'shopware') throw new Error('Missing Shopware project metadata');
+    const supportedRoot = root => /^(?:src|assets|templates|custom\/(?:plugins|static-plugins|apps)\/[^/]+|vendor\/[^/]+\/[^/]+)(?:\/[^/]+)*$/.test(root);
+    const roots = validateRoots(metadata.roots, source, supportedRoot, 'source root');
+    const allowedTwigRoot = root => !/^[/.]|[\\:\x00-\x1f]/.test(root)
+        && (supportedRoot(root) || !/^(?:custom|vendor|public)(?:\/|$)/.test(root));
+    const twigRoots = validateRoots(metadata.twigRoots, source, allowedTwigRoot, 'Twig source root');
+    return {...metadata, roots, twigRoots};
 }
 
 function javascript(file) {

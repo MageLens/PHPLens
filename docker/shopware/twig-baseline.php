@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use Twig\Error\SyntaxError;
 use Twig\Source;
 
 require __DIR__ . '/twig-parser-bootstrap.php';
@@ -21,11 +22,18 @@ if ($run['twigSources'] !== []) {
             throw new RuntimeException("Twig source changed before collection: $path");
         }
 
-        $files[] = $parser->parse(new Source($contents, $path, $path));
+        try {
+            $files[] = $parser->parse(new Source($contents, $path, $path));
+        } catch (SyntaxError $error) {
+            fwrite(STDERR, sprintf("%s:%d: %s\n", $path, $error->getTemplateLine(), $error->getRawMessage()));
+            exit(1);
+        }
     }
 }
 
-file_put_contents('/coverage/twig-baseline.json', json_encode(
+if (file_put_contents('/coverage/twig-baseline.json', json_encode(
     ['run' => $run['id'], 'files' => $files],
     JSON_THROW_ON_ERROR,
-));
+)) === false) {
+    throw new RuntimeException('Cannot write the Twig coverage baseline.');
+}

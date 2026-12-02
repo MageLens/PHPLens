@@ -56,12 +56,38 @@ verify_twig_parser() {
     ' "${template#src/}"
     rm -f -- "$template"
 }
+verify_invalid_twig() {
+    local state="$work/invalid-twig"
+    local fixture template
+    mkdir -p "$state" src/src
+    fixture=$(mktemp -d src/src/phplens-invalid-twig.XXXXXX)
+    template="$fixture/invalid.html.twig"
+    printf '{# fixture #}\n{{ value + }}\n' > "$template"
+    node -e '
+        const fs = require("node:fs");
+        const {createHash} = require("node:crypto");
+        const path = process.argv[1];
+        const hash = createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex");
+        console.log(JSON.stringify({id: "invalid-twig", twigSources: [path], sources: {["src/" + path]: hash}}));
+    ' "${template#src/}" > "$state/run.json"
+    if ./bin/application-compose run --rm -T --no-deps -v "$state:/coverage" app \
+        php -d display_errors=stderr /tools/twig-baseline.php > "$state/log" 2>&1; then
+        echo 'The baseline accepted malformed Twig' >&2
+        return 1
+    fi
+    grep -F "${template#src/}:2:" "$state/log"
+    [[ ! -f "$state/twig-baseline.json" ]]
+    rm -f -- "$template"
+    rmdir "$fixture"
+}
 version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
 APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 ./install.sh --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
 verify_twig_parser
+./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
+verify_invalid_twig
 [[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
 SHOPWARE_ORIGIN=https://ci-shop.test:18443 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
