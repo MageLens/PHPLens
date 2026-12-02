@@ -1,6 +1,6 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -19,7 +19,7 @@ $kernel->boot();
 $config = json_decode(file_get_contents('/coverage-config.json'), true, flags: JSON_THROW_ON_ERROR);
 $roots = [];
 $modules = [];
-foreach (['src', 'assets'] as $path) if (is_dir("$root/$path")) $roots[] = $path;
+foreach (['src', 'assets', 'templates'] as $path) if (is_dir("$root/$path")) $roots[] = $path;
 foreach ($kernel->getBundles() as $name => $bundle) {
     $directory = $bundle->getPath();
     while (str_starts_with($directory, "$root/") && !is_file("$directory/composer.json")) $directory = dirname($directory);

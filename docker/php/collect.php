@@ -1,6 +1,6 @@
 <?php
 /*
- * SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -26,10 +26,15 @@ if (!function_exists('pcov\\export')) {
     return;
 }
 $state = json_decode(file_get_contents('/coverage/collector.json'), true, flags: JSON_THROW_ON_ERROR);
+$twig = is_file('/coverage/twig-baseline.json');
+if ($twig) {
+    require_once '/tools/twig-hits.php';
+    PhplensTwigHits::start();
+}
 pcov\start();
 // Retain the shared lock until request shutdown. Reporting takes an exclusive
 // lock and closes the run, without terminating or restarting the FPM worker.
-register_shutdown_function(static function () use ($record, $token, $state, $collectionLock): void {
+register_shutdown_function(static function () use ($record, $token, $state, $collectionLock, $twig): void {
     pcov\stop();
     try {
         $result = pcov\export($record . '.pcov', $state['manifest'], $state['identity']['id'], pcov\inclusive, array_keys($state['scope']));
@@ -40,6 +45,12 @@ register_shutdown_function(static function () use ($record, $token, $state, $col
         // to read these local coverage artifacts after the FPM worker finishes.
         if (!chmod($record . '.pcov', 0644)) {
             throw new RuntimeException('Cannot make the request record readable by the reporting container');
+        }
+        if ($twig && file_put_contents($record . '.twig.json', json_encode([
+            'run' => $token,
+            'hits' => (object) PhplensTwigHits::records(),
+        ], JSON_THROW_ON_ERROR)) === false) {
+            throw new RuntimeException('Cannot write the Twig request record');
         }
         file_put_contents($record . '.json', json_encode([
             'run' => $token,

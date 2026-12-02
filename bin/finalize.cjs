@@ -1,8 +1,10 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
-// Template collection is retained for inherited Magento runs and disabled for Shopware.
+// HTML/PHTML reports remain separate from server-rendered Twig reports.
 
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
@@ -15,6 +17,7 @@ const run = read('coverage/run.json');
 const php = read('coverage/php/coverage-summary.json');
 const js = read('coverage/js/coverage-summary.json');
 const templates = run.collectors?.templates === false ? null : read('coverage/templates/coverage-summary.json');
+const twig = run.collectors?.twig ? read('coverage/twig/coverage-summary.json') : null;
 const runner = run.runner || 'cypress';
 assert.ok(['cypress', 'playwright'].includes(runner));
 const label = runner === 'playwright' ? 'Playwright' : 'Cypress';
@@ -40,7 +43,13 @@ const currentSources = run.platform === 'shopware'
     : require('./prepare.cjs').sourceHashes(run.roots);
 assert.deepEqual(currentSources, run.sources, 'Original sources changed during instrumentation');
 if (run.platform === 'shopware') {
-    assert.deepEqual(run.collectors, {php: true, js: true, templates: false});
+    assert.deepEqual(run.collectors, {php: true, js: true, templates: false, twig: true});
+    assert.equal(twig.run, run.id);
+    assert.deepEqual(Object.keys(twig.files), run.twigSources);
+    const twigLines = Object.values(twig.files).flatMap(Object.values);
+    assert.ok(twigLines.every(hit => hit === 0 || hit === 1));
+    assert.equal(twig.total, twigLines.length);
+    assert.equal(twig.covered, twigLines.filter(Boolean).length);
     assert.deepEqual(require('./coverage/prepare.cjs').deploymentSources(), run.deploymentSources, 'Original deployment inputs changed during the suite');
     assert.equal(read('coverage/javascript-summary.json').run, run.id);
     assert.equal(createHash('sha256').update(JSON.stringify(require('./test-suites.cjs').configuration())).digest('hex'), run.configHash, 'Coverage configuration changed');
@@ -51,13 +60,14 @@ if (run.platform === 'shopware') {
     assert.ok(['chrome', 'chrome-for-testing'].includes(tests.browser?.name), 'Expected Chrome for Testing');
 }
 
-for (const type of ['php', 'js', ...(templates ? ['templates'] : [])]) {
+for (const type of ['php', 'js', ...(twig ? ['twig'] : []), ...(templates ? ['templates'] : [])]) {
     const html = fs.readFileSync(`coverage/${type}/index.html`, 'utf8');
     assert.ok(/<html/i.test(html), `Missing HTML entry point: ${type}`);
 }
 const metrics = {
     php: {label: 'PHP lines', percent: php.percent},
     js: {label: 'JavaScript statements', percent: js.total.statements.total ? js.total.statements.pct : 0},
+    ...(twig ? {twig: {label: 'Twig lines', percent: twig.percent}} : {}),
     ...(templates ? {templates: {label: 'Template executable lines', percent: templates.lines.percent}} : {})
 };
 fs.mkdirSync('coverage/badges', {recursive: true});
@@ -68,7 +78,7 @@ for (const [type, metric] of Object.entries(metrics)) {
 const generatedAt = new Date().toISOString();
 fs.writeFileSync('coverage/summary.json', JSON.stringify({run: run.id, generatedAt, collectors: run.collectors, metrics,
     templateLimitations: templateLimitations(templates)}, null, 2));
-writeIndex({run, generatedAt, metrics, php, js, templates, tests});
+writeIndex({run, generatedAt, metrics, php, js, templates, twig, tests});
 if (run.platform !== 'shopware') setBadgeSection(`[![${label}: ${tests.totalPassed}/${tests.totalTests} passed](coverage/badges/${runner}.svg)](coverage/index.html)\n` + Object.entries(metrics).map(([type, metric]) =>
     `[![${metric.label}: ${metric.percent.toFixed(2)}%](coverage/badges/${type}.svg)](coverage/${type}/index.html)`
 ).join('\n') + `\n\nFull ${label} run: \`${run.id}\` · ${generatedAt}`);

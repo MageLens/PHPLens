@@ -1,9 +1,12 @@
-{# Copyright (c)  MageLens
+{# Copyright (c)  PHPLens
    SPDX-License-Identifier: Elastic-2.0
    License: see LICENSE in the repository root. #}
 {% sw_extends '@Storefront/storefront/base.html.twig' %}
 {% block base_main_inner %}
     <main data-coverage-probe {% if warmupOnly|default(false) %}data-coverage-warmup-only{% endif %}>
+        {% if warmupOnly|default(false) %}
+            <!-- Warm-up Twig only -->
+        {% endif %}
         <button id="coverage-probe-button" type="button">Load lazy module</button>
         <p id="coverage-probe-result">Waiting</p>
     </main>

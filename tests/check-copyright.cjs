@@ -1,10 +1,15 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
+
+const currentCopyright = 'Copyright (c)  PHPLens';
+const legacyCopyrights = ['Copyright (c)  MageLens', 'SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko'];
 
 // Preserve vendored artwork and the upstream license verbatim, with scoped notices.
 const thirdParty = new Set([
@@ -15,14 +20,14 @@ const thirdParty = new Set([
     'assets/badge-icons/LICENSE.md'
 ]);
 
-function notice(file, legacy = false) {
+function notice(file, copyright = currentCopyright) {
     if (thirdParty.has(file)) {
         return 'SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko (MageLens packaging)\n' +
             'SPDX-FileCopyrightText: Simple Icons contributors\n' +
             'SPDX-License-Identifier: CC0-1.0\n' +
             'License: see assets/badge-icons/LICENSE.md in the repository root.\n';
     }
-    return (legacy ? 'SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko\n' : 'Copyright (c)  MageLens\n') +
+    return copyright + '\n' +
         'SPDX-License-Identifier: Elastic-2.0\n' +
         'License: see LICENSE in the repository root.\n';
 }
@@ -32,7 +37,7 @@ function style(file, content) {
     const extension = path.extname(file);
     if (['.json', '.lock'].includes(extension)) return 'sidecar';
     if (['.php', '.phtml'].includes(extension) || file.endsWith('.php.sample')) return 'php';
-    if (['.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx'].includes(extension)) return 'slash';
+    if (['.js', '.cjs', '.mjs', '.ts', '.tsx', '.jsx'].includes(extension)) return 'javascript';
     if (['.css', '.less', '.scss'].includes(extension)) return 'block';
     if (['.md', '.html', '.xml', '.svg'].includes(extension)) return 'markup';
     if (extension === '.ini') return 'semicolon';
@@ -44,11 +49,13 @@ function style(file, content) {
     return 'sidecar';
 }
 
-function header(file, kind, legacy = false) {
-    const lines = notice(file, legacy).trimEnd().split('\n');
-    if (kind === 'php' || kind === 'block') return `/*\n${lines.map(line => ` * ${line}`).join('\n')}\n */\n`;
+function header(file, kind, copyright = currentCopyright) {
+    const lines = notice(file, copyright).trimEnd().split('\n');
+    if (kind === 'php' || kind === 'block' || (kind === 'javascript' && copyright === currentCopyright)) {
+        return `/*\n${lines.map(line => ` * ${line}`).join('\n')}\n */\n`;
+    }
     if (kind === 'markup') return `<!--\n${lines.join('\n')}\n-->\n`;
-    const prefix = {slash: '// ', hash: '# ', semicolon: '; ', plain: ''}[kind];
+    const prefix = {javascript: '// ', hash: '# ', semicolon: '; ', plain: ''}[kind];
     if (prefix === undefined) throw new Error(`No inline header for ${kind}`);
     return lines.map(line => prefix + line).join('\n') + '\n';
 }
@@ -127,7 +134,7 @@ function checkCopyright(root) {
                 if (!stat.isFile()) throw new Error('License sidecar must be a regular file');
                 const text = fs.readFileSync(absolute, 'utf8').replace(/\r\n/g, '\n');
                 const requiresNew = changed.has(file) || changed.has(target);
-                if (text !== notice(target) && (requiresNew || text !== notice(target, true))) {
+                if (text !== notice(target) && (requiresNew || !legacyCopyrights.some(copyright => text === notice(target, copyright)))) {
                     throw new Error('Expected the exact year-free copyright and license notice');
                 }
                 continue;
@@ -143,7 +150,8 @@ function checkCopyright(root) {
                     if (!body.startsWith('<?php\n')) throw new Error('Expected a PHP opening tag before the copyright comment');
                     body = body.slice('<?php\n'.length);
                 }
-                if (!body.startsWith(header(file, kind)) && (changed.has(file) || !body.startsWith(header(file, kind, true)))) {
+                if (!body.startsWith(header(file, kind)) &&
+                    (changed.has(file) || !legacyCopyrights.some(copyright => body.startsWith(header(file, kind, copyright))))) {
                     throw new Error('Missing year-free copyright and license header at the start of the file');
                 }
             }
@@ -163,7 +171,7 @@ if (require.main === module) {
         const result = checkCopyright(root);
         if (result.errors.length) {
             console.error(result.errors.join('\n'));
-            console.error('Use Copyright (c)  MageLens (no year) for added or content-modified first-party files, ' +
+            console.error(`Use ${currentCopyright} (no year) for added or content-modified first-party files, ` +
                 'SPDX-License-Identifier: Elastic-2.0, and License: see LICENSE in the repository root.');
             process.exitCode = 1;
         } else {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -36,14 +36,32 @@ qualify_coverage() {
     [[ ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
     # The normal application must still work after coverage restores its mounts.
     ./bin/application-compose exec -T app php /tools/ready.php
-    ./bin/application-compose exec -T app php < "$root/tests/shopware/report-url.php"
-    ./bin/application-compose exec -T app php < "$root/tests/shopware/viewer-url.php"
+    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
+    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/viewer-url.php"
+}
+verify_twig_parser() {
+    local template
+    template=$(mktemp src/var/phplens-twig.XXXXXX)
+    cp "$root/tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe.html.twig" "$template"
+    ./bin/parse-twig "${template#src/}" | node -e '
+        const assert = require("node:assert/strict");
+        const fs = require("node:fs");
+        const {createHash} = require("node:crypto");
+        const path = process.argv[1];
+        const result = JSON.parse(fs.readFileSync(0, "utf8"));
+        assert.equal(result.path, path);
+        assert.equal(result.fingerprint, createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex"));
+        assert(result.units.some(unit => unit.kind === "block" && unit.line === 5));
+        assert(result.units.some(unit => unit.kind === "if" && unit.line === 6));
+    ' "${template#src/}"
+    rm -f -- "$template"
 }
 version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
 APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 ./install.sh --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
+verify_twig_parser
 [[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
 SHOPWARE_ORIGIN=https://ci-shop.test:18443 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
@@ -80,7 +98,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
         exit 1
     fi
     [[ ! -f coverage/.published && ! -f coverage/.active-run && ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
-    ./bin/application-compose exec -T -e EXPECTED_REPORT_STATUS=404 app php < "$root/tests/shopware/report-url.php"
+    ./bin/application-compose exec -T -e EXPECTED_REPORT_STATUS=404 app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
     rm "$failing_spec"
     # A real source edit must produce fresh instrumentation and evidence.
     printf '\n// Repeated-run acceptance source edit.\n' >> src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src/lazy.ts
@@ -130,6 +148,7 @@ rm .runtime/installed
 ./bin/start
 ./install.sh --container-only
 [[ $(sha256sum src/composer.lock | cut -d' ' -f1) == "$lock" ]]
+verify_twig_parser
 [[ $(cat src/custom/plugins/LocalFixture/README.md) == 'local fixture' ]]
 [[ $(sql -e "SELECT COUNT(*) FROM product WHERE product_number='SW-LOCAL-FIXTURE'") == 1 ]]
 [[ $(sql -e "SELECT COUNT(*) FROM user WHERE username='local-fixture' AND admin=1") == 1 ]]

@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -70,9 +72,17 @@ function prepare() {
         throw new Error('No eligible PHP application source. Add local application code or configure vendorRoots in coverage.config.json.');
     }
     // Scope and source validation must finish before replacing previous evidence.
+    const twigSources = Object.keys(sources).filter(file => file.endsWith('.twig')
+        && !file.includes('/Resources/app/')).map(file => file.slice(4));
     const browserFiles = Object.keys(sources).filter(file => adapter.javascript(file.slice(4)));
     const scope = createJavascriptScope(browserFiles, config.javascript || {});
     mirror('src', '.runtime/coverage-app');
+    if (twigSources.length) {
+        const packages = '.runtime/coverage-app/config/packages';
+        fs.mkdirSync(packages, {recursive: true});
+        fs.copyFileSync(path.resolve(__dirname, '../../docker/shopware/twig-service.php'),
+            path.join(packages, 'phplens_twig_coverage.php'), fs.constants.COPYFILE_EXCL);
+    }
     const baseline = {};
     for (const entry of scope.included) {
         const instrumenter = createInstrumenter({compact: false, preserveComments: true, esModules: true,
@@ -88,7 +98,7 @@ function prepare() {
         .map(file => ({path: file.slice(4), reason: 'Component/JSX source instrumentation is not supported; compiled template code is not measured.'}));
     for (const directory of ['coverage', '.nyc_output', 'cypress/screenshots', 'cypress/videos']) fs.rmSync(directory, {recursive: true, force: true});
     const run = {id: randomBytes(16).toString('hex'), platform: 'shopware', runner, startedAt: new Date().toISOString(),
-        collectors: {php: true, js: true, templates: false}, roots: metadata.roots, sources, specs,
+        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, sources, specs, twigSources,
         deploymentSources: deploymentSources(),
         configHash: createHash('sha256').update(JSON.stringify(config)).digest('hex'),
         browser: {name: 'chrome-for-testing', version: process.env.CHROME_VERSION}};
@@ -102,7 +112,7 @@ function prepare() {
     const escape = value => value.replace(/[.*+?^${}()|[\]\\~]/g, '\\$&');
     const allowed = metadata.roots.map(root => escape(`/var/www/html/${root}/`)).join('|') || '(?!)';
     fs.writeFileSync('.runtime/php-scope.ini', `pcov.exclude="~^(?!(?:${allowed}))|/(?:tests?|Test|Tests|node_modules)/~"\n`);
-    console.log(`Prepared ${runner} run ${run.id}: ${specs.length} specs, ${scope.included.length} JavaScript/TypeScript files. Templates are not collected.`);
+    console.log(`Prepared ${runner} run ${run.id}: ${specs.length} specs, ${scope.included.length} JavaScript/TypeScript files, ${twigSources.length} Twig templates.`);
     if (process.env.APPLICATION_DOMAIN) {
         console.log(`Watch tests at https://${process.env.APPLICATION_DOMAIN}:${process.env.RUNNER_VIEW_PORT || process.env.CYPRESS_VIEW_PORT || 6080}/`);
     }
