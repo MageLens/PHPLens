@@ -1,6 +1,6 @@
 {
     "require": {
-        "magelens/twig-code-coverage": "dev-main"
+        "magelens/twig-code-coverage": "dev-issue-11-template-references"
     },
     "repositories": [
         {
