@@ -1,6 +1,6 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -19,6 +19,12 @@ class ProbeController extends StorefrontController
     public function visited(): Response
     {
         return $this->renderStorefront('@CoverageProbe/storefront/probe.html.twig');
+    }
+
+    #[Route(path: '/coverage-probe/child-only', name: 'frontend.coverage.probe.child_only', methods: ['GET'])]
+    public function childOnly(): Response
+    {
+        return $this->renderStorefront('@CoverageProbe/storefront/probe.html.twig', ['skipParent' => true]);
     }
 
     #[Route(path: '/coverage-probe/unvisited', name: 'frontend.coverage.probe.unvisited', methods: ['GET'])]

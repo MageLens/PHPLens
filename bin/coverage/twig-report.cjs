@@ -19,6 +19,7 @@ const files = Object.fromEntries(baseline.files.map(file => {
     assert.ok(file.units.every(unit => Number.isInteger(unit.line) && unit.line > 0));
     return [file.path, Object.fromEntries(file.units.map(unit => [unit.line, 0]))];
 }));
+const blocks = new Map(baseline.files.map(file => [file.path, new Set(file.blocks.map(block => block.id))]));
 
 const requestDirectory = 'coverage/raw/php/' + run.id;
 const requests = fs.readdirSync(requestDirectory).filter(file => file.endsWith('.pcov')).sort();
@@ -26,6 +27,16 @@ assert.ok(requests.length > 0, 'No current-run Twig request records');
 for (const request of requests) {
     const record = read(requestDirectory + '/' + request.slice(0, -5) + '.twig.json');
     assert.equal(record.run, run.id);
+    assert.ok(record.blockHits && typeof record.blockHits === 'object' && !Array.isArray(record.blockHits),
+        'Missing Twig block hit map');
+    for (const [file, hits] of Object.entries(record.blockHits)) {
+        assert.ok(blocks.has(file), 'Unexpected Twig block hit source: ' + file);
+        assert.ok(Array.isArray(hits), 'Invalid Twig block hits for ' + file);
+        assert.deepEqual(hits, [...new Set(hits)].sort(), 'Twig block hits must be sorted and unique');
+        for (const id of hits) {
+            assert.ok(blocks.get(file).has(id), 'Unknown Twig block ID for ' + file + ': ' + id);
+        }
+    }
     for (const [file, hits] of Object.entries(record.hits)) {
         assert.ok(Object.hasOwn(files, file), 'Unexpected Twig hit source: ' + file);
         for (const line of hits) {

@@ -53,7 +53,7 @@ verify_twig_parser() {
         assert.equal(result.fingerprint, createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex"));
         assert(result.units.some(unit => unit.kind === "block" && unit.line === 5));
         assert(result.units.some(unit => unit.kind === "if" && unit.line === 6));
-        assert.deepEqual(result.references[0].target, {kind: "literal", values: ["@Storefront/storefront/base.html.twig"]});
+        assert.deepEqual(result.references[0].target, {kind: "literal", values: ["@CoverageProbe/storefront/probe-parent.html.twig"]});
         assert.equal(result.references[0].syntax, "sw_extends");
         assert.equal(result.blocks[0].name, "base_main_inner");
         assert.equal(result.blocks[0].line, 5);
@@ -112,6 +112,7 @@ APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 ./ins
     | tee "$work/fresh-install.log"
 verify_twig_parser
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
+./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
 verify_invalid_twig
 [[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
 SHOPWARE_ORIGIN=https://ci-shop.test:18443 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
