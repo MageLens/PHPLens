@@ -4,4 +4,4 @@
 # License: see LICENSE in the repository root.
 
 source "$(dirname "$0")/common"
-app_exec php /tools/parse-twig.php "$@"
+app_exec php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 /tools/parse-twig.php "$@"

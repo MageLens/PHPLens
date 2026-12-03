@@ -14,10 +14,12 @@ use Twig\Loader\FilesystemLoader;
 use Twig\Source;
 
 require 'vendor/autoload.php';
+require '/tools/twig-parser-bootstrap.php';
 $parserLoader = new ClassLoader();
 $namespace = 'MageLens\TwigCodeCoverage\\';
-$packages = require '/cache/phplens-twig-parser/vendor/composer/autoload_psr4.php';
-$parserLoader->setPsr4($namespace, $packages[$namespace]);
+$composerDirectory = '/cache/phplens-twig-parser/vendor/composer';
+$lockFile = '/tools/twig-parser/composer.lock';
+$parserLoader->setPsr4($namespace, phplensTwigParserPaths($composerDirectory, $lockFile));
 $parserLoader->register(prepend: true);
 require '/tools/twig-visitor.php';
 
@@ -31,6 +33,16 @@ function expectSame(mixed $expected, mixed $actual, string $message): void
 $directory = sys_get_temp_dir() . '/phplens-twig-runtime-' . bin2hex(random_bytes(8));
 mkdir($directory);
 try {
+    copy("$composerDirectory/autoload_psr4.php", "$directory/autoload_psr4.php");
+    file_put_contents("$directory/installed.php", "<?php return ['versions' => ['magelens/twig-code-coverage' => ['reference' => 'stale']]];");
+    try {
+        phplensTwigParserPaths($directory, $lockFile);
+        throw new LogicException('A stale Twig parser was accepted');
+    } catch (RuntimeException $error) {
+        expectSame('The installed Twig template parser does not match the PHPLens lockfile. Run ./install.sh to update it.',
+            $error->getMessage(), 'Wrong stale parser diagnostic');
+    }
+
     $sources = [
         'base.twig' => '{% block item %}base{% endblock %}',
         'probe.twig' => "{% if first %}{% embed 'base.twig' %}{% block item %}{{ parent() }}{{ value }}{% endblock %}{% endembed %}{% else %}{% embed 'base.twig' %}{% block item %}second{% endblock %}{% endembed %}{% endif %}",
