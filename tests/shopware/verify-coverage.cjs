@@ -59,6 +59,7 @@ const parentTemplate = baseline.files.find(file => file.path === parent);
 const childBlock = parsed.blocks.find(block => block.name === 'base_main_inner');
 const parentBlock = parentTemplate.blocks.find(block => block.name === 'base_main_inner');
 assert.equal(childBlock.line, 5);
+assert.ok(parsed.units.some(unit => unit.kind === 'if' && unit.line === 6));
 assert.deepEqual(parsed.references.find(ref => ref.syntax === 'sw_extends').target,
     {kind: 'literal', values: ['@CoverageProbe/storefront/probe-parent.html.twig']});
 assert.deepEqual(parentTemplate.references.find(ref => ref.syntax === 'sw_extends').target,

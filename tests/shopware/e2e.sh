@@ -42,7 +42,7 @@ qualify_coverage() {
 verify_twig_parser() {
     local template
     template=$(mktemp src/var/phplens-twig.XXXXXX)
-    cp "$root/tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe.html.twig" "$template"
+    cp "$root/tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-parent.html.twig" "$template"
     ./bin/parse-twig "${template#src/}" | node -e '
         const assert = require("node:assert/strict");
         const fs = require("node:fs");
@@ -52,8 +52,8 @@ verify_twig_parser() {
         assert.equal(result.path, path);
         assert.equal(result.fingerprint, createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex"));
         assert(result.units.some(unit => unit.kind === "block" && unit.line === 5));
-        assert(result.units.some(unit => unit.kind === "if" && unit.line === 6));
-        assert.deepEqual(result.references[0].target, {kind: "literal", values: ["@CoverageProbe/storefront/probe-parent.html.twig"]});
+        assert(result.units.some(unit => unit.kind === "text" && unit.line === 6));
+        assert.deepEqual(result.references[0].target, {kind: "literal", values: ["@Storefront/storefront/base.html.twig"]});
         assert.equal(result.references[0].syntax, "sw_extends");
         assert.equal(result.blocks[0].name, "base_main_inner");
         assert.equal(result.blocks[0].line, 5);
