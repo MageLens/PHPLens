@@ -43,19 +43,21 @@ function writeReport({directory, title, labels, guide, files, sourcePrefix = 'so
     core.writePage(output, index, {title, breadcrumbs: [overview(index)],
         body: guide + core.renderDirectory({overviewHref: '../index.html', files: entries, directories: [...core.hierarchy.directoryTotals(entries).values()] }),
         scripts: ['../tree.js']});
+    return entries.map(entry => ({...entry, href: directory + '/' + entry.href}));
 }
 
 function writePhp(run, summary) {
     const files = Object.entries(read('php/line-coverage.json')).sort(([a], [b]) => a.localeCompare(b));
     const totals = core.adapters.countUnits(files.flatMap(([, hits]) => Object.values(hits)));
     assert.deepEqual(totals, {covered: summary.covered, total: summary.total}, 'PHP report line totals differ from the collector');
-    writeReport({directory: 'php', title: 'PHP line coverage', labels: ['Lines'],
+    return writeReport({directory: 'php', title: 'PHP line coverage', labels: ['Lines'],
         guide: '<p>Executable PHP lines in original source.</p><p><a href="clover.xml">Clover XML</a> · <a href="coverage-summary.json">JSON summary</a></p>',
         files: files.map(([file, hits]) => [file, [core.adapters.countUnits(Object.values(hits))],
             () => core.renderSource(originalSource(run, file), lineMap(hits))])});
 }
 
 function writeJavascript(run, groups) {
+    let allFiles;
     for (const [group, title] of [['all', 'JavaScript and TypeScript coverage'], ['application', 'Application JavaScript and TypeScript coverage'],
         ['libraries', 'Bundled JavaScript library coverage']]) {
         const directory = group === 'all' ? 'js' : 'js-' + group;
@@ -80,9 +82,11 @@ function writeJavascript(run, groups) {
                     'JavaScript report differs from the native ' + unit + ' totals for ' + group);
             }
         }
-        writeReport({directory, title, labels: ['Statements', 'Functions', 'Branches'],
+        const entries = writeReport({directory, title, labels: ['Statements', 'Functions', 'Branches'],
             guide: '<p><a href="coverage-summary.json">JSON summary</a> · <a href="../javascript-scope.json">Coverage scope</a></p>', files});
+        if (group === 'all') allFiles = entries;
     }
+    return allFiles;
 }
 
 function writeTwig({summary, sources}) {
@@ -108,7 +112,7 @@ function writeTwig({summary, sources}) {
             + '<h2>Source</h2>' + core.renderSource(source.join('\n'), lines);
         return [file, [core.adapters.countUnits(Object.values(hits)), core.adapters.countUnits(blocks.map(block => block.covered))], body];
     });
-    writeReport({directory: 'twig', title: 'Twig line coverage', labels: ['Lines', 'Block definitions'],
+    return writeReport({directory: 'twig', title: 'Twig line coverage', labels: ['Lines', 'Block definitions'],
         sourcePrefix: 'template',
         guide: '<p>Coverage is measured during browser test requests. A covered condition line means the condition was evaluated. Comments, whitespace, and tags with no probe are unmeasured.</p><p><a href="coverage-summary.json">JSON report</a></p>',
         files});
@@ -117,9 +121,7 @@ function writeTwig({summary, sources}) {
 function writeShopwareHtml({run, generatedAt, php, javascript, twig, tests}) {
     core.writeStyles(output);
     core.writeTreeScript(path.join(output, 'tree.js'));
-    writePhp(run, php);
-    writeJavascript(run, javascript.groups);
-    writeTwig(twig);
+    const files = [...writePhp(run, php), ...writeJavascript(run, javascript.groups), ...writeTwig(twig)];
     const reports = [
         ['PHP lines', 'php', php],
         ['JavaScript statements', 'js', javascript.groups.all.statements],
@@ -130,15 +132,27 @@ function writeShopwareHtml({run, generatedAt, php, javascript, twig, tests}) {
         heading: {label, href: directory + '/index.html'}, cells: [metric(counts)],
     }));
     const runner = run.runner === 'playwright' ? 'Playwright' : 'Cypress';
-    const body = '<p>' + runner + ' passed ' + tests.totalPassed + ' of ' + tests.totalTests + ' tests.</p>'
-        + table('Coverage overview', ['Report', metricHeading('Coverage')], rows)
-        + '<p>Inline scripts and client-side templates are excluded.</p>'
-        + '<p><a href="js-application/index.html">Application JavaScript</a> · <a href="js-libraries/index.html">Bundled libraries</a> · '
-        + '<a href="javascript-summary.json">JavaScript group totals</a> · <a href="javascript-scope.json">JavaScript scope</a></p>'
-        + (javascript.unsupported.length ? '<p>JavaScript measurement is partial. See the JavaScript scope for excluded component sources.</p>' : '');
+    const directory = core.renderDirectory({embedded: true, files,
+        directories: [...core.hierarchy.directoryTotals(files).values()],
+        guide: ['PHP executable lines, JavaScript statement lines, and Twig probe lines are counted using their original source locations.']});
+    const body = core.render('overview', {
+        intro: runner + ' passed ' + tests.totalPassed + ' of ' + tests.totalTests + ' tests.',
+        notes: ['Inline scripts and client-side templates are excluded.',
+            ...(javascript.unsupported.length ? ['JavaScript measurement is partial. See the JavaScript scope for excluded component sources.'] : [])],
+        sections: [
+            {id: 'by-directory', title: 'Coverage by directory', open: true, content: directory},
+            {title: 'Coverage by report', content: table('Coverage overview', ['Report', metricHeading('Coverage')], rows)},
+        ],
+        links: [
+            {label: 'Application JavaScript', href: 'js-application/index.html'},
+            {label: 'Bundled libraries', href: 'js-libraries/index.html'},
+            {label: 'JavaScript group totals', href: 'javascript-summary.json'},
+            {label: 'JavaScript scope', href: 'javascript-scope.json'},
+        ],
+    });
     const footer = '<p>Run <code>' + core.escapeHtml(run.id) + '</code> · ' + core.escapeHtml(generatedAt)
         + ' · <a href="summary.json">Coverage data (JSON)</a></p>';
-    core.writePage(output, 'index.html', {title: 'MageLens coverage report', body, footer});
+    core.writePage(output, 'index.html', {title: 'MageLens coverage report', body, footer, scripts: ['tree.js']});
 }
 
 module.exports = {writeShopwareHtml};

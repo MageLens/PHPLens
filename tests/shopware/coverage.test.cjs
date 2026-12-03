@@ -249,7 +249,11 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
         assert.ok(html.includes('href="' + style + '"'), 'Missing shared theme in ' + file);
         return html;
     };
-    publishedPage('index.html', 'report.css');
+    const overview = publishedPage('index.html', 'report.css');
+    const overviewData = JSON.parse(overview.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+    assert.equal(overviewData.embedded, true);
+    assert.ok(overviewData.files.some(file => file.path.endsWith('.twig')));
+    assert.ok(overview.includes('src="tree.js"'));
     for (const type of ['php', 'js', 'js-application', 'js-libraries', 'twig']) {
         const index = publishedPage(type + '/index.html', '../report.css');
         const data = JSON.parse(index.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
