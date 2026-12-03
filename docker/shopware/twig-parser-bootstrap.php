@@ -37,7 +37,9 @@ function phplensTwigParserPaths(string $composerDirectory, string $lockFile): ar
 
 function phplensTwigParser(): TemplateParser
 {
-    return new TemplateParser(phplensTwigEnvironment());
+    $twig = phplensTwigEnvironment();
+
+    return new TemplateParser($twig);
 }
 
 function phplensTwigEnvironment(): Environment
