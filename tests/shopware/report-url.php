@@ -28,6 +28,7 @@ function fetchReport(string $path, int $expected): string
 $expected = (int) (getenv('EXPECTED_REPORT_STATUS') ?: '200');
 $overview = fetchReport('/coverage/index.html', $expected);
 fetchReport('/coverage/report.css', $expected);
+fetchReport('/coverage/tree.js', $expected);
 $sources = [
     'php' => 'src/Controller/ProbeController.php',
     'js' => 'src/Resources/app/storefront/src/main.js',
@@ -46,8 +47,13 @@ foreach (['php', 'js', 'js-application', 'js-libraries', 'twig'] as $report) {
     $prefix = $report === 'twig' ? 'template' : 'source';
     $source = $prefix . '-' . hash('sha256', 'custom/plugins/CoverageProbe/' . $sources[$report]) . '.html';
     $body = fetchReport("/coverage/$report/$source", $expected);
-    if ($expected === 200 && (!str_contains($index, "href=\"$source\"") || !str_contains($body, 'aria-label="Original source"'))) {
-        throw new RuntimeException("Public report $report is missing its annotated probe.");
+    if ($expected === 200) {
+        preg_match('~<script type="application/json" id="coverage-data">(.*?)</script>~s', $index, $matches);
+        $directory = json_decode($matches[1] ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+        if (!in_array($source, array_column($directory['files'] ?? [], 'href'), true)
+            || !str_contains($body, 'aria-label="Original source"')) {
+            throw new RuntimeException("Public report $report is missing its annotated probe.");
+        }
     }
 }
 echo "Public coverage overview, shared theme, and source pages verified (HTTP $expected).\n";

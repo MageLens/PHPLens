@@ -37,7 +37,9 @@ function writeReport({directory, title, labels, guide, files, sourcePrefix = 'so
     for (const [file, metrics, renderSourcePage, lineTotals] of files) {
         const name = sourcePrefix + '-' + createHash('sha256').update(file).digest('hex') + '.html';
         const target = directory + '/' + name;
-        core.writePage(output, target, {title: file, breadcrumbs: [overview(target), {label: title, href: 'index.html'}], body: renderSourcePage()});
+        const totals = table('Source coverage', labels.map(metricHeading), [{cells: metrics.map(metric)}]);
+        core.writePage(output, target, {title: file, breadcrumbs: [overview(target), {label: title, href: 'index.html'}],
+            body: totals + renderSourcePage()});
         entries.push({path: file, href: name, extension: path.extname(file).slice(1), ...(lineTotals ?? metrics[0])});
     }
     core.writePage(output, index, {title, breadcrumbs: [overview(index)],
