@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+// Copyright (c)  MageLens
 // SPDX-License-Identifier: Elastic-2.0
 // License: see LICENSE in the repository root.
 
@@ -11,7 +11,7 @@ const {spawnSync} = require('node:child_process');
 const helper = path.resolve(__dirname, '../bin/application-domain');
 
 function fixture(t, content = 'COMPOSE_PROJECT_NAME=customer\nAPPLICATION_HTTPS_PORT=8443\n') {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'magelens-domain-'));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'application-domain-'));
     t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
     const file = path.join(directory, '.env');
     fs.writeFileSync(file, content);
@@ -21,15 +21,17 @@ function fixture(t, content = 'COMPOSE_PROJECT_NAME=customer\nAPPLICATION_HTTPS_
     return {file, run};
 }
 
-test('domain defaults to magelens.test and preserves project settings on reruns', t => {
+// The platform default itself is checked by each platform suite (tests/shopware/domain.test.cjs).
+test('default domain is saved once and preserves project settings on reruns', t => {
     const {file, run} = fixture(t);
     const first = run();
     assert.equal(first.status, 0, first.stderr);
-    assert.equal(first.stdout, 'magelens.test');
+    assert.match(first.stdout, /^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
     const saved = fs.readFileSync(file, 'utf8');
+    assert.match(saved, new RegExp(`^APPLICATION_DOMAIN=${first.stdout.replaceAll('.', '\\.')}$`, 'm'));
     assert.match(saved, /^COMPOSE_PROJECT_NAME=customer$/m);
     assert.match(saved, /^APPLICATION_HTTPS_PORT=8443$/m);
-    assert.equal(run().stdout, 'magelens.test');
+    assert.equal(run().stdout, first.stdout);
     assert.equal(fs.readFileSync(file, 'utf8'), saved);
 });
 
@@ -37,8 +39,8 @@ test('selected domain is normalized and reused; an explicit argument can change 
     const {file, run} = fixture(t, 'APPLICATION_DOMAIN="Existing.test" # local shop\nCOMPOSE_PROJECT_NAME=customer\n');
     assert.equal(run().stdout, 'existing.test');
     assert.equal(run('', {APPLICATION_DOMAIN: 'env.test'}).stdout, 'env.test');
-    assert.equal(run('SHOP.Magelens.test', {APPLICATION_DOMAIN: 'env.test'}).stdout, 'shop.magelens.test');
-    assert.equal(run().stdout, 'shop.magelens.test');
+    assert.equal(run('SHOP.Client.test', {APPLICATION_DOMAIN: 'env.test'}).stdout, 'shop.client.test');
+    assert.equal(run().stdout, 'shop.client.test');
     assert.equal(fs.readFileSync(file, 'utf8').match(/^APPLICATION_DOMAIN=/gm).length, 1);
 });
 

@@ -5,9 +5,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Used for a runner whose key is missing from the tests section of coverage.config.json.
 const defaults = {
-    cypress: ['src/tests/e2e/cypress/**/*.cy.{js,ts}'],
-    playwright: ['src/tests/e2e/playwright/**/*.spec.{js,ts}']
+    cypress: ['src/tests/e2e/cypress/**/*.cy.{js,ts}', 'src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}'],
+    playwright: ['src/tests/e2e/playwright/**/*.spec.{js,ts}', 'src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}']
 };
 
 class NoBrowserTestsError extends Error {}

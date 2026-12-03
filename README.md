@@ -81,23 +81,29 @@ Installation provisions Cypress by default. Select Playwright with `./install.sh
 
 The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig line coverage. It builds a disposable application copy and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. The Twig report lists covered and uncovered source lines. It counts lines reached while evaluating conditions or loops and while rendering blocks or output. Warm-up requests and client-side Administration templates are excluded. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
 
-Application tests default to `src/tests/e2e/cypress/**/*.cy.{js,ts}` and `src/tests/e2e/playwright/**/*.spec.{js,ts}`. Repository `tests/` contains PHPLens tooling checks. Configure alternative project or extension suites in `coverage.config.json`; each runner entry replaces its default. Paths are relative to this checkout and must remain inside it.
+Application tests default to:
+
+| Runner | Default locations |
+| --- | --- |
+| Cypress | `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
+| Playwright | `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
+
+Repository `tests/` contains PHPLens tooling checks and is never searched for application tests. Configure other locations in the `tests` section of `coverage.config.json`; a runner's entry replaces its defaults, and a runner without an entry keeps them. Paths are relative to this checkout and must remain inside it. An empty list or an invalid pattern is a configuration error, and a run that finds no specs fails with the patterns it searched. `./bin/run-coverage` and the Cypress and Playwright configurations use the same rules.
 
 Create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
 
 ```json
 {
   "tests": {
-    "cypress": ["src/tests/e2e/cypress/**/*.cy.{js,ts}"],
     "playwright": [
-      "src/tests/e2e/playwright/**/*.spec.{js,ts}",
-      "src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}"
+      "src/tests/acceptance/**/*.spec.{js,ts}",
+      "src/custom/plugins/*/tests/acceptance/**/*.spec.{js,ts}"
     ]
   }
 }
 ```
 
-Playwright scenarios under the default directory import `test` and `expect` from `../../../../playwright/support.cjs`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
+In this example Playwright uses the configured paths and Cypress keeps its defaults. Playwright scenarios import `test` and `expect` from the checkout's `playwright/support.cjs`, for example `../../../../playwright/support.cjs` from `src/tests/e2e/playwright/` and `../../../../../../../playwright/support.cjs` from `src/custom/plugins/<Plugin>/tests/e2e/playwright/`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
 
 Coverage includes project PHP and active local extensions; third-party source requires `vendorRoots`. Twig also includes application views, enabled local plugins and apps, and themes used or inherited by active storefronts. A parent or partial outside that scope can still render. JavaScript instrumentation covers standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the existing `javascript` settings in `coverage.config.json`.
 
