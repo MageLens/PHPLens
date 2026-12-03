@@ -1,6 +1,6 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -18,7 +18,13 @@ class ProbeController extends StorefrontController
     #[Route(path: '/coverage-probe', name: 'frontend.coverage.probe', methods: ['GET'])]
     public function visited(): Response
     {
-        return $this->renderStorefront('@CoverageProbe/storefront/probe.html.twig');
+        return $this->renderProbe();
+    }
+
+    #[Route(path: '/coverage-probe/child-only', name: 'frontend.coverage.probe.child_only', methods: ['GET'])]
+    public function childOnly(): Response
+    {
+        return $this->renderProbe(['skipParent' => true]);
     }
 
     #[Route(path: '/coverage-probe/unvisited', name: 'frontend.coverage.probe.unvisited', methods: ['GET'])]
@@ -30,6 +36,14 @@ class ProbeController extends StorefrontController
     #[Route(path: '/coverage-probe/warmup-only', name: 'frontend.coverage.probe.warmup', methods: ['GET'])]
     public function warmupOnly(): Response
     {
-        return $this->renderStorefront('@CoverageProbe/storefront/probe.html.twig', ['warmupOnly' => true]);
+        return $this->renderProbe(['warmupOnly' => true]);
+    }
+
+    private function renderProbe(array $parameters = []): Response
+    {
+        return $this->renderStorefront('@CoverageProbe/storefront/probe.html.twig', [
+            'partialText' => '<partial> & text',
+            ...$parameters,
+        ]);
     }
 }

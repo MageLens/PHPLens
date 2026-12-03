@@ -213,12 +213,15 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const [twig] = run.twigSources;
     f.write('coverage/twig-baseline.json', {run: run.id, files: [{
         path: twig, fingerprint: run.sources['src/' + twig], units: [{kind: 'if', line: 1}, {kind: 'expression', line: 2}],
+        blocks: [{id: 'probe-block'}],
     }]});
     const raw = 'coverage/raw/php/' + run.id + '/test';
     f.write(raw + '.pcov', '');
-    f.write(raw + '.twig.json', {run: 'stale', hits: {[twig]: [1]}});
+    f.write(raw + '.twig.json', {run: 'stale', hits: {[twig]: [1]}, blockHits: {[twig]: ['probe-block']}});
     assert.notEqual(f.execute('bin/coverage/twig-report.cjs').status, 0);
-    f.write(raw + '.twig.json', {run: run.id, hits: {[twig]: [1]}});
+    f.write(raw + '.twig.json', {run: run.id, hits: {[twig]: [1]}, blockHits: {[twig]: ['unknown-block']}});
+    assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, /Unknown Twig block ID/);
+    f.write(raw + '.twig.json', {run: run.id, hits: {[twig]: [1]}, blockHits: {[twig]: ['probe-block']}});
     const twigReport = f.execute('bin/coverage/twig-report.cjs');
     assert.equal(twigReport.status, 0, twigReport.stderr);
     assert.deepEqual(f.read('coverage/twig/coverage-summary.json').files[twig], {1: 1, 2: 0});

@@ -1,13 +1,22 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test, expect} = require('../../../../playwright/support.cjs');
 
 test('Storefront executes a lazy module', async ({page}) => {
     await page.goto('/coverage-probe');
+    await expect(page.locator('#coverage-probe-parent')).toHaveText('Parent block');
+    await expect(page.locator('#coverage-probe-partial')).toHaveText('<partial> & text');
+    await expect(page.locator('#coverage-probe-taken')).toHaveText('Measured branch');
+    await expect(page.locator('#coverage-probe-untaken')).toHaveCount(0);
     await page.locator('#coverage-probe-button').click();
     await expect(page.locator('#coverage-probe-result')).toHaveText('Lazy coverage collected');
+    await page.goto('/coverage-probe/child-only');
+    await expect(page.locator('#coverage-probe-parent')).toHaveCount(0);
+    await expect(page.locator('#coverage-probe-partial')).toHaveText('<partial> & text');
 });
 
 test('Administration authenticates and executes extension JavaScript', async ({page}) => {

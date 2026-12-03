@@ -26,7 +26,8 @@ if (!function_exists('pcov\\export')) {
     return;
 }
 $state = json_decode(file_get_contents('/coverage/collector.json'), true, flags: JSON_THROW_ON_ERROR);
-$twig = is_file('/coverage/twig-baseline.json');
+$twigBaseline = '/coverage/twig-baseline.json';
+$twig = is_file($twigBaseline);
 if ($twig) {
     require_once '/tools/twig-hits.php';
     PhplensTwigHits::start();
@@ -34,7 +35,7 @@ if ($twig) {
 pcov\start();
 // Retain the shared lock until request shutdown. Reporting takes an exclusive
 // lock and closes the run, without terminating or restarting the FPM worker.
-register_shutdown_function(static function () use ($record, $token, $state, $collectionLock, $twig): void {
+register_shutdown_function(static function () use ($record, $token, $state, $collectionLock, $twig, $twigBaseline): void {
     pcov\stop();
     try {
         $result = pcov\export($record . '.pcov', $state['manifest'], $state['identity']['id'], pcov\inclusive, array_keys($state['scope']));
@@ -49,6 +50,7 @@ register_shutdown_function(static function () use ($record, $token, $state, $col
         if ($twig && file_put_contents($record . '.twig.json', json_encode([
             'run' => $token,
             'hits' => (object) PhplensTwigHits::records(),
+            'blockHits' => (object) PhplensTwigHits::blockRecords($twigBaseline, $token),
         ], JSON_THROW_ON_ERROR)) === false) {
             throw new RuntimeException('Cannot write the Twig request record');
         }

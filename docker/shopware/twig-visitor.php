@@ -22,8 +22,33 @@ use Twig\Node\TextNode;
 use Twig\NodeVisitor\NodeVisitorInterface;
 use Twig\Source;
 use Twig\Token;
+use Twig\TokenParser\AbstractTokenParser;
+use Twig\TokenParser\BlockTokenParser;
 
 require_once __DIR__ . '/twig-hits.php';
+
+final class PhplensTwigScope
+{
+    private const ROOT = '/var/www/html/';
+    private array $files;
+
+    public function __construct(array $sources)
+    {
+        $this->files = array_fill_keys($sources, true);
+    }
+
+    public function match(?Source $source): ?string
+    {
+        $path = $source?->getPath() ?? '';
+        if (!str_starts_with($path, self::ROOT)) {
+            return null;
+        }
+
+        $file = substr($path, strlen(self::ROOT));
+
+        return isset($this->files[$file]) ? $file : null;
+    }
+}
 
 #[YieldReady]
 final class PhplensTwigStatement extends Node
@@ -44,6 +69,55 @@ final class PhplensTwigStatement extends Node
 }
 
 #[YieldReady]
+final class PhplensTwigBlock extends Node
+{
+    public function __construct(private string $path, private int $line, private ?int $column, private string $name)
+    {
+        parent::__construct();
+    }
+
+    public function compile(Compiler $compiler): void
+    {
+        $compiler->write('\PhplensTwigHits::block(')->string($this->path)->raw(', ')->repr($this->line)
+            ->raw(', ')->repr($this->column)->raw(', ')->string($this->name)->raw(");\n");
+    }
+}
+
+final class PhplensTwigBlockParser extends AbstractTokenParser
+{
+    public function __construct(private PhplensTwigScope $scope)
+    {
+    }
+
+    public function parse(Token $token): Node
+    {
+        $stream = $this->parser->getStream();
+        // Twig has consumed both the opening delimiter and the tag name.
+        $opening = $stream->look(-2);
+        $name = $stream->getCurrent()->getValue();
+        $delegate = new BlockTokenParser();
+        $delegate->setParser($this->parser);
+        $reference = $delegate->parse($token);
+        $source = $stream->getSourceContext();
+        if ($this->scope->match($source) !== null) {
+            // Twig stores the definition in a BodyNode and returns a reference from parse().
+            $block = $this->parser->getBlock($name)->getNode('0');
+            $block->setAttribute('phplensOpening', [
+                $opening->getLine(),
+                $source->getColumn($opening->getOffset() ?? -1),
+            ]);
+        }
+
+        return $reference;
+    }
+
+    public function getTag(): string
+    {
+        return 'block';
+    }
+}
+
+#[YieldReady]
 final class PhplensTwigExpression extends AbstractExpression
 {
     public function __construct(AbstractExpression $expression, private string $path, private int $line)
@@ -60,14 +134,11 @@ final class PhplensTwigExpression extends AbstractExpression
 
 final class PhplensTwigVisitor implements NodeVisitorInterface
 {
-    private array $scope;
     private ?Source $source = null;
     private array $controls = [];
 
-    public function __construct()
+    public function __construct(private PhplensTwigScope $scope)
     {
-        $run = json_decode(file_get_contents('/coverage/run.json'), true, flags: JSON_THROW_ON_ERROR);
-        $this->scope = array_fill_keys($run['twigSources'], true);
     }
 
     public function getPriority(): int
@@ -84,13 +155,8 @@ final class PhplensTwigVisitor implements NodeVisitorInterface
     public function leaveNode(Node $node, Environment $env): Node
     {
         $source = $node->getSourceContext();
-        $path = $source?->getPath() ?? '';
-        if (!str_starts_with($path, '/var/www/html/')) {
-            return $node;
-        }
-
-        $file = substr($path, strlen('/var/www/html/'));
-        if (!isset($this->scope[$file])) {
+        $file = $this->scope->match($source);
+        if ($file === null) {
             return $node;
         }
 
@@ -111,7 +177,12 @@ final class PhplensTwigVisitor implements NodeVisitorInterface
         }
 
         if ($node instanceof BlockNode) {
-            $node->setNode('body', new Nodes([new PhplensTwigStatement($file, [$line]), $node->getNode('body')]));
+            $probes = [new PhplensTwigStatement($file, [$line])];
+            if ($node->hasAttribute('phplensOpening')) {
+                [$openingLine, $column] = $node->getAttribute('phplensOpening');
+                $probes[] = new PhplensTwigBlock($file, $openingLine, $column, $node->getAttribute('name'));
+            }
+            $node->setNode('body', new Nodes([...$probes, $node->getNode('body')]));
         }
 
         if ($node instanceof IfNode || $node instanceof ForNode) {
@@ -185,8 +256,29 @@ final class PhplensTwigVisitor implements NodeVisitorInterface
 
 final class PhplensTwigExtension extends AbstractExtension
 {
+    private ?PhplensTwigScope $scope = null;
+
+    public function __construct(private string $runFile = '/coverage/run.json')
+    {
+    }
+
+    public function getTokenParsers(): array
+    {
+        return [new PhplensTwigBlockParser($this->scope())];
+    }
+
     public function getNodeVisitors(): array
     {
-        return [new PhplensTwigVisitor()];
+        return [new PhplensTwigVisitor($this->scope())];
+    }
+
+    private function scope(): PhplensTwigScope
+    {
+        if ($this->scope !== null) {
+            return $this->scope;
+        }
+        $run = json_decode(file_get_contents($this->runFile), true, flags: JSON_THROW_ON_ERROR);
+
+        return $this->scope = new PhplensTwigScope($run['twigSources']);
     }
 }
