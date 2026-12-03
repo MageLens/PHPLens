@@ -89,13 +89,15 @@ const templatePage = file => {
 const childHtml = templatePage(probe);
 assert.match(childHtml, /base_main_inner/);
 assert.match(childHtml, /coverage_warmup_only/);
-assert.ok(childHtml.includes(`id="L${taken}" class="covered"`));
-assert.ok(childHtml.includes(`id="L${untaken}" class="uncovered"`));
-assert.match(templatePage(parent), /<tr class="covered"><td>base_main_inner<\/td>/);
+assert.ok(childHtml.includes(`id="L${taken}" class="line covered"`));
+assert.ok(childHtml.includes(`id="L${untaken}" class="line uncovered"`));
+const parentHtml = templatePage(parent);
+assert.match(parentHtml, /<th scope="row" class="name">base_main_inner<\/th>/);
+assert.match(parentHtml, /class="covered">Covered<\/td>/);
 const partialHtml = templatePage(partial);
-assert.ok(partialHtml.includes(`id="L${partialLine}" class="covered"`));
+assert.ok(partialHtml.includes(`id="L${partialLine}" class="line covered"`));
 assert.ok(partialHtml.includes('&lt;p id=&quot;coverage-probe-partial&quot;&gt;'));
-assert.match(templatePage(unvisited), /id="L4" class="uncovered"/);
+assert.match(templatePage(unvisited), /id="L4" class="line uncovered"/);
 
 const requestDirectory = path.join('raw/php', run.id);
 const raw = fs.readdirSync(path.join(directory, requestDirectory)).filter(file => file.endsWith('.pcov'))

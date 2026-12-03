@@ -207,8 +207,8 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
             '{% if ready %}\r\n<p>{{ title }}</p>\r\n{% else %}{% endif %}\r\n');
     });
     const run = f.read('coverage/run.json');
-    f.write('coverage/php/index.html', '<html>PHP</html>');
-    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 2, covered: 1, percent: 50, requests: [{run: run.id}]});
+    f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
+    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, requests: [{run: run.id}]});
     f.write(`coverage/${runner}-results.json`, {run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0,
         totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file})) : run.specs,
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
@@ -241,18 +241,31 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const twigSummary = f.read('coverage/twig/coverage-summary.json');
     assert.deepEqual(twigSummary.files[twig], {1: 1, 2: 0});
     assert.deepEqual(twigSummary.blocks[twig][block], {name: '<probe>', line: 1, column: 1, covered: 1});
+    const report = f.execute('bin/finalize.cjs');
+    assert.equal(report.status, 0, report.stderr);
+    assert.ok(fs.existsSync(path.join(f.root, 'coverage/php-code-coverage.LICENSE')));
+    const publishedPage = (file, style) => {
+        const html = fs.readFileSync(path.join(f.root, 'coverage', file), 'utf8');
+        assert.ok(html.includes('href="' + style + '"'), 'Missing shared theme in ' + file);
+        return html;
+    };
+    publishedPage('index.html', 'report.css');
+    for (const type of ['php', 'js', 'js-application', 'js-libraries', 'twig']) {
+        const index = publishedPage(type + '/index.html', '../report.css');
+        const sources = [...index.matchAll(/href="((?:template|source)-[a-f0-9]{64}\.html)"/g)];
+        if (type !== 'js-libraries') assert.ok(sources.length > 0, 'No sources in ' + type);
+        for (const [, source] of sources) publishedPage(type + '/' + source, '../report.css');
+    }
     const twigIndex = fs.readFileSync(path.join(f.root, 'coverage/twig/index.html'), 'utf8');
     const templatePage = twigIndex.match(/href="(template-[a-f0-9]+\.html)"/)[1];
     const templateHtml = fs.readFileSync(path.join(f.root, 'coverage/twig', templatePage), 'utf8');
     assert.match(templateHtml, /&lt;probe&gt;/);
     assert.match(templateHtml, /&lt;p&gt;\{\{ title \}\}&lt;\/p&gt;/);
     assert.doesNotMatch(templateHtml, /<p>\{\{ title \}\}<\/p>/);
-    assert.match(templateHtml, /id="L1" class="covered"/);
-    assert.match(templateHtml, /id="L2" class="uncovered"/);
-    assert.match(templateHtml, /id="L3" class="unmeasured"/);
+    assert.match(templateHtml, /id="L1" class="line covered"/);
+    assert.match(templateHtml, /id="L2" class="line uncovered"/);
+    assert.match(templateHtml, /id="L3" class="line unmeasured"/);
     assert.match(templateHtml, /Ambiguous branch location/);
-    const report = f.execute('bin/finalize.cjs');
-    assert.equal(report.status, 0, report.stderr);
     f.write(raw + '.twig.json', {...record, blockHits: {[twig]: ['unknown-block']}});
     assert.match(f.execute('bin/finalize.cjs').stderr, /Unknown Twig block ID/);
     f.write(raw + '.twig.json', {...record, blockHits: {}});

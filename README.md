@@ -81,6 +81,8 @@ Installation provisions Cypress by default. Select Playwright with `./install.sh
 
 The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig coverage. It builds a disposable application copy and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
 
+The coverage overview and the PHP, JavaScript/TypeScript, and Twig reports use the shared MageLens Core theme. Keep the report directory together when copying it for offline viewing.
+
 The Twig report links each eligible template to its original source, with line and block coverage shown separately. Line coverage counts rendered text and output, block entry, condition and loop evaluation, and identifiable branch clauses. A covered condition line means the expression was evaluated. Multiple measured units on one line share a line result. Branch clauses that cannot be attributed when control tags share an opening line are identified in the template's diagnostics. Comments, whitespace, and tags without a probe appear as unmeasured. Warm-up requests and client-side Administration templates are excluded. A parse error reports its source location and prevents report publication.
 
 Application tests default to `src/tests/e2e/cypress/**/*.cy.{js,ts}` and `src/tests/e2e/playwright/**/*.spec.{js,ts}`. Repository `tests/` contains PHPLens tooling checks. Configure alternative project or extension suites in `coverage.config.json`; each runner entry replaces its default. Paths are relative to this checkout and must remain inside it.
