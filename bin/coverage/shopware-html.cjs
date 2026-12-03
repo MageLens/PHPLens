@@ -154,7 +154,7 @@ function writeShopwareHtml({run, generatedAt, php, javascript, twig, tests}) {
     });
     const footer = '<p>Run <code>' + core.escapeHtml(run.id) + '</code> · ' + core.escapeHtml(generatedAt)
         + ' · <a href="summary.json">Coverage data (JSON)</a></p>';
-    core.writePage(output, 'index.html', {title: 'MageLens coverage report', body, footer, scripts: ['tree.js']});
+    core.writePage(output, 'index.html', {title: 'PHPLens coverage report', body, footer, scripts: ['tree.js']});
 }
 
 module.exports = {writeShopwareHtml};
