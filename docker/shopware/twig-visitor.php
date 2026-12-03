@@ -26,6 +26,7 @@ use Twig\TokenParser\AbstractTokenParser;
 use Twig\TokenParser\BlockTokenParser;
 
 require_once __DIR__ . '/twig-hits.php';
+require_once __DIR__ . '/twig-controls.php';
 
 final class PhplensTwigScope
 {
@@ -218,34 +219,7 @@ final class PhplensTwigVisitor implements NodeVisitorInterface
     {
         if ($source !== $this->source) {
             $this->source = $source;
-            $this->controls = [];
-            $stack = [];
-            $tokens = $env->tokenize($source);
-            while (!$tokens->isEOF()) {
-                $token = $tokens->next();
-                if (!$token->test(Token::BLOCK_START_TYPE)) {
-                    continue;
-                }
-
-                $name = $tokens->getCurrent();
-                $tag = $name->getValue();
-                if ($tag === 'if' || $tag === 'for') {
-                    $index = $name->getLine();
-                    $stack[] = [$tag, $index];
-                    // Distinct control structures on the same line cannot be distinguished by the AST line.
-                    $this->controls[$tag][$index][] = [];
-                } elseif ($tag === 'endif' || $tag === 'endfor') {
-                    array_pop($stack);
-                } elseif (($tag === 'elseif' || $tag === 'else') && $stack !== []) {
-                    [$parent, $index] = end($stack);
-                    $entry = array_key_last($this->controls[$parent][$index]);
-                    if ($tag === 'elseif') {
-                        $this->controls[$parent][$index][$entry]['elseif'][] = $token->getLine();
-                    } else {
-                        $this->controls[$parent][$index][$entry]['else'] = $token->getLine();
-                    }
-                }
-            }
+            $this->controls = PhplensTwigControls::scan($env->tokenize($source));
         }
 
         $controls = $this->controls[$kind][$line] ?? [];

@@ -11,6 +11,7 @@ use Composer\Autoload\ClassLoader;
 use MageLens\TwigCodeCoverage\TemplateParser;
 use Shopware\Core\Framework\Adapter\Kernel\KernelFactory;
 use Symfony\Component\Dotenv\Dotenv;
+use Twig\Environment;
 
 function phplensTwigParserPaths(string $composerDirectory, string $lockFile): array
 {
@@ -36,6 +37,11 @@ function phplensTwigParserPaths(string $composerDirectory, string $lockFile): ar
 
 function phplensTwigParser(): TemplateParser
 {
+    return new TemplateParser(phplensTwigEnvironment());
+}
+
+function phplensTwigEnvironment(): Environment
+{
     $paths = phplensTwigParserPaths('/cache/phplens-twig-parser/vendor/composer', __DIR__ . '/twig-parser/composer.lock');
 
     // Use the tooling loader for the parser and the application loader for Twig and its extensions.
@@ -53,5 +59,5 @@ function phplensTwigParser(): TemplateParser
     );
     $kernel->boot();
 
-    return new TemplateParser($kernel->getContainer()->get('twig'));
+    return $kernel->getContainer()->get('twig');
 }

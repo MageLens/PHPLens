@@ -202,7 +202,10 @@ test('preparation isolates originals, instruments source JS/TS and inventories u
 });
 
 for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes Twig and rejects incomplete evidence`, t => {
-    const f = prepared(t, runner);
+    const f = prepared(t, runner, fixture => {
+        fixture.write('src/custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig',
+            '{% if ready %}\r\n<p>{{ title }}</p>\r\n{% else %}{% endif %}\r\n');
+    });
     const run = f.read('coverage/run.json');
     f.write('coverage/php/index.html', '<html>PHP</html>');
     f.write('coverage/php/coverage-summary.json', {run: run.id, total: 2, covered: 1, percent: 50, requests: [{run: run.id}]});
@@ -211,22 +214,55 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
     assert.equal(f.execute('bin/report-browser.cjs').status, 0);
     const [twig] = run.twigSources;
-    f.write('coverage/twig-baseline.json', {run: run.id, files: [{
-        path: twig, fingerprint: run.sources['src/' + twig], units: [{kind: 'if', line: 1}, {kind: 'expression', line: 2}],
-        blocks: [{id: 'probe-block'}],
-    }]});
+    const block = 'a'.repeat(64);
+    const baseline = {run: run.id, files: [{
+        path: twig, fingerprint: run.sources['src/' + twig],
+        units: [{kind: 'if', line: 1}, {kind: 'expression', line: 2}, {kind: 'else', line: 3}],
+        blocks: [{id: block, name: '<probe>', line: 1, column: 1}],
+        diagnostics: [{line: 3, kind: 'else', reason: 'Ambiguous branch location'}],
+    }]};
+    f.write('coverage/twig-baseline.json', baseline);
     const raw = 'coverage/raw/php/' + run.id + '/test';
     f.write(raw + '.pcov', '');
-    f.write(raw + '.twig.json', {run: 'stale', hits: {[twig]: [1]}, blockHits: {[twig]: ['probe-block']}});
-    assert.notEqual(f.execute('bin/coverage/twig-report.cjs').status, 0);
-    f.write(raw + '.twig.json', {run: run.id, hits: {[twig]: [1]}, blockHits: {[twig]: ['unknown-block']}});
-    assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, /Unknown Twig block ID/);
-    f.write(raw + '.twig.json', {run: run.id, hits: {[twig]: [1]}, blockHits: {[twig]: ['probe-block']}});
+    assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, /Twig records do not match/);
+    const record = {run: run.id, hits: {[twig]: [1, 3]}, blockHits: {[twig]: [block]}};
+    for (const [change, error] of [
+        [{run: 'stale'}, /Stale Twig request record/],
+        [{blockHits: {[twig]: ['unknown-block']}}, /Unknown Twig block ID/],
+        [{hits: {'unknown.twig': [1]}}, /Unexpected Twig hit source/],
+        [{hits: {[twig]: [4]}}, /Invalid Twig source line/],
+    ]) {
+        f.write(raw + '.twig.json', {...record, ...change});
+        assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, error);
+    }
+    f.write(raw + '.twig.json', record);
     const twigReport = f.execute('bin/coverage/twig-report.cjs');
     assert.equal(twigReport.status, 0, twigReport.stderr);
-    assert.deepEqual(f.read('coverage/twig/coverage-summary.json').files[twig], {1: 1, 2: 0});
+    const twigSummary = f.read('coverage/twig/coverage-summary.json');
+    assert.deepEqual(twigSummary.files[twig], {1: 1, 2: 0});
+    assert.deepEqual(twigSummary.blocks[twig][block], {name: '<probe>', line: 1, column: 1, covered: 1});
+    const twigIndex = fs.readFileSync(path.join(f.root, 'coverage/twig/index.html'), 'utf8');
+    const templatePage = twigIndex.match(/href="(template-[a-f0-9]+\.html)"/)[1];
+    const templateHtml = fs.readFileSync(path.join(f.root, 'coverage/twig', templatePage), 'utf8');
+    assert.match(templateHtml, /&lt;probe&gt;/);
+    assert.match(templateHtml, /&lt;p&gt;\{\{ title \}\}&lt;\/p&gt;/);
+    assert.doesNotMatch(templateHtml, /<p>\{\{ title \}\}<\/p>/);
+    assert.match(templateHtml, /id="L1" class="covered"/);
+    assert.match(templateHtml, /id="L2" class="uncovered"/);
+    assert.match(templateHtml, /id="L3" class="unmeasured"/);
+    assert.match(templateHtml, /Ambiguous branch location/);
     const report = f.execute('bin/finalize.cjs');
     assert.equal(report.status, 0, report.stderr);
+    f.write(raw + '.twig.json', {...record, blockHits: {[twig]: ['unknown-block']}});
+    assert.match(f.execute('bin/finalize.cjs').stderr, /Unknown Twig block ID/);
+    f.write(raw + '.twig.json', {...record, blockHits: {}});
+    assert.match(f.execute('bin/finalize.cjs').stderr, /Published Twig data differs/);
+    f.write(raw + '.twig.json', record);
+    const twigSource = fs.readFileSync(path.join(f.root, 'src', twig), 'utf8');
+    f.write('src/' + twig, twigSource + '\nChanged');
+    assert.match(f.execute('bin/finalize.cjs').stderr, /Original sources changed/);
+    assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, /Original Twig source changed/);
+    f.write('src/' + twig, twigSource);
     assert.deepEqual(Object.keys(f.read('coverage/summary.json').metrics), ['php', 'js', 'twig']);
     assert.match(fs.readFileSync(path.join(f.root, 'coverage/index.html'), 'utf8'), /Inline scripts and client-side templates are excluded/);
     assert.match(fs.readFileSync(path.join(f.root, 'coverage/index.html'), 'utf8'), /JavaScript measurement is partial/);

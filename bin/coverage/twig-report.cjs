@@ -4,71 +4,82 @@
  * License: see LICENSE in the repository root.
  */
 
-const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {createHash} = require('node:crypto');
 const {escapeHtml} = require('../report-index.cjs');
+const {twigEvidence} = require('./twig-evidence.cjs');
 
-const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
-const run = read('coverage/run.json');
-const baseline = read('coverage/twig-baseline.json');
-assert.equal(baseline.run, run.id);
-assert.deepEqual(baseline.files.map(file => file.path), run.twigSources);
+const run = JSON.parse(fs.readFileSync('coverage/run.json', 'utf8'));
+const {summary, sources} = twigEvidence(run);
+const directory = 'coverage/twig';
+const styles = `
+:root{color-scheme:light;font:1rem system-ui;color:#17233a;background:#fff}
+body{max-width:90rem;margin:2.5rem auto;padding:0 1.5rem}
+a{color:#174c95} th{text-align:left} td,th{padding:.55rem .8rem;border-bottom:1px solid #dce3ed}
+table{width:100%;border-collapse:collapse} h1{overflow-wrap:anywhere} nav{margin-bottom:1.75rem}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+td.line{width:1%;text-align:right;font-variant-numeric:tabular-nums}
+td.status{width:1%;white-space:nowrap} .covered{background:#e8f5eb}
+.uncovered{background:#fff0eb} .unmeasured{color:#4d5d72}
+tr:target{outline:2px solid #245eab;outline-offset:-2px}
+`;
 
-const files = Object.fromEntries(baseline.files.map(file => {
-    assert.equal(file.fingerprint, run.sources['src/' + file.path]);
-    assert.ok(file.units.every(unit => Number.isInteger(unit.line) && unit.line > 0));
-    return [file.path, Object.fromEntries(file.units.map(unit => [unit.line, 0]))];
-}));
-const blocks = new Map(baseline.files.map(file => [file.path, new Set(file.blocks.map(block => block.id))]));
-
-const requestDirectory = 'coverage/raw/php/' + run.id;
-const requests = fs.readdirSync(requestDirectory).filter(file => file.endsWith('.pcov')).sort();
-assert.ok(requests.length > 0, 'No current-run Twig request records');
-for (const request of requests) {
-    const record = read(requestDirectory + '/' + request.slice(0, -5) + '.twig.json');
-    assert.equal(record.run, run.id);
-    assert.ok(record.blockHits && typeof record.blockHits === 'object' && !Array.isArray(record.blockHits),
-        'Missing Twig block hit map');
-    for (const [file, hits] of Object.entries(record.blockHits)) {
-        assert.ok(blocks.has(file), 'Unexpected Twig block hit source: ' + file);
-        assert.ok(Array.isArray(hits), 'Invalid Twig block hits for ' + file);
-        assert.deepEqual(hits, [...new Set(hits)].sort(), 'Twig block hits must be sorted and unique');
-        for (const id of hits) {
-            assert.ok(blocks.get(file).has(id), 'Unknown Twig block ID for ' + file + ': ' + id);
-        }
-    }
-    for (const [file, hits] of Object.entries(record.hits)) {
-        assert.ok(Object.hasOwn(files, file), 'Unexpected Twig hit source: ' + file);
-        for (const line of hits) {
-            assert.ok(Number.isInteger(line) && line > 0, 'Invalid Twig hit line');
-            if (Object.hasOwn(files[file], line)) files[file][line] = 1;
-        }
-    }
+function page(title, links, content) {
+    return [
+        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<title>' + escapeHtml(title) + '</title><style>' + styles + '</style>',
+        '<main><nav aria-label="Coverage navigation">' + links + '</nav><h1>' + escapeHtml(title) + '</h1>',
+        ...content, '</main></html>',
+    ].join('\n');
 }
 
-const totals = Object.values(files).flatMap(Object.values);
-const covered = totals.filter(Boolean).length;
-const summary = {run: run.id, total: totals.length, covered,
-    percent: totals.length ? 100 * covered / totals.length : 0, files};
-fs.mkdirSync('coverage/twig', {recursive: true});
-fs.writeFileSync('coverage/twig/coverage-summary.json', JSON.stringify(summary, null, 2) + '\n');
+function counts(template) {
+    const lines = Object.values(summary.files[template]);
+    const blocks = Object.values(summary.blocks[template]);
+    return [lines.filter(Boolean).length + ' of ' + lines.length,
+        blocks.filter(block => block.covered).length + ' of ' + blocks.length];
+}
 
-const rows = Object.entries(files).map(([file, checks]) => {
-    const lines = Object.entries(checks);
-    const executed = lines.filter(([, hit]) => hit).map(([line]) => line);
-    const unvisited = lines.filter(([, hit]) => !hit).map(([line]) => line);
-    return '<tr><th scope="row">' + escapeHtml(file) + '</th><td>' + (executed.join(', ') || 'None') +
-        '</td><td>' + (unvisited.join(', ') || 'None') + '</td></tr>';
-});
-fs.writeFileSync('coverage/twig/index.html', [
-    '<!doctype html><html lang="en"><meta charset="utf-8"><title>Twig coverage</title>',
-    '<style>body{font:1rem system-ui;max-width:90rem;margin:2rem auto;padding:0 1rem}',
-    'table{border-collapse:collapse;width:100%}td,th{padding:.75rem;text-align:left;border-bottom:1px solid #ccc}</style>',
-    '<h1>Twig line coverage</h1>',
-    '<p><a href="../index.html">Coverage overview</a> · <a href="coverage-summary.json">JSON report</a></p>',
-    '<p>' + covered + ' of ' + totals.length + ' measured source lines ran during browser test requests.</p>',
-    '<table><thead><tr><th>Template</th><th>Covered lines</th><th>Uncovered lines</th></tr></thead><tbody>',
-    ...rows,
-    '</tbody></table></html>',
-].join('\n'));
-console.log('Twig: ' + covered + '/' + totals.length + ' lines (' + summary.percent.toFixed(2) + '%)');
+function templatePage(template, source) {
+    const [lines, blocks] = counts(template);
+    const definitions = Object.values(summary.blocks[template]).map(block => {
+        const location = block.line + (block.column === null ? '' : ':' + block.column);
+        const status = block.covered ? 'Covered' : 'Uncovered';
+        return `<tr class="${status.toLowerCase()}"><td>${escapeHtml(block.name)}</td><td><a href="#L${block.line}">${location}</a></td><td>${status}</td></tr>`;
+    });
+    const diagnostics = summary.diagnostics[template].map(item =>
+        `<li><a href="#L${item.line}">Line ${item.line}</a> ${escapeHtml(item.reason)}</li>`);
+    const rows = source.map((text, index) => {
+        const line = index + 1;
+        const hit = summary.files[template][line];
+        const status = hit === undefined ? 'Unmeasured' : hit ? 'Covered' : 'Uncovered';
+        return `<tr id="L${line}" class="${status.toLowerCase()}"><td class="line"><a href="#L${line}">${line}</a></td><td class="status">${status}</td><td><pre>${escapeHtml(text)}</pre></td></tr>`;
+    });
+
+    return page(template, '<a href="index.html">Twig coverage</a> · <a href="../index.html">Coverage overview</a>', [
+        '<p>' + lines + ' measured lines covered · ' + blocks + ' block definitions covered</p>',
+        ...(definitions.length ? ['<h2>Block definitions</h2><table><thead><tr><th>Block</th><th>Line and column</th><th>Status</th></tr></thead><tbody>',
+            ...definitions, '</tbody></table>'] : []),
+        ...(diagnostics.length ? ['<h2>Measurement diagnostics</h2><ul>', ...diagnostics, '</ul>'] : []),
+        '<h2>Source</h2><table><thead><tr><th>Line</th><th>Status</th><th>Twig</th></tr></thead><tbody>',
+        ...rows, '</tbody></table>',
+    ]);
+}
+
+fs.mkdirSync(directory, {recursive: true});
+const rows = [];
+for (const [template, source] of sources) {
+    const filename = 'template-' + createHash('sha256').update(template).digest('hex') + '.html';
+    const [lines, blocks] = counts(template);
+    fs.writeFileSync(directory + '/' + filename, templatePage(template, source));
+    rows.push(`<tr><th scope="row"><a href="${filename}">${escapeHtml(template)}</a></th><td>${lines}</td><td>${blocks}</td></tr>`);
+}
+fs.writeFileSync(directory + '/index.html', page('Twig line coverage',
+    '<a href="../index.html">Coverage overview</a> · <a href="coverage-summary.json">JSON report</a>', [
+        `<p>${summary.covered} of ${summary.total} measured source lines ran during browser test requests. ${summary.blockTotals.covered} of ${summary.blockTotals.total} block definitions ran.</p>`,
+        '<p>Line coverage combines measured units on the same line. Unmeasured lines include comments, whitespace, and tags with no execution probe. A covered condition line means the condition was evaluated.</p>',
+        '<table><thead><tr><th>Template</th><th>Covered lines</th><th>Covered blocks</th></tr></thead><tbody>',
+        ...rows, '</tbody></table>',
+    ]));
+fs.writeFileSync(directory + '/coverage-summary.json', JSON.stringify(summary, null, 2) + '\n');
+console.log('Twig: ' + summary.covered + '/' + summary.total + ' lines (' + summary.percent.toFixed(2) + '%)');

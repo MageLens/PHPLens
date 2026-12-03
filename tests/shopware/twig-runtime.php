@@ -59,6 +59,10 @@ try {
         }
     };
     $normal = new Environment($loader, ['use_yield' => true]);
+    $ambiguous = new Source("{% if first %}{% endif %}{% if second %}\n{% else %}\n{% endif %}", 'branches.twig');
+    expectSame([['line' => 2, 'kind' => 'else', 'reason' => 'Multiple if tags start on line 1, so this branch cannot be attributed.']],
+        PhplensTwigControls::diagnostics(PhplensTwigControls::scan($normal->tokenize($ambiguous))),
+        'An ambiguous branch must have a source diagnostic');
     $instrumented = new Environment($loader, ['use_yield' => true]);
     $runFile = "$directory/run.json";
     $baselineFile = "$directory/baseline.json";

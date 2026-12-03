@@ -50,12 +50,8 @@ if (run.platform === 'shopware') {
 assert.deepEqual(currentSources, run.sources, 'Original sources changed during instrumentation');
 if (run.platform === 'shopware') {
     assert.deepEqual(run.collectors, {php: true, js: true, templates: false, twig: true});
-    assert.equal(twig.run, run.id);
-    assert.deepEqual(Object.keys(twig.files), run.twigSources);
-    const twigLines = Object.values(twig.files).flatMap(Object.values);
-    assert.ok(twigLines.every(hit => hit === 0 || hit === 1));
-    assert.equal(twig.total, twigLines.length);
-    assert.equal(twig.covered, twigLines.filter(Boolean).length);
+    assert.deepEqual(twig, require('./coverage/twig-evidence.cjs').twigEvidence(run).summary,
+        'Published Twig data differs from the current request evidence');
     assert.deepEqual(require('./coverage/prepare.cjs').deploymentSources(), run.deploymentSources, 'Original deployment inputs changed during the suite');
     assert.equal(read('coverage/javascript-summary.json').run, run.id);
     assert.equal(createHash('sha256').update(JSON.stringify(require('./test-suites.cjs').configuration())).digest('hex'), run.configHash, 'Coverage configuration changed');
