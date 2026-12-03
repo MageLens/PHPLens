@@ -1,0 +1,17 @@
+{# Copyright (c)  PHPLens
+   SPDX-License-Identifier: Elastic-2.0
+   License: see LICENSE in the repository root. #}
+{% sw_extends {template: '@Storefront/storefront/base.html.twig', scopes: ['default']} %}
+{% sw_use '@Storefront/storefront/base.html.twig' with base_main_inner as imported_main %}
+{% sw_import '@Storefront/storefront/base.html.twig' as macros %}
+{% sw_from '@Storefront/storefront/base.html.twig' import item as render_item %}
+{% block base_main_inner %}
+    {{ parent() }}
+    {% sw_include '@Storefront/storefront/base.html.twig' only %}
+    {{ sw_include(template: '@Storefront/storefront/base.html.twig') }}
+    {% sw_include selectedTemplate %}
+    {% sw_embed '@Storefront/storefront/base.html.twig' %}
+        {% block base_main_inner %}{{ parent() }}{% endblock %}
+    {% end_sw_embed %}
+    {{ sw_block('base_main_inner', '@Storefront/storefront/base.html.twig') }}
+{% endblock %}

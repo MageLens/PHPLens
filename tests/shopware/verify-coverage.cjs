@@ -51,6 +51,12 @@ assert.ok(probe, 'The controlled Twig template is missing from scope');
 const unvisited = probe.replace(/probe\.html\.twig$/, 'unvisited.html.twig');
 assert.deepEqual(run.twigSources, [probe, unvisited], 'The scoped Twig inventory must exclude the vendor parent');
 assert.deepEqual(twig.files[unvisited], {4: 0}, 'Unvisited Twig must remain in the report with zero hits');
+const baseline = read('twig-baseline.json');
+assert.equal(baseline.run, run.id);
+const parsed = baseline.files.find(file => file.path === probe);
+assert.equal(parsed.blocks.find(block => block.name === 'base_main_inner').line, 5);
+assert.deepEqual(parsed.references.find(ref => ref.syntax === 'sw_extends').target,
+    {kind: 'literal', values: ['@Storefront/storefront/base.html.twig']});
 const probeSource = fs.readFileSync(path.resolve(directory, '../src', probe), 'utf8').split('\n');
 for (const [marker, expected] of [['id="coverage-probe-button"', 1], ['Warm-up Twig only', 0]]) {
     const line = probeSource.findIndex(source => source.includes(marker)) + 1;

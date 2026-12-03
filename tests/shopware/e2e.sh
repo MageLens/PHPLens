@@ -53,7 +53,32 @@ verify_twig_parser() {
         assert.equal(result.fingerprint, createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex"));
         assert(result.units.some(unit => unit.kind === "block" && unit.line === 5));
         assert(result.units.some(unit => unit.kind === "if" && unit.line === 6));
+        assert.deepEqual(result.references[0].target, {kind: "literal", values: ["@Storefront/storefront/base.html.twig"]});
+        assert.equal(result.references[0].syntax, "sw_extends");
+        assert.equal(result.blocks[0].name, "base_main_inner");
+        assert.equal(result.blocks[0].line, 5);
     ' "${template#src/}"
+    cp "$root/tests/fixtures/shopware/twig-references.html.twig" "$template"
+    ./bin/parse-twig "${template#src/}" | node -e '
+        const assert = require("node:assert/strict");
+        const fs = require("node:fs");
+        const {references, blocks} = JSON.parse(fs.readFileSync(0, "utf8"));
+        assert.deepEqual(references.map(ref => ref.syntax), [
+            "sw_extends", "sw_use", "sw_import", "sw_from", "parent",
+            "sw_include", "sw_include", "sw_include", "sw_embed", "parent", "sw_block",
+        ]);
+        assert.deepEqual(references.slice(0, 4).map(ref => ref.target.values[0]),
+            Array(4).fill("@Storefront/storefront/base.html.twig"));
+        assert.deepEqual(references.slice(5, 8).map(ref => [ref.form, ref.target.kind]),
+            [["tag", "literal"], ["function", "literal"], ["tag", "unresolved"]]);
+        assert.equal(references[8].target.values[0], "@Storefront/storefront/base.html.twig");
+        assert.deepEqual(blocks.map(block => block.name), ["base_main_inner", "base_main_inner"]);
+        assert.notEqual(blocks[0].id, blocks[1].id);
+        assert.equal(references[4].ownerBlockId, blocks[0].id);
+        assert.equal(references[9].ownerBlockId, blocks[1].id);
+        assert.equal(references[10].blockName, "base_main_inner");
+        assert.deepEqual(references[10].target.values, ["@Storefront/storefront/base.html.twig"]);
+    '
     rm -f -- "$template"
 }
 verify_invalid_twig() {
