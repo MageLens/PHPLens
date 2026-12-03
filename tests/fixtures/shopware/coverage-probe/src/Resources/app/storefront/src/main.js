@@ -1,12 +1,14 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 class CoverageProbe extends window.PluginBaseClass {
     init() {
-        this.el.querySelector('button').addEventListener('click', async () => {
+        this.el.querySelector('#coverage-probe-button').addEventListener('click', async () => {
             const {message} = await import('./lazy');
-            this.el.querySelector('p').textContent = message(true);
+            this.el.querySelector('#coverage-probe-result').textContent = message(true);
         });
     }
 }
