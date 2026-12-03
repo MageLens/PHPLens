@@ -75,12 +75,12 @@ test('invalid, empty, escaping and symlinked suite discovery fails explicitly', 
     assert.throws(() => suites.resolve('playwright', {root: f.root}), /Symlinked/);
 });
 
-function prepared(t, runner = 'playwright') {
+function prepared(t, runner = 'playwright', setup = () => {}) {
     const f = workspace(t);
     for (const directory of ['bin', 'playwright', 'cypress', 'assets', 'docker']) fs.cpSync(path.join(repo, directory), path.join(f.root, directory), {recursive: true});
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(f.root, 'node_modules'), 'dir');
     f.write('coverage.config.json', {vendorRoots: [], javascript: {requiredExecuted: []}});
-    f.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['custom/plugins/Probe'], hooks: [], modules: []});
+    f.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['custom/plugins/Probe'], twigRoots: ['custom/plugins/Probe'], hooks: [], modules: []});
     f.write('src/tests/e2e/playwright/app.spec.js', '');
     f.write('src/tests/e2e/cypress/app.cy.js', '');
     f.write('src/composer.json', '{}');
@@ -97,11 +97,80 @@ function prepared(t, runner = 'playwright') {
     f.write('src/custom/plugins/Probe/src/Resources/public/administration/assets/generated.js', 'throw new Error("generated output is not source");');
     const env = {...process.env, MAGELENS_RUNNER: runner, CHROME_VERSION: '157.0.8103.78'};
     const execute = file => spawnSync(process.execPath, [file], {cwd: f.root, env, encoding: 'utf8'});
+    setup(f);
     const preparation = execute('bin/coverage/prepare.cjs');
     assert.equal(preparation.status, 0, preparation.stderr);
     const read = file => JSON.parse(fs.readFileSync(path.join(f.root, file), 'utf8'));
     return {...f, execute, read, source, runner};
 }
+
+test('Twig inventory lists selected templates with checkout-relative paths and original fingerprints', t => {
+    const {createHash} = require('node:crypto');
+    const template = "{% if ready %}\\r\\n{{ title }}\\r\\n{% endif %}\\r\\n";
+    const included = [
+        'custom/apps/EnabledApp/Resources/views/app.twig',
+        'custom/plugins/AssignedTheme/src/Resources/views/theme.twig',
+        'custom/plugins/InheritedTheme/src/Resources/views/parent.twig',
+        'custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig',
+        'custom/plugins/Probe/src/Resources/views/unvisited.twig',
+        'templates/default.twig',
+        'vendor/selected/package/views/vendor.twig',
+        'views/custom.twig',
+    ];
+    const excluded = [
+        'custom/apps/DisabledApp/Resources/views/app.twig',
+        'custom/plugins/DisabledPlugin/src/Resources/views/plugin.twig',
+        'custom/plugins/UnusedTheme/src/Resources/views/theme.twig',
+        'custom/plugins/Probe/src/Resources/app/storefront/src/component.twig',
+        'custom/plugins/Probe/tests/fixture.twig',
+        'templates/acceptance-fixtures/generated.twig',
+        'templates/var/cache/generated.twig',
+        'vendor/selected/package/tests/fixture.twig',
+        'vendor/unselected/package/views/dependency.twig',
+    ];
+    const f = prepared(t, 'cypress', fixture => {
+        for (const file of [...included, ...excluded]) fixture.write('src/' + file, template);
+        fixture.write('src/views/custom.php', '<?php');
+        fixture.write('src/templates/acceptance-fixtures/shop.cy.js', '');
+        fixture.write('coverage.config.json', {tests: {cypress: ['src/templates/acceptance-fixtures/**/*.cy.js']}});
+        fixture.write('.runtime/shopware-project.json', {
+            platform: 'shopware',
+            roots: ['custom/plugins/Probe', 'custom/plugins/UnusedTheme', 'templates', 'vendor/selected/package'],
+            twigRoots: ['views', 'templates', 'custom/plugins/Probe/src/Resources/views', 'custom/plugins/Probe',
+                'custom/apps/EnabledApp', 'custom/plugins/InheritedTheme', 'custom/plugins/AssignedTheme', 'vendor/selected/package'],
+        });
+    });
+    const run = f.read('coverage/run.json');
+    assert.deepEqual(run.twigSources, included);
+    assert.ok(!Object.hasOwn(run.sources, 'src/views/custom.php'));
+    const fingerprint = createHash('sha256').update(template).digest('hex');
+    for (const file of included) {
+        assert.equal(run.sources['src/' + file], fingerprint);
+        assert.equal(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', file), 'utf8'), template);
+    }
+    assert.ok(fs.existsSync(path.join(f.root, '.runtime/coverage-app', excluded.at(-1))),
+        'Out-of-scope templates must remain available to Twig');
+});
+
+test('Twig inventory rejects escaping roots and selected symlinked templates', t => {
+    const f = prepared(t);
+    const metadata = f.read('.runtime/shopware-project.json');
+    const marker = f.read('coverage/run.json').id;
+    const external = path.join(f.root, 'outside');
+    fs.mkdirSync(external);
+    fs.writeFileSync(path.join(external, 'external.twig'), 'external');
+    fs.symlinkSync(external, path.join(f.root, 'src/outside-link'), 'dir');
+    for (const root of ['../outside', '/outside', 'outside-link']) {
+        f.write('.runtime/shopware-project.json', {...metadata, twigRoots: [root]});
+        assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Invalid Shopware Twig source root/);
+    }
+
+    f.write('.runtime/shopware-project.json', metadata);
+    f.write('src/custom/plugins/Probe/views/safe.twig', 'safe');
+    fs.symlinkSync(path.join(external, 'external.twig'), path.join(f.root, 'src/custom/plugins/Probe/views/escape.twig'));
+    assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Symlinked source is unsupported/);
+    assert.equal(f.read('coverage/run.json').id, marker);
+});
 
 test('preparation isolates originals, instruments source JS/TS and inventories unsupported components', t => {
     const f = prepared(t);

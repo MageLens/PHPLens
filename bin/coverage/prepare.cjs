@@ -12,18 +12,18 @@ const suites = require('../test-suites.cjs');
 const adapter = require('../platforms/shopware.cjs');
 const {createJavascriptScope} = require('../javascript-scope.cjs');
 
-function inventory(roots, source = 'src') {
+function inventory(roots, source = 'src', twigOnly = false) {
     const output = {};
     const testDirectories = suites.directories();
     function visit(relative) {
-        if (adapter.excludedSource(relative + '/')) return;
+        if (adapter.excludedSource(relative + '/') || (twigOnly && (relative + '/').includes('/Resources/app/'))) return;
         if (testDirectories.some(directory => `src/${relative}` === directory || `src/${relative}`.startsWith(directory + '/'))) return;
         const file = path.join(source, relative);
         const stat = fs.lstatSync(file);
         if (stat.isSymbolicLink()) throw new Error(`Symlinked source is unsupported: ${file}`);
         if (stat.isDirectory()) {
             for (const entry of fs.readdirSync(file).sort()) visit(`${relative}/${entry}`);
-        } else if (stat.isFile()) output[`src/${relative}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+        } else if (stat.isFile() && (!twigOnly || relative.endsWith('.twig'))) output[`src/${relative}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
     }
     for (const root of roots) visit(root);
     return output;
@@ -67,14 +67,15 @@ function prepare() {
     const specs = suites.resolve(runner);
     const config = suites.configuration();
     const metadata = adapter.project(JSON.parse(fs.readFileSync('.runtime/shopware-project.json')));
-    const sources = inventory(metadata.roots);
+    const generalSources = inventory(metadata.roots);
+    const twigFiles = inventory(metadata.twigRoots, 'src', true);
+    const sources = {...generalSources, ...twigFiles};
     if (!Object.keys(sources).some(file => file.endsWith('.php'))) {
         throw new Error('No eligible PHP application source. Add local application code or configure vendorRoots in coverage.config.json.');
     }
     // Scope and source validation must finish before replacing previous evidence.
-    const twigSources = Object.keys(sources).filter(file => file.endsWith('.twig')
-        && !file.includes('/Resources/app/')).map(file => file.slice(4));
-    const browserFiles = Object.keys(sources).filter(file => adapter.javascript(file.slice(4)));
+    const twigSources = Object.keys(twigFiles).sort().map(file => file.slice(4));
+    const browserFiles = Object.keys(generalSources).filter(file => adapter.javascript(file.slice(4)));
     const scope = createJavascriptScope(browserFiles, config.javascript || {});
     mirror('src', '.runtime/coverage-app');
     if (twigSources.length) {
@@ -98,7 +99,7 @@ function prepare() {
         .map(file => ({path: file.slice(4), reason: 'Component/JSX source instrumentation is not supported; compiled template code is not measured.'}));
     for (const directory of ['coverage', '.nyc_output', 'cypress/screenshots', 'cypress/videos']) fs.rmSync(directory, {recursive: true, force: true});
     const run = {id: randomBytes(16).toString('hex'), platform: 'shopware', runner, startedAt: new Date().toISOString(),
-        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, sources, specs, twigSources,
+        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, specs, twigSources,
         deploymentSources: deploymentSources(),
         configHash: createHash('sha256').update(JSON.stringify(config)).digest('hex'),
         browser: {name: 'chrome-for-testing', version: process.env.CHROME_VERSION}};
