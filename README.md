@@ -64,7 +64,7 @@ Container and tooling versions are pinned in `dependencies.yaml`. The Shopware c
 
 `./install.sh` installs the Twig parser from GitHub with Composer. The parser uses the local Shopware application's Twig environment. Existing shops can rerun `./install.sh` to install it.
 
-Pass a file path relative to `src/`. The command prints source units and their original lines as JSON.
+Pass a file path relative to `src/`. The command prints source units, block definitions, and template references as JSON. Computed targets are marked unresolved.
 
 ```bash
 ./bin/parse-twig custom/plugins/CustomBlog/src/Resources/views/storefront/page/blog/index.html.twig
