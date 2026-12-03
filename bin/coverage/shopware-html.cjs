@@ -33,15 +33,16 @@ function lineMap(hits) {
 
 function writeReport({directory, title, labels, guide, files, sourcePrefix = 'source'}) {
     const index = directory + '/index.html';
-    const rows = [];
-    for (const [file, metrics, renderSourcePage] of files) {
+    const entries = [];
+    for (const [file, metrics, renderSourcePage, lineTotals] of files) {
         const name = sourcePrefix + '-' + createHash('sha256').update(file).digest('hex') + '.html';
         const target = directory + '/' + name;
         core.writePage(output, target, {title: file, breadcrumbs: [overview(target), {label: title, href: 'index.html'}], body: renderSourcePage()});
-        rows.push({heading: {label: file, href: name}, cells: metrics.map(metric)});
+        entries.push({path: file, href: name, extension: path.extname(file).slice(1), ...(lineTotals ?? metrics[0])});
     }
     core.writePage(output, index, {title, breadcrumbs: [overview(index)],
-        body: guide + table(title, ['Source file', ...labels.map(metricHeading)], rows)});
+        body: guide + core.renderDirectory({overviewHref: '../index.html', files: entries, directories: [...core.hierarchy.directoryTotals(entries).values()] }),
+        scripts: ['../tree.js']});
 }
 
 function writePhp(run, summary) {
@@ -71,7 +72,7 @@ function writeJavascript(run, groups) {
                 return table('JavaScript counters', ['Unit', 'Name', 'Location', 'Hits'], units)
                     + core.renderSource(originalSource(run, name), data.lines,
                         ['Source lines describe statement coverage. Functions and branches are listed separately.']);
-            }];
+            }, core.hierarchy.lineTotals(data.lines)];
         }).sort(([a], [b]) => a.localeCompare(b));
         for (const [index, unit] of ['statements', 'functions', 'branches'].entries()) {
             for (const key of ['covered', 'total']) {
@@ -115,6 +116,7 @@ function writeTwig({summary, sources}) {
 
 function writeShopwareHtml({run, generatedAt, php, javascript, twig, tests}) {
     core.writeStyles(output);
+    core.writeTreeScript(path.join(output, 'tree.js'));
     writePhp(run, php);
     writeJavascript(run, javascript.groups);
     writeTwig(twig);

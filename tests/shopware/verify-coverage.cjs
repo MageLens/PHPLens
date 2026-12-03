@@ -83,7 +83,8 @@ assert.equal(twig.files[partial][partialLine], 1);
 const twigIndex = fs.readFileSync(path.join(directory, 'twig/index.html'), 'utf8');
 const templatePage = file => {
     const name = 'template-' + createHash('sha256').update(file).digest('hex') + '.html';
-    assert.ok(twigIndex.includes('href="' + name + '"'), 'Twig overview is missing the source link for ' + file);
+    const data = JSON.parse(twigIndex.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+    assert.ok(data.files.some(entry => entry.path === file && entry.href === name), 'Twig overview is missing the source link for ' + file);
     return fs.readFileSync(path.join(directory, 'twig', name), 'utf8');
 };
 const childHtml = templatePage(probe);

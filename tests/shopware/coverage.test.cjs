@@ -252,12 +252,13 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     publishedPage('index.html', 'report.css');
     for (const type of ['php', 'js', 'js-application', 'js-libraries', 'twig']) {
         const index = publishedPage(type + '/index.html', '../report.css');
-        const sources = [...index.matchAll(/href="((?:template|source)-[a-f0-9]{64}\.html)"/g)];
+        const data = JSON.parse(index.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+        const sources = data.files.map(file => [null, file.href]);
         if (type !== 'js-libraries') assert.ok(sources.length > 0, 'No sources in ' + type);
         for (const [, source] of sources) publishedPage(type + '/' + source, '../report.css');
     }
     const twigIndex = fs.readFileSync(path.join(f.root, 'coverage/twig/index.html'), 'utf8');
-    const templatePage = twigIndex.match(/href="(template-[a-f0-9]+\.html)"/)[1];
+    const templatePage = JSON.parse(twigIndex.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]).files[0].href;
     const templateHtml = fs.readFileSync(path.join(f.root, 'coverage/twig', templatePage), 'utf8');
     assert.match(templateHtml, /&lt;probe&gt;/);
     assert.match(templateHtml, /&lt;p&gt;\{\{ title \}\}&lt;\/p&gt;/);
