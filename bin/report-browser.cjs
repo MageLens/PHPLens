@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 // Template collection is retained for inherited Magento runs and disabled for Shopware.
 
@@ -55,7 +57,9 @@ const groups = {};
 for (const [group, coverageMap] of Object.entries(maps)) {
     const dir = group === 'all' ? 'coverage/js' : `coverage/js-${group}`;
     const context = createContext({dir, coverageMap, sourceFinder: file => fs.readFileSync(file, 'utf8')});
-    for (const reporter of ['html', 'json', 'json-summary', ...(group === 'all' ? ['text-summary'] : [])]) reports.create(reporter).execute(context);
+    const reporters = ['json', 'json-summary', ...(group === 'all' ? ['text-summary'] : [])];
+    if (run.platform !== 'shopware') reporters.unshift('html');
+    for (const reporter of reporters) reports.create(reporter).execute(context);
     groups[group] = coverageMap.getCoverageSummary().toJSON();
 }
 fs.writeFileSync('coverage/javascript-summary.json', JSON.stringify({run: run.id, metric: 'statements', groups,

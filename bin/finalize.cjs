@@ -48,27 +48,35 @@ if (run.platform === 'shopware') {
     currentSources = require('./prepare.cjs').sourceHashes(run.roots);
 }
 assert.deepEqual(currentSources, run.sources, 'Original sources changed during instrumentation');
+let shopwareReports;
 if (run.platform === 'shopware') {
     assert.deepEqual(run.collectors, {php: true, js: true, templates: false, twig: true});
-    assert.equal(twig.run, run.id);
-    assert.deepEqual(Object.keys(twig.files), run.twigSources);
-    const twigLines = Object.values(twig.files).flatMap(Object.values);
-    assert.ok(twigLines.every(hit => hit === 0 || hit === 1));
-    assert.equal(twig.total, twigLines.length);
-    assert.equal(twig.covered, twigLines.filter(Boolean).length);
+    const twigEvidence = require('./coverage/twig-evidence.cjs').twigEvidence(run);
+    assert.deepEqual(twig, twigEvidence.summary,
+        'Published Twig data differs from the current request evidence');
     assert.deepEqual(require('./coverage/prepare.cjs').deploymentSources(), run.deploymentSources, 'Original deployment inputs changed during the suite');
-    assert.equal(read('coverage/javascript-summary.json').run, run.id);
+    const javascript = read('coverage/javascript-summary.json');
+    assert.equal(javascript.run, run.id);
+    assert.deepEqual(javascript.groups.all.statements, js.total.statements);
     assert.equal(createHash('sha256').update(JSON.stringify(require('./test-suites.cjs').configuration())).digest('hex'), run.configHash, 'Coverage configuration changed');
     const normalize = file => path.relative(process.cwd(), path.resolve(file)).replaceAll(path.sep, '/');
     assert.deepEqual(tests.specs.map(spec => normalize(typeof spec === 'string' ? spec : spec.path)).sort(), run.specs, 'The configured full suite did not run');
     assert.deepEqual(require('./test-suites.cjs').resolve(runner), run.specs, 'Test inventory changed during the run');
     assert.equal(tests.browser?.version, run.browser.version, 'Pinned Chrome version did not run');
     assert.ok(['chrome', 'chrome-for-testing'].includes(tests.browser?.name), 'Expected Chrome for Testing');
+    shopwareReports = {javascript, twig: twigEvidence};
 }
 
-for (const type of ['php', 'js', ...(twig ? ['twig'] : []), ...(templates ? ['templates'] : [])]) {
-    const html = fs.readFileSync(`coverage/${type}/index.html`, 'utf8');
-    assert.ok(/<html/i.test(html), `Missing HTML entry point: ${type}`);
+const generatedAt = new Date().toISOString();
+if (shopwareReports) {
+    require('./coverage/shopware-html.cjs').writeShopwareHtml({run, generatedAt, php, tests, ...shopwareReports});
+}
+const pages = shopwareReports
+    ? ['index.html', ...['php', 'js', 'js-application', 'js-libraries', 'twig'].map(type => type + '/index.html')]
+    : ['php/index.html', 'js/index.html', ...(templates ? ['templates/index.html'] : [])];
+for (const file of pages) {
+    const html = fs.readFileSync(`coverage/${file}`, 'utf8');
+    assert.ok(/<html/i.test(html), `Missing HTML entry point: ${file}`);
 }
 const metrics = {
     php: {label: 'PHP lines', percent: php.percent},
@@ -81,10 +89,9 @@ fs.writeFileSync(`coverage/badges/${runner}.svg`, cypressBadge(tests, runner));
 for (const [type, metric] of Object.entries(metrics)) {
     fs.writeFileSync(`coverage/badges/${type}.svg`, badge(type, metric.percent));
 }
-const generatedAt = new Date().toISOString();
 fs.writeFileSync('coverage/summary.json', JSON.stringify({run: run.id, generatedAt, collectors: run.collectors, metrics,
     templateLimitations: templateLimitations(templates)}, null, 2));
-writeIndex({run, generatedAt, metrics, php, js, templates, twig, tests});
+if (!shopwareReports) writeIndex({run, generatedAt, metrics, php, js, templates, twig, tests});
 if (run.platform !== 'shopware') setBadgeSection(`[![${label}: ${tests.totalPassed}/${tests.totalTests} passed](coverage/badges/${runner}.svg)](coverage/index.html)\n` + Object.entries(metrics).map(([type, metric]) =>
     `[![${metric.label}: ${metric.percent.toFixed(2)}%](coverage/badges/${type}.svg)](coverage/${type}/index.html)`
 ).join('\n') + `\n\nFull ${label} run: \`${run.id}\` · ${generatedAt}`);

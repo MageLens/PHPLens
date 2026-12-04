@@ -7,15 +7,18 @@
 
 declare(strict_types=1);
 
-use Twig\Error\SyntaxError;
+use MageLens\TwigCodeCoverage\TemplateParser;
+use Twig\Error\Error;
 use Twig\Source;
 
 require __DIR__ . '/twig-parser-bootstrap.php';
+require_once __DIR__ . '/twig-controls.php';
 
 $run = json_decode(file_get_contents('/coverage/run.json'), true, flags: JSON_THROW_ON_ERROR);
 $files = [];
 if ($run['twigSources'] !== []) {
-    $parser = phplensTwigParser();
+    $twig = phplensTwigEnvironment();
+    $parser = new TemplateParser($twig);
     foreach ($run['twigSources'] as $path) {
         $contents = file_get_contents($path);
         if ($contents === false || hash('sha256', $contents) !== $run['sources']["src/$path"]) {
@@ -23,8 +26,11 @@ if ($run['twigSources'] !== []) {
         }
 
         try {
-            $files[] = $parser->parse(new Source($contents, $path, $path));
-        } catch (SyntaxError $error) {
+            $source = new Source($contents, $path, $path);
+            $file = $parser->parse($source);
+            $file['diagnostics'] = PhplensTwigControls::diagnostics(PhplensTwigControls::scan($twig->tokenize($source)));
+            $files[] = $file;
+        } catch (Error $error) {
             fwrite(STDERR, sprintf("%s:%d: %s\n", $path, $error->getTemplateLine(), $error->getRawMessage()));
             exit(1);
         }

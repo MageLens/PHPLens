@@ -27,15 +27,33 @@ function fetchReport(string $path, int $expected): string
 
 $expected = (int) (getenv('EXPECTED_REPORT_STATUS') ?: '200');
 $overview = fetchReport('/coverage/index.html', $expected);
-if ($expected === 200) {
-    if (!str_contains($overview, 'href="twig/index.html"')) {
-        throw new RuntimeException('The published coverage overview does not link to the Twig report.');
+fetchReport('/coverage/report.css', $expected);
+fetchReport('/coverage/tree.js', $expected);
+$sources = [
+    'php' => 'src/Controller/ProbeController.php',
+    'js' => 'src/Resources/app/storefront/src/main.js',
+    'twig' => 'src/Resources/views/storefront/probe.html.twig',
+];
+foreach (['php', 'js', 'js-application', 'js-libraries', 'twig'] as $report) {
+    $index = fetchReport("/coverage/$report/index.html", $expected);
+    if ($expected === 200 && (!str_contains($index, 'href="../report.css"')
+        || !str_contains($overview, "href=\"$report/index.html\""))) {
+        throw new RuntimeException("Public report $report is missing its shared stylesheet or overview link.");
     }
-    $twig = fetchReport('/coverage/twig/index.html', 200);
-    if (!str_contains($twig, '<h1>Twig line coverage</h1>')) {
-        throw new RuntimeException('The published Twig report is missing its coverage heading.');
+    if (!isset($sources[$report])) {
+        continue;
     }
-} else {
-    fetchReport('/coverage/twig/index.html', $expected);
+
+    $prefix = $report === 'twig' ? 'template' : 'source';
+    $source = $prefix . '-' . hash('sha256', 'custom/plugins/CoverageProbe/' . $sources[$report]) . '.html';
+    $body = fetchReport("/coverage/$report/$source", $expected);
+    if ($expected === 200) {
+        preg_match('~<script type="application/json" id="coverage-data">(.*?)</script>~s', $index, $matches);
+        $directory = json_decode($matches[1] ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+        if (!in_array($source, array_column($directory['files'] ?? [], 'href'), true)
+            || !str_contains($body, 'aria-label="Original source"')) {
+            throw new RuntimeException("Public report $report is missing its annotated probe.");
+        }
+    }
 }
-echo "Public coverage overview and Twig report verified (HTTP $expected).\n";
+echo "Public coverage overview, shared theme, and source pages verified (HTTP $expected).\n";
