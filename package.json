@@ -9,8 +9,6 @@
     "coverage": "./bin/run-coverage",
     "cy:coverage": "./bin/run-coverage",
     "test:integration": "node --test --test-concurrency=2 tests/*.test.cjs",
-    "test:e2e": "bash tests/e2e-isolated.sh",
-    "test:e2e:matrix": "bash tests/e2e-matrix.sh",
     "test:shopware": "node --test --test-concurrency=2 tests/run-coverage.test.cjs tests/shopware/*.test.cjs"
   },
   "devDependencies": {

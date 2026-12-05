@@ -40,8 +40,8 @@ No whole dependency or executable file was proven removable while preserving all
 | `bin/build-php-image`, `bin/prepare-images`, `bin/image-inputs.cjs`, `bin/sync-runner-dependencies`, `bin/sync-dependencies.cjs` | Legacy build, digest/provenance, fallback and dependency-lock synchronization interfaces retained; missing inputs in SW-AUDIT-003/007. |
 | `bin/project.cjs`, `bin/prepare.cjs`, `bin/javascript-scope.cjs`, `bin/run-browser.cjs`, `bin/run-playwright.cjs` | Discovery, instrumentation, source preservation, warm-up and runner result contracts retained. Discovery and engine assumptions require replacement. |
 | `bin/report-browser.cjs`, `bin/report-index.cjs`, `bin/finalize.cjs`, `bin/badges.cjs`, `bin/browser-navigation.cjs` | Report aggregation, validation, navigation and badge interfaces retained. No replacement measurement semantics are invented. |
-| npm `test:integration`, `test:e2e`, `test:e2e:matrix`, `check:copyright` | Scripts unchanged. Root integration glob covers `tests/*.test.cjs`, not `tests/shopware/installer.test.cjs`; the Shopware workflow invokes that file separately. |
-| `.github/workflows/*`, `tests/ci/*`, `tests/release/*` | Shopware installer acceptance workflow and inherited nine-case qualification/publication safeguards retained. Legacy qualification remains blocked, not repurposed to claim Shopware coverage. |
+| npm `test:integration`, `test:e2e`, `test:e2e:matrix`, `check:copyright` | `test:e2e` and `test:e2e:matrix` were removed with the Magento harness in #9; the other scripts are unchanged. Root integration glob covers `tests/*.test.cjs`, not `tests/shopware/installer.test.cjs`; the Shopware workflow invokes that file separately. |
+| `.github/workflows/*`, `tests/ci/*`, `tests/release/*` | Shopware installer acceptance workflow retained. The inherited nine-case qualification and release publisher were removed in #9; the platform-independent checks moved to `checks.yml`. Shopware release qualification is tracked in #17 and Windows in #18. |
 
 The `bin/` inventory and package-script mapping were captured before edits and compared afterward. Existing generated command names in `bin/expose-tools` are also preserved.
 
@@ -126,6 +126,8 @@ Each identifier below appears in legal source comments as `TO DO [SW-AUDIT-NNN]`
 **Evidence:** legacy workflows/case definitions require eight Linux combinations and Windows Mage-OS/Luma/Cypress, 63 acceptance scenarios, report equality and image qualification. Gates still read Magento version pins; Marketplace credentials and preview allowlists are platform-specific. Release workflow/repository checks target MageLens/MageLens; this checkout's origin is MageLens/PHPLens. Dependabot covers root npm, legacy report Composer and Actions manifests; the separate Shopware acceptance npm manifest is outside that root npm entry.
 
 **Keep:** all existing checks, credential masking, preview pinning, source provenance, comparison strictness and publication restrictions. **Replace:** platform case/evidence contracts and fork release ownership after implementation. Configure package update coverage when package boundaries settle; do not rename allowlisted upstream repositories. The separate Shopware installer workflow verifies its own installation milestone, not PHP/JS/Twig coverage.
+
+**Update (#9):** `ci.yml`, `e2e-case.yml`, `release.yml`, `tests/ci/*` except `static.cjs` and `tests/release/*` were removed. `checks.yml` runs static syntax and actionlint, the shared integration suite, PHP unit checks, Compose project isolation and copyright notices on the `run-ci` label.
 
 ### SW-AUDIT-014 — Legacy tests and missing demo inputs
 
@@ -218,18 +220,6 @@ The following index links retained boundaries to the numbered findings above. Ad
 | SW-AUDIT-012 | [bin/finalize.cjs](../../bin/finalize.cjs#L5) |
 | SW-AUDIT-012 | [bin/report-index.cjs](../../bin/report-index.cjs#L5) |
 | SW-AUDIT-013 | [.github/dependabot.yml](../../.github/dependabot.yml#L5) |
-| SW-AUDIT-013 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml#L5) |
-| SW-AUDIT-013 | [.github/workflows/e2e-case.yml](../../.github/workflows/e2e-case.yml#L5) |
-| SW-AUDIT-013 | [.github/workflows/release.yml](../../.github/workflows/release.yml#L5) |
-| SW-AUDIT-013 | [tests/ci/cases.cjs](../../tests/ci/cases.cjs#L5) |
-| SW-AUDIT-013 | [tests/ci/credentials.cjs](../../tests/ci/credentials.cjs#L5) |
-| SW-AUDIT-013 | [tests/ci/dependency-previews.cjs](../../tests/ci/dependency-previews.cjs#L5) |
-| SW-AUDIT-013 | [tests/ci/gate.cjs](../../tests/ci/gate.cjs#L5) |
-| SW-AUDIT-013 | [tests/ci/report-equivalence.cjs](../../tests/ci/report-equivalence.cjs#L5) |
-| SW-AUDIT-013 | [tests/release/build-images.sh](../../tests/release/build-images.sh#L6) |
-| SW-AUDIT-014 | [tests/e2e-isolated.sh](../../tests/e2e-isolated.sh#L6) |
-| SW-AUDIT-014 | [tests/playwright.test.cjs](../../tests/playwright.test.cjs#L5) |
-| SW-AUDIT-014 | [tests/verify-demo.cjs](../../tests/verify-demo.cjs#L5) |
 | SW-AUDIT-015 | [AGENTS.md](../../AGENTS.md#L13) |
 
 ## Required actions
