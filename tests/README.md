@@ -10,7 +10,9 @@ For the Shopware fork, run `npm run test:shopware` for installer, test-discovery
 
 The **Shopware coverage** Actions workflow qualifies both Cypress and Playwright against an exact Shopware 6.7 reference version. It verifies fresh, adopted and restored projects, authenticated Administration, Storefront lazy loading, original-source PHP, JavaScript and Twig reports and complete covered/uncovered equivalence between runners. It runs when a pull request opens, reopens, or receives a new commit. You can also dispatch it or apply `run-ci`. Twig coverage verifies that warm-up-only output stays uncovered. Local checks and image builds do not replace this qualification.
 
-## MageLens qualification
+## Inherited MageLens qualification reference
+
+These instructions describe the upstream Magento and Mage-OS workflows. PHPLens no longer generates the HTML/PHTML coverage artifacts those workflows expect.
 
 Run the fast integration checks with `npm run test:integration`.
 
@@ -109,14 +111,10 @@ The CI case workflow selects `MAGELENS_E2E_PLATFORM=magento|mageos`, `MAGELENS_E
 
 Omitting these settings selects Magento Open Source/Luma/Cypress. The full matrix always checks all eight combinations, regardless of individual selection settings.
 
-## Test a local template coverage package
+## PCOV dependency previews
 
-### Dependent library PRs
+Dependent MageLens drafts can include `.github/dependency-previews.json` with schema `1` and a `pcov` entry. Each entry contains the fixed upstream `repository`, source `pullRequest`, full 40-character `sha`, and planned stable `version` matching `dependencies.yaml`. Only `VitaliyBoyko/pcov` is accepted.
 
-Dependent MageLens drafts can include `.github/dependency-previews.json` with schema `1` and `templateCoverage` and/or `pcov` entries. Each entry contains the fixed upstream `repository`, source `pullRequest`, full 40-character `sha`, and planned stable `version` matching `dependencies.yaml`. Only `VitaliyBoyko/magento-template-coverage` and `VitaliyBoyko/pcov` are accepted.
-
-When requested with `run-ci`, draft PRs run the existing complete CI matrix. In disposable Actions workspaces, template previews are packed from the exact source commit without package scripts and installed through the existing local-tarball path. PCOV previews compile that exact extension source in the normal PHP image and use report tools from the same tree. Windows prepares previews inside its own WSL2 checkout. The nine cases retain their existing acceptance checks, source preservation, report comparisons and required gate. Source commits, trees and archive digests are recorded and must match across all cases; missing or stale preview evidence fails the gate.
+When requested with `run-ci`, draft PRs run the existing complete CI matrix. PCOV previews compile that exact extension source in the normal PHP image and use report tools from the same tree. Windows prepares previews inside its own WSL2 checkout. The nine cases retain their existing acceptance checks, source preservation, report comparisons and required gate. Source commits, trees and archive digests are recorded and must match across all cases; missing or stale preview evidence fails the gate.
 
 A preview pass is integration feedback, not release qualification. The publisher rejects qualification containing preview dependencies. After the library PR is merged and its version is actually published, remove its preview entry (and remove the file and license sidecar when empty), resolve the real version into all manifests and lockfiles, and rerun the entire matrix before publication. Concurrent dependent drafts share MageLens's single planned next version.
-
-Test unpublished collector changes in a reviewed CI branch: pack the library in the runner workspace and pass `MAGELENS_TEMPLATE_COVERAGE_PACKAGE` to the existing harness. Record the tarball digest in the run evidence and do not replace the final published-pin qualification with an unpublished-package run. Local packing and focused browser debugging are permitted; the full matrix remains in CI.

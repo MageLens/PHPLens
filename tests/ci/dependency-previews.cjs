@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 // TO DO [SW-AUDIT-013]: Retain the pinned preview allowlist and provenance checks. Extend through
 // qualified engine/collector packages rather than renaming upstream package identities.
@@ -10,8 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
-const {syncDependencies} = require('../../bin/sync-dependencies.cjs');
-const repositories = {templateCoverage: 'VitaliyBoyko/magento-template-coverage', pcov: 'VitaliyBoyko/pcov'};
+const repositories = {pcov: 'VitaliyBoyko/pcov'};
 const configurationFile = '.github/dependency-previews.json';
 const evidenceFile = '.runtime/dependency-preview-evidence.json';
 function configuration(root = process.cwd()) {
@@ -57,7 +58,7 @@ function prepare(root = process.cwd()) {
     const run = (command, args, cwd = root) => execFileSync(command, args, {cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
     const result = {};
     for (const [key, entry] of Object.entries(entries)) {
-        assert.equal(entry.version, pins[key === 'pcov' ? 'PCOV_VERSION' : 'TEMPLATE_COVERAGE_VERSION'], 'Preview must match dependencies.yaml');
+        assert.equal(entry.version, pins.PCOV_VERSION, 'Preview must match dependencies.yaml');
         const source = path.join(root, '.runtime', 'dependency-preview-sources', key);
         fs.rmSync(source, {recursive: true, force: true});
         fs.mkdirSync(source, {recursive: true});
@@ -66,38 +67,26 @@ function prepare(root = process.cwd()) {
         run('git', ['checkout', '--detach', 'FETCH_HEAD'], source);
         assert.equal(run('git', ['rev-parse', 'HEAD'], source).trim(), entry.sha);
         const tree = run('git', ['rev-parse', 'HEAD^{tree}'], source).trim();
-        let archive;
-        if (key === 'templateCoverage') {
-            const manifest = JSON.parse(fs.readFileSync(path.join(source, 'package.json'), 'utf8'));
-            assert.equal(manifest.name, '@vitaliiboiko/magento-template-coverage');
-            assert.equal(manifest.version, entry.version);
-            const [packed] = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json'], source));
-            assert.equal(path.basename(packed.filename), packed.filename);
-            archive = path.join(source, packed.filename);
-            fs.copyFileSync(archive, path.join(root, '.runtime/template-coverage.tgz'));
-            syncDependencies(root, {...process.env, ...pins, MAGELENS_RUNNER: process.env.MAGELENS_E2E_RUNNER || 'cypress', TEMPLATE_COVERAGE_PACKAGE: '.runtime/template-coverage.tgz'});
-        } else {
-            const header = fs.readFileSync(path.join(source, 'php_pcov.h'), 'utf8');
-            assert.equal(header.match(/^#define PHP_PCOV_VERSION "([^"]+)"/m)?.[1], entry.version);
-            archive = path.join(source, 'source.tar');
-            run('git', ['archive', '--format=tar', '--output=source.tar', entry.sha], source);
-            const target = path.join(root, 'docker/php/dependency-preview-pcov');
-            fs.mkdirSync(target, {recursive: true});
-            run('tar', ['-xf', archive, '-C', target]);
-            const file = path.join(root, 'docker/php/Dockerfile');
-            let recipe = fs.readFileSync(file, 'utf8');
-            const start = recipe.indexOf('# Current supported installation mechanism');
-            const end = recipe.indexOf('# Magento is installed', start);
-            assert.ok(start >= 0 && end > start, 'PCOV preview recipe no longer matches');
-            recipe = recipe.slice(0, start) +
-                'COPY docker/php/dependency-preview-pcov /tmp/pcov-preview\n' +
-                'RUN apt-get update && apt-get install -y --no-install-recommends $PHPIZE_DEPS \\\n' +
-                '    && cd /tmp/pcov-preview && phpize && ./configure --enable-pcov \\\n' +
-                '    && make -j2 && make install && docker-php-ext-enable pcov \\\n' +
-                '    && php -r \'if (phpversion("pcov") !== getenv("PCOV_VERSION") || !function_exists("pcov\\\\export") || extension_loaded("xdebug")) exit(1);\'\n' +
-                'RUN mkdir /opt/pcov-tools && cp -a /tmp/pcov-preview/tools/. /opt/pcov-tools/ && rm -rf /tmp/pcov-preview\n' + recipe.slice(end);
-            fs.writeFileSync(file, recipe);
-        }
+        const header = fs.readFileSync(path.join(source, 'php_pcov.h'), 'utf8');
+        assert.equal(header.match(/^#define PHP_PCOV_VERSION "([^"]+)"/m)?.[1], entry.version);
+        const archive = path.join(source, 'source.tar');
+        run('git', ['archive', '--format=tar', '--output=source.tar', entry.sha], source);
+        const target = path.join(root, 'docker/php/dependency-preview-pcov');
+        fs.mkdirSync(target, {recursive: true});
+        run('tar', ['-xf', archive, '-C', target]);
+        const file = path.join(root, 'docker/php/Dockerfile');
+        let recipe = fs.readFileSync(file, 'utf8');
+        const start = recipe.indexOf('# Current supported installation mechanism');
+        const end = recipe.indexOf('# Magento is installed', start);
+        assert.ok(start >= 0 && end > start, 'PCOV preview recipe no longer matches');
+        recipe = recipe.slice(0, start) +
+            'COPY docker/php/dependency-preview-pcov /tmp/pcov-preview\n' +
+            'RUN apt-get update && apt-get install -y --no-install-recommends $PHPIZE_DEPS \\\n' +
+            '    && cd /tmp/pcov-preview && phpize && ./configure --enable-pcov \\\n' +
+            '    && make -j2 && make install && docker-php-ext-enable pcov \\\n' +
+            '    && php -r \'if (phpversion("pcov") !== getenv("PCOV_VERSION") || !function_exists("pcov\\\\export") || extension_loaded("xdebug")) exit(1);\'\n' +
+            'RUN mkdir /opt/pcov-tools && cp -a /tmp/pcov-preview/tools/. /opt/pcov-tools/ && rm -rf /tmp/pcov-preview\n' + recipe.slice(end);
+        fs.writeFileSync(file, recipe);
         result[key] = {...entry, tree, archiveSha256: createHash('sha256').update(fs.readFileSync(archive)).digest('hex')};
     }
     verifyEvidence(entries, result);

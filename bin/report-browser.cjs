@@ -4,8 +4,6 @@
  * License: see LICENSE in the repository root.
  */
 
-// Template collection is retained for inherited Magento runs and disabled for Shopware.
-
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
@@ -64,6 +62,3 @@ for (const [group, coverageMap] of Object.entries(maps)) {
 }
 fs.writeFileSync('coverage/javascript-summary.json', JSON.stringify({run: run.id, metric: 'statements', groups,
     excluded: scope.excluded, unsupported: scope.unsupported || []}, null, 2));
-if (run.collectors?.templates !== false) execFileSync('node_modules/.bin/magento-template-coverage', ['report',
-    '--manifest', 'coverage/template-manifest.json', '--hits', 'coverage/raw/templates',
-    '--output', 'coverage/templates'], {stdio: 'inherit'});

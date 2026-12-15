@@ -1,6 +1,8 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,7 +20,7 @@ const browserVersions = {
     ISTANBUL_LIB_REPORT_VERSION: '3.0.1',
     ISTANBUL_REPORTS_VERSION: '3.2.0',
     PLAYWRIGHT_VERSION: '1.64.1',
-    CYPRESS_VERSION: '16.2.0', TEMPLATE_COVERAGE_VERSION: '1.5.2',
+    CYPRESS_VERSION: '16.2.0',
     CYPRESS_CODE_COVERAGE_VERSION: '4.1.0', ISTANBUL_LIB_COVERAGE_VERSION: '3.2.3',
     ISTANBUL_LIB_INSTRUMENT_VERSION: '6.0.4', NYC_VERSION: '18.0.1'
 };
@@ -26,7 +28,7 @@ const browserPackages = {
     ISTANBUL_LIB_REPORT_VERSION: 'istanbul-lib-report',
     ISTANBUL_REPORTS_VERSION: 'istanbul-reports',
     PLAYWRIGHT_VERSION: '@playwright/test',
-    CYPRESS_VERSION: 'cypress', TEMPLATE_COVERAGE_VERSION: '@vitaliiboiko/magento-template-coverage',
+    CYPRESS_VERSION: 'cypress',
     CYPRESS_CODE_COVERAGE_VERSION: '@cypress/code-coverage', ISTANBUL_LIB_COVERAGE_VERSION: 'istanbul-lib-coverage',
     ISTANBUL_LIB_INSTRUMENT_VERSION: 'istanbul-lib-instrument', NYC_VERSION: 'nyc'
 };
@@ -42,12 +44,10 @@ test('committed browser dependencies and locks match the central version setting
     const selected = Object.entries(browserPackages).filter(([key]) => runner === 'cypress' ? key !== 'PLAYWRIGHT_VERSION' : !['CYPRESS_VERSION', 'CYPRESS_CODE_COVERAGE_VERSION'].includes(key));
     assert.deepEqual(Object.keys(manifest.devDependencies).sort(), selected.map(([, name]) => name).sort());
     for (const [key, name] of selected) {
-        const local = key === 'TEMPLATE_COVERAGE_VERSION' && manifest.devDependencies[name] === 'file:.runtime/template-coverage.tgz';
-        const expected = local ? manifest.devDependencies[name] : configured(key);
+        const expected = configured(key);
         assert.equal(manifest.devDependencies[name], expected, name);
         assert.equal(lock.packages[''].devDependencies[name], expected, name);
-        if (!local) assert.equal(lock.packages[`node_modules/${name}`].version, expected, name);
-        else assert.ok(fs.existsSync(path.join(root, '.runtime/template-coverage.tgz')));
+        assert.equal(lock.packages[`node_modules/${name}`].version, expected, name);
     }
 });
 
@@ -240,7 +240,7 @@ const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({command: require('node:path').basename(process.argv[1]), args,
     magento: process.env.MAGENTO_VERSION, pcov: process.env.PCOV_VERSION, phpVersion: process.env.PHP_VERSION,
     platform: process.env.MAGELENS_PLATFORM, platformVersion: process.env.MAGELENS_PLATFORM_VERSION,
-    cypress: process.env.CYPRESS_VERSION, templates: process.env.TEMPLATE_COVERAGE_VERSION,
+    cypress: process.env.CYPRESS_VERSION,
     browserVersions: Object.fromEntries(${JSON.stringify(Object.keys(browserVersions))}.map(key => [key, process.env[key]])),
     project: process.env.COMPOSE_PROJECT_NAME,
     theme: process.env.MAGELENS_THEME, runner: process.env.MAGELENS_RUNNER, php: process.env.MAGELENS_PHP_IMAGE}) + '\\n');
@@ -264,7 +264,6 @@ if (args.includes('--print-viewer')) console.log('https://shop.magelens.test:608
     assert.ok(sync.args.includes(bootstrapImage), 'Bootstrap must use the selected runner base');
     assert.equal(sync.args[sync.args.indexOf('--pull') + 1], 'never', 'Dependency synchronization must use the successfully pulled image');
     assert.equal(sync.cypress, '16.2.0');
-    assert.equal(sync.templates, '1.5.2');
     assert.deepEqual(sync.browserVersions, browserVersions);
     for (const key of Object.keys(browserVersions)) assert.ok(sync.args.includes(key), `Container must receive ${key}`);
     const baseBuild = calls.find(call => call.command === 'docker' && call.args[0] === 'build');

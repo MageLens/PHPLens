@@ -1,6 +1,8 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -90,9 +92,6 @@ test('Test, Setup, and Cypress files remain plain while application instrumentat
     const original = fs.statSync(script, {bigint: true}).mtimeNs;
     const baseline = read('.runtime/js-baseline.json');
     assert.deepEqual(Object.keys(baseline), [path.resolve(`src/${base}/view/frontend/web/js/example.js`)]);
-    for (const manifest of ['.runtime/template-manifest.json', 'coverage/template-manifest.json']) {
-        assert.deepEqual(read(manifest).templates.map(entry => entry.path), [`${base}/view/frontend/web/template/example.html`]);
-    }
     for (const file of sources) {
         assert.equal(fs.readFileSync(path.join('.runtime', path.relative('src', file)), 'utf8'), fs.readFileSync(file, 'utf8'));
         assert.ok(file in read('coverage/run.json').sources, 'Excluded test code still participates in source integrity checks');
@@ -115,10 +114,7 @@ test('preparing after an older release removes instrumented Setup copies and bas
     const {createInstrumenter} = require('istanbul-lib-instrument');
     const instrumenter = createInstrumenter();
     fs.writeFileSync(`.runtime/${base}/Setup/example.js`, instrumenter.instrumentSync(original, path.resolve(source)));
-    const {createManifest, instrument} = require('@vitaliiboiko/magento-template-coverage');
-    const oldManifest = createManifest({source: 'src', roots: ['app/code']});
-    instrument({source: 'src', manifest: oldManifest, mappings: {'app/code': '.runtime/app/code'}});
-    fs.writeFileSync('.runtime/template-manifest.json', JSON.stringify(oldManifest));
+    fs.writeFileSync(`.runtime/${base}/Test/fixtures/example.html`, 'stale runtime copy');
     const baseline = read('.runtime/js-baseline.json');
     baseline[path.resolve(source)] = instrumenter.lastFileCoverage();
     fs.writeFileSync('.runtime/js-baseline.json', JSON.stringify(baseline));
@@ -128,7 +124,6 @@ test('preparing after an older release removes instrumented Setup copies and bas
     prepare({themeRoots: []});
     assert.equal(fs.readFileSync(`.runtime/${base}/Setup/example.js`, 'utf8'), original);
     assert.equal(fs.readFileSync(`.runtime/${base}/Test/fixtures/example.html`, 'utf8'), fs.readFileSync(template, 'utf8'));
-    assert.ok(!read('.runtime/template-manifest.json').templates.some(entry => entry.path.includes('/Test/')));
     assert.equal(fs.readFileSync(source, 'utf8'), original);
     assert.ok(!(path.resolve(source) in read('.runtime/js-baseline.json')));
 });
@@ -161,7 +156,7 @@ test('missing or damaged instrumented copies are rebuilt', t => {
     assert.equal(fs.readFileSync(script, 'utf8'), expected);
 });
 
-test('template package owns PHTML bindings and scripts, while JS scope contains only JS files', t => {
+test('PHTML remains unchanged and is excluded from standalone JavaScript coverage', t => {
     const {base, write} = fixture(t);
     const file = `${base}/view/frontend/templates/example.phtml`;
     const source = '<div x-data="{open: false}" x-show="open">Hello</div>\n<script>window.inline = 1;</script>\n<script>window.second = 2;</script>';
@@ -170,14 +165,10 @@ test('template package owns PHTML bindings and scripts, while JS scope contains 
     const original = fs.readFileSync(`.runtime/${file}`, 'utf8');
     const baseline = read('.runtime/js-baseline.json');
     assert.ok(Object.keys(baseline).every(key => key.endsWith('.js')));
-    assert.ok(read('coverage/template-manifest.json').templates.some(entry => entry.path === file));
-    assert.equal(read('coverage/template-manifest.json').templates.find(entry => entry.path === file).scripts.length, 2);
-    assert.equal(original.split('\n').length, source.split('\n').length);
+    assert.equal(original, source);
     assert.equal(fs.readFileSync(`src/${file}`, 'utf8'), source);
     prepare({themeRoots: []});
     assert.equal(fs.readFileSync(`.runtime/${file}`, 'utf8'), original);
-    assert.equal(read('coverage/template-manifest.json').templates.find(entry => entry.path === file).scripts.length, 2);
-    assert.equal(read('coverage/template-manifest.json').templates.find(entry => entry.path === file).statements.length, 4);
     assert.doesNotMatch(fs.readFileSync(`.runtime/${file}`, 'utf8'), /cov_\w+/);
 });
 
