@@ -1,12 +1,12 @@
 <!--
-Copyright (c)  MageLens
+Copyright (c)  PHPLens
 SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
 
 # MageLens coverage
 
-For Shopware 6, follow [Run browser tests with coverage](../README.md#run-browser-tests-with-coverage). That path collects PHP and JavaScript/TypeScript; Twig and template collection are disabled. The reference below describes the inherited Magento/Mage-OS collectors and configuration.
+For Shopware 6, see the [Twig coverage demo](shopware-twig-coverage.md) and [browser test setup](../README.md#run-browser-tests-with-coverage). Shopware collects PHP, JavaScript/TypeScript, and server-rendered Twig coverage. The reference below describes the inherited Magento/Mage-OS collectors and configuration.
 
 Run `./bin/run-coverage` from the repository root, then open the report URL printed on success, or `coverage/index.html` locally. The command runs the full suite for the runner selected during installation and generates PHP, JavaScript, and HTML template reports. Cypress and Playwright both run in Docker, with a browser visible through the live viewer. See the [quick start](../README.md#quick-start) for installation.
 

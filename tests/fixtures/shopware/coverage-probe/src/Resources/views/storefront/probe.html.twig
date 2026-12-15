@@ -18,6 +18,7 @@
         {% else %}
             <p id="coverage-probe-taken">Measured branch</p>
         {% endif %}
+        {% include '@CoverageProbe/storefront/probe-products.html.twig' %}
         <button id="coverage-probe-button" type="button">Load lazy module</button>
         <p id="coverage-probe-result">Waiting</p>
     </main>

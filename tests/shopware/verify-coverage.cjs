@@ -50,8 +50,8 @@ assert.equal(twig.run, run.id);
 const probe = run.twigSources.find(file => file.endsWith('/storefront/probe.html.twig'));
 assert.ok(probe, 'The controlled Twig template is missing from scope');
 const neighbor = name => path.posix.join(path.posix.dirname(probe), name + '.html.twig');
-const [parent, partial, unvisited] = ['probe-parent', 'probe-partial', 'unvisited'].map(neighbor);
-assert.deepEqual(run.twigSources, [parent, partial, probe, unvisited], 'The scoped Twig inventory must exclude the vendor parent');
+const [parent, partial, products, unvisited] = ['probe-parent', 'probe-partial', 'probe-products', 'unvisited'].map(neighbor);
+assert.deepEqual(run.twigSources, [...['probe-fallback', 'probe-macros', 'probe-tags', 'probe-trait'].map(neighbor), parent, partial, products, probe, unvisited].sort(), 'The scoped Twig inventory must exclude the vendor parent');
 assert.deepEqual(twig.files[unvisited], {4: 0}, 'Unvisited Twig must remain in the report with zero hits');
 const baseline = read('twig-baseline.json');
 assert.equal(baseline.run, run.id);
@@ -124,7 +124,7 @@ const executedBlocks = new Set(raw.flatMap(({twig: record}) => Object.values(rec
 assert.deepEqual(twig.blocks, Object.fromEntries(baseline.files.map(file => [file.path,
     Object.fromEntries(file.blocks.map(({id, name, line, column}) =>
         [id, {name, line, column, covered: Number(executedBlocks.has(id))}]))])));
-assert.deepEqual(twig.blockTotals, {covered: 2, total: 3});
+assert.deepEqual(twig.blockTotals, {covered: 4, total: 5});
 assert.equal(twig.blocks[probe][parsed.blocks.find(block => block.name === 'coverage_warmup_only').id].covered, 0);
 assert.ok(!fs.existsSync(path.join(directory, '.active-run')));
 

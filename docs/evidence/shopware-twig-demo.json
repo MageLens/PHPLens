@@ -1,0 +1,462 @@
+{
+  "run": "ae4046d8fdaa039c99333b2788c6d298",
+  "browser": {
+    "name": "chrome-for-testing",
+    "version": "157.0.8103.78"
+  },
+  "tests": [
+    {
+      "title": "renders the Twig catalog at /coverage-probe/single",
+      "status": "passed"
+    },
+    {
+      "title": "renders the Twig catalog at /coverage-probe/large",
+      "status": "passed"
+    },
+    {
+      "title": "renders the Twig catalog at /coverage-probe",
+      "status": "passed"
+    },
+    {
+      "title": "renders the Twig catalog at /coverage-probe/regular",
+      "status": "passed"
+    },
+    {
+      "title": "renders the Twig catalog at /coverage-probe/child-only",
+      "status": "passed"
+    },
+    {
+      "title": "renders Shopware tag variants, fallback and multiline Twig",
+      "status": "passed"
+    }
+  ],
+  "requests": {
+    "featured": {
+      "test": "renders the Twig catalog at /coverage-probe",
+      "response": {
+        "uri": "/coverage-probe",
+        "status": 200,
+        "run": "ae4046d8fdaa039c99333b2788c6d298",
+        "hits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            5,
+            6,
+            7,
+            12,
+            13,
+            16,
+            18,
+            19,
+            22,
+            23,
+            24
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            5,
+            6
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-partial.html.twig": [
+            4
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig": [
+            6,
+            7,
+            8,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            25,
+            26,
+            29
+          ]
+        },
+        "blockHits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            "2815ddcc2e791750c218803d756e77f38113e35617744b28f189b79a22d220d6"
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            "d689659c69d8732ba0feb20e777e8320290000e690e6da207cf6d54e5e67e2a7"
+          ]
+        }
+      }
+    },
+    "regular": {
+      "test": "renders the Twig catalog at /coverage-probe/regular",
+      "response": {
+        "uri": "/coverage-probe/regular",
+        "status": 200,
+        "run": "ae4046d8fdaa039c99333b2788c6d298",
+        "hits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            5,
+            6,
+            7,
+            12,
+            13,
+            16,
+            18,
+            19,
+            22,
+            23,
+            24
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            5,
+            6
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-partial.html.twig": [
+            4
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig": [
+            6,
+            7,
+            9,
+            10,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            25,
+            26,
+            29
+          ]
+        },
+        "blockHits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            "2815ddcc2e791750c218803d756e77f38113e35617744b28f189b79a22d220d6"
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            "d689659c69d8732ba0feb20e777e8320290000e690e6da207cf6d54e5e67e2a7"
+          ]
+        }
+      }
+    },
+    "empty": {
+      "test": "renders the Twig catalog at /coverage-probe/child-only",
+      "response": {
+        "uri": "/coverage-probe/child-only",
+        "status": 200,
+        "run": "ae4046d8fdaa039c99333b2788c6d298",
+        "hits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            5,
+            6,
+            7,
+            12,
+            16,
+            18,
+            19,
+            22,
+            23,
+            24
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-partial.html.twig": [
+            4
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig": [
+            6,
+            7,
+            9,
+            11,
+            12,
+            14,
+            15,
+            22,
+            23,
+            25,
+            26,
+            29
+          ]
+        },
+        "blockHits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            "d689659c69d8732ba0feb20e777e8320290000e690e6da207cf6d54e5e67e2a7"
+          ]
+        }
+      }
+    },
+    "single": {
+      "test": "renders the Twig catalog at /coverage-probe/single",
+      "response": {
+        "uri": "/coverage-probe/single",
+        "status": 200,
+        "run": "ae4046d8fdaa039c99333b2788c6d298",
+        "hits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            5,
+            6,
+            7,
+            12,
+            13,
+            16,
+            18,
+            19,
+            22,
+            23,
+            24
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            5,
+            6
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-partial.html.twig": [
+            4
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig": [
+            6,
+            7,
+            8,
+            14,
+            15,
+            16,
+            17,
+            18,
+            25,
+            26,
+            29
+          ]
+        },
+        "blockHits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            "2815ddcc2e791750c218803d756e77f38113e35617744b28f189b79a22d220d6"
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            "d689659c69d8732ba0feb20e777e8320290000e690e6da207cf6d54e5e67e2a7"
+          ]
+        }
+      }
+    },
+    "large": {
+      "test": "renders the Twig catalog at /coverage-probe/large",
+      "response": {
+        "uri": "/coverage-probe/large",
+        "status": 200,
+        "run": "ae4046d8fdaa039c99333b2788c6d298",
+        "hits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            5,
+            6,
+            7,
+            12,
+            13,
+            16,
+            18,
+            19,
+            22,
+            23,
+            24
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            5,
+            6
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-partial.html.twig": [
+            4
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig": [
+            6,
+            7,
+            8,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            25,
+            26,
+            27,
+            29
+          ]
+        },
+        "blockHits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": [
+            "2815ddcc2e791750c218803d756e77f38113e35617744b28f189b79a22d220d6"
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": [
+            "d689659c69d8732ba0feb20e777e8320290000e690e6da207cf6d54e5e67e2a7"
+          ]
+        }
+      }
+    },
+    "tags": {
+      "test": "renders Shopware tag variants, fallback and multiline Twig",
+      "response": {
+        "uri": "/coverage-probe/tags",
+        "status": 200,
+        "run": "ae4046d8fdaa039c99333b2788c6d298",
+        "hits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-tags.html.twig": [
+            4,
+            8,
+            9,
+            10,
+            11,
+            12,
+            14,
+            16,
+            17,
+            19,
+            20,
+            22,
+            23,
+            24,
+            25,
+            26,
+            29,
+            30
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-trait.html.twig": [
+            4
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-macros.html.twig": [
+            5
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-fallback.html.twig": [
+            4
+          ]
+        },
+        "blockHits": {
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-tags.html.twig": [
+            "4d6f69f6920ada753eb27922325cf15e0aed38f7e70d7a7b62bff2df7d0fef44"
+          ],
+          "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-trait.html.twig": [
+            "cd809c175105c1edadb20035c537fc686574362fbe2574f203eae90a2f66e5da"
+          ]
+        }
+      }
+    }
+  },
+  "files": {
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-fallback.html.twig": {
+      "4": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-macros.html.twig": {
+      "5": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": {
+      "5": 1,
+      "6": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-partial.html.twig": {
+      "4": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig": {
+      "6": 1,
+      "7": 1,
+      "8": 1,
+      "9": 1,
+      "10": 1,
+      "11": 1,
+      "12": 1,
+      "14": 1,
+      "15": 1,
+      "16": 1,
+      "17": 1,
+      "18": 1,
+      "19": 1,
+      "20": 1,
+      "22": 1,
+      "23": 1,
+      "25": 1,
+      "26": 1,
+      "27": 1,
+      "29": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-tags.html.twig": {
+      "4": 1,
+      "8": 1,
+      "9": 1,
+      "10": 1,
+      "11": 1,
+      "12": 1,
+      "14": 1,
+      "16": 1,
+      "17": 1,
+      "19": 1,
+      "20": 1,
+      "22": 1,
+      "23": 1,
+      "24": 1,
+      "25": 1,
+      "26": 1,
+      "29": 1,
+      "30": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-trait.html.twig": {
+      "4": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": {
+      "5": 1,
+      "6": 1,
+      "7": 1,
+      "8": 0,
+      "9": 0,
+      "12": 1,
+      "13": 1,
+      "16": 1,
+      "17": 0,
+      "18": 1,
+      "19": 1,
+      "22": 1,
+      "23": 1,
+      "24": 1
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/unvisited.html.twig": {
+      "4": 0
+    }
+  },
+  "blocks": {
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-fallback.html.twig": {},
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-macros.html.twig": {},
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig": {
+      "2815ddcc2e791750c218803d756e77f38113e35617744b28f189b79a22d220d6": {
+        "name": "base_main_inner",
+        "line": 5,
+        "column": 1,
+        "covered": 1
+      }
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-partial.html.twig": {},
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig": {},
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-tags.html.twig": {
+      "4d6f69f6920ada753eb27922325cf15e0aed38f7e70d7a7b62bff2df7d0fef44": {
+        "name": "sample",
+        "line": 14,
+        "column": 13,
+        "covered": 1
+      }
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe-trait.html.twig": {
+      "cd809c175105c1edadb20035c537fc686574362fbe2574f203eae90a2f66e5da": {
+        "name": "sample",
+        "line": 4,
+        "column": 1,
+        "covered": 1
+      }
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig": {
+      "d689659c69d8732ba0feb20e777e8320290000e690e6da207cf6d54e5e67e2a7": {
+        "name": "base_main_inner",
+        "line": 5,
+        "column": 1,
+        "covered": 1
+      },
+      "68be6a0e042ea3b7594ff19f3bb3d05248e2ab455e21041351f69cc4a70084e3": {
+        "name": "coverage_warmup_only",
+        "line": 8,
+        "column": 13,
+        "covered": 0
+      }
+    },
+    "custom/plugins/CoverageProbe/src/Resources/views/storefront/unvisited.html.twig": {}
+  }
+}

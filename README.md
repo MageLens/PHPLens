@@ -85,6 +85,8 @@ The coverage overview and the PHP, JavaScript/TypeScript, and Twig reports use t
 
 The Twig report links each eligible template to its original source, with line and block coverage shown separately. Line coverage counts rendered text and output, block entry, condition and loop evaluation, and identifiable branch clauses. A covered condition line means the expression was evaluated. Multiple measured units on one line share a line result. Branch clauses that cannot be attributed when control tags share an opening line are identified in the template's diagnostics. Comments, whitespace, and tags without a probe appear as unmeasured. Warm-up requests and client-side Administration templates are excluded. A parse error reports its source location and prevents report publication.
 
+See the [Twig coverage demo](docs/shopware-twig-coverage.md) for the code, browser checks, and recorded line and block hits for each case.
+
 Application tests default to `src/tests/e2e/cypress/**/*.cy.{js,ts}` and `src/tests/e2e/playwright/**/*.spec.{js,ts}`. Repository `tests/` contains PHPLens tooling checks. Configure alternative project or extension suites in `coverage.config.json`; each runner entry replaces its default. Paths are relative to this checkout and must remain inside it.
 
 Create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.

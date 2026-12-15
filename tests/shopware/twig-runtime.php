@@ -12,6 +12,7 @@ use MageLens\TwigCodeCoverage\TemplateParser;
 use Twig\Environment;
 use Twig\Loader\FilesystemLoader;
 use Twig\Source;
+use Twig\TwigFunction;
 
 require 'vendor/autoload.php';
 require '/tools/twig-parser-bootstrap.php';
@@ -45,6 +46,31 @@ try {
 
     $sources = [
         'base.twig' => '{% block item %}base{% endblock %}',
+        'dynamic.twig' => <<<'TWIG'
+{% import 'macros.twig' as helpers %}
+{% include target %}
+{{ helpers.label(value) }}
+TWIG,
+        'macros.twig' => <<<'TWIG'
+{% macro label(value) %}
+<span>{{ value }}</span>
+{% endmacro %}
+TWIG,
+        'outside.twig' => '<strong>Out of scope</strong>',
+        'logic.twig' => <<<'TWIG'
+{% if (first and observe('and')) or (second and not observe('or')) %}
+Matched
+{% else %}
+Unmatched
+{% endif %}
+TWIG,
+        'ambiguous.twig' => <<<'TWIG'
+{% if first %}{% endif %}{% if second %}
+Left
+{% else %}
+Right
+{% endif %}
+TWIG,
         'probe.twig' => "{% if first %}{% embed 'base.twig' %}{% block item %}{{ parent() }}{{ value }}{% endblock %}{% endembed %}{% else %}{% embed 'base.twig' %}{% block item %}second{% endblock %}{% endembed %}{% endif %}",
     ];
     foreach ($sources as $name => $source) {
@@ -59,14 +85,22 @@ try {
         }
     };
     $normal = new Environment($loader, ['use_yield' => true]);
-    $ambiguous = new Source("{% if first %}{% endif %}{% if second %}\n{% else %}\n{% endif %}", 'branches.twig');
-    expectSame([['line' => 2, 'kind' => 'else', 'reason' => 'Multiple if tags start on line 1, so this branch cannot be attributed.']],
+    $calls = [];
+    $observe = new TwigFunction('observe', static function (string $operator) use (&$calls): bool {
+        $calls[] = $operator;
+
+        return $operator === 'and';
+    });
+    $normal->addFunction($observe);
+    $ambiguous = new Source($sources['ambiguous.twig'], 'ambiguous.twig');
+    expectSame([['line' => 3, 'kind' => 'else', 'reason' => 'Multiple if tags start on line 1, so this branch cannot be attributed.']],
         PhplensTwigControls::diagnostics(PhplensTwigControls::scan($normal->tokenize($ambiguous))),
         'An ambiguous branch must have a source diagnostic');
     $instrumented = new Environment($loader, ['use_yield' => true]);
     $runFile = "$directory/run.json";
     $baselineFile = "$directory/baseline.json";
-    file_put_contents($runFile, json_encode(['twigSources' => array_keys($sources)], JSON_THROW_ON_ERROR));
+    file_put_contents($runFile, json_encode(['twigSources' => array_values(array_diff(array_keys($sources), ['outside.twig']))], JSON_THROW_ON_ERROR));
+    $instrumented->addFunction($observe);
     $instrumented->addExtension(new PhplensTwigExtension($runFile));
 
     $context = ['first' => true, 'value' => '<partial> & text'];
@@ -97,6 +131,43 @@ try {
     expectSame(['probe.twig' => [$second['id']]], PhplensTwigHits::blockRecords($baselineFile, 'test'),
         'The second override must record its own ID without the parent');
 
+    $dynamic = $parser->parse(new Source($sources['dynamic.twig'], 'dynamic.twig'));
+    expectSame(['import', 'include'], array_column($dynamic['references'], 'syntax'), 'Macro import and dynamic include must be discoverable');
+    expectSame(['kind' => 'unresolved', 'values' => []], $dynamic['references'][1]['target'],
+        'A dynamic include target must be unresolved in the parser');
+
+    PhplensTwigHits::start();
+    $context['target'] = 'outside.twig';
+    $expected = $normal->render('dynamic.twig', $context);
+    expectSame(true, str_contains($expected, '<strong>Out of scope</strong>'), 'Out-of-scope include must still render');
+    expectSame(true, str_contains($expected, '<span>&lt;partial&gt; &amp; text</span>'), 'Macro output must be escaped');
+    expectSame($expected, $instrumented->render('dynamic.twig', $context), 'Macro and dynamic include must preserve output');
+    expectSame(['dynamic.twig' => [3], 'macros.twig' => [2]], PhplensTwigHits::records(),
+        'Macro and escaped output must map to their original templates');
+
+    foreach ([[true, [1, 2]], [false, [1, 4]]] as [$second, $lines]) {
+        PhplensTwigHits::start();
+        $context = ['first' => false, 'second' => $second];
+        expectSame($normal->render('ambiguous.twig', $context), $instrumented->render('ambiguous.twig', $context),
+            'Same-line control tags must preserve output');
+        expectSame(['ambiguous.twig' => $lines], PhplensTwigHits::records(),
+            'An ambiguous else clause is unmeasured while its body is attributed');
+    }
+
+    foreach ([[true, true, ['and']], [true, false, ['and']], [false, true, ['or']], [false, false, []]] as [$first, $second, $expectedCalls]) {
+        $context = compact('first', 'second');
+        $calls = [];
+        $expected = $normal->render('logic.twig', $context);
+        expectSame($expectedCalls, $calls, 'Normal Twig must short-circuit the condition');
+        $calls = [];
+        PhplensTwigHits::start();
+        expectSame($expected, $instrumented->render('logic.twig', $context), 'Boolean output must be preserved');
+        expectSame($expectedCalls, $calls, 'Instrumentation must preserve operand evaluation');
+        expectSame(['logic.twig' => $first || $second ? [1, 2] : [1, 3, 4]], PhplensTwigHits::records(),
+            'Boolean combination must cover only the evaluated condition and selected body');
+    }
+
+    PhplensTwigHits::start();
     PhplensTwigHits::block('probe.twig', 1, 999, 'item');
     try {
         PhplensTwigHits::blockRecords($baselineFile, 'test');
@@ -110,4 +181,4 @@ try {
     }
     rmdir($directory);
 }
-echo "Twig runtime attribution, warm-up, cached compilation and escaped output verified.\n";
+echo "Twig runtime verified: embed and parent blocks, warm-up, cached rendering, escaping, macro imports, dynamic includes, ambiguous clauses and boolean short-circuiting.\n";
