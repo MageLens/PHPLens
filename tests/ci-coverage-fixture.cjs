@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {createManifest, merge} = require('@vitaliiboiko/magento-template-coverage');
 const {createCoverageMap} = require('istanbul-lib-coverage');
 const {snapshot} = require('./ci/report-equivalence.cjs');
 const loc = {start: {line: 1, column: 0}, end: {line: 1, column: 8}};
@@ -13,13 +14,16 @@ function writeCoverage(directory) {
         fs.mkdirSync(path.dirname(path.join(directory, file)), {recursive: true});
         fs.writeFileSync(path.join(directory, file), JSON.stringify(value));
     };
-    const source = path.join(directory, 'source');
-    for (const file of ['app/code/Application/Blog/view/frontend/templates/blog.phtml', 'vendor/private/SECRET.phtml']) {
-        fs.mkdirSync(path.dirname(path.join(source, file)), {recursive: true});
-        fs.writeFileSync(path.join(source, file), '<div data-bind="text: name">SECRET</div>\n<script>function secret() { if (true) return 1; } secret();</script>\n');
-    }
-    const templates = merge(createManifest({source, roots: ['app/code', 'vendor']}), []);
-    write('templates/coverage-summary.json', templates);
+    const templatePaths = ['app/code/Application/Blog/view/frontend/templates/blog.phtml', 'vendor/private/SECRET.phtml'];
+    const counter = {...loc, hits: 0};
+    const totalsForTemplates = {covered: 0, total: 2, eligible: 2, percent: 0};
+    write('templates/coverage-summary.json', {schemaVersion: 2,
+        summary: totalsForTemplates, lines: totalsForTemplates, statements: totalsForTemplates,
+        functions: totalsForTemplates, branches: totalsForTemplates,
+        templates: templatePaths.map(file => ({path: file, source: 'line 1\nline 2', instrumented: true, status: 'unobserved', kind: 'browser-phtml', engine: 'knockout', engines: ['knockout'],
+            statements: [counter], functions: [counter], branches: [counter], scripts: [], lineHits: {},
+            lineSummary: totalsForTemplates, statementSummary: totalsForTemplates,
+            functionSummary: totalsForTemplates, branchSummary: totalsForTemplates}))});
     write('summary.json', {run: 'fresh', metrics: {php: {percent: 50}, js: {percent: 50}, templates: {percent: 0}}});
     write('php/coverage-summary.json', {run: 'fresh', total: 2, covered: 1, percent: 50, requests: ['SECRET']});
     write('php/line-coverage.json', {'/shop/app/code/Application/Blog/Model/Article.php': {'1': 1}, '/shop/vendor/private/SECRET.php': {'1': 0}});

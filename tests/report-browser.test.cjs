@@ -1,6 +1,8 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -89,25 +91,16 @@ test('reporting still rejects application coverage outside the discovered scope'
         error => error.status !== 0 && error.stderr.toString().includes(`Browser coverage outside the discovered scope: ${file}`));
 });
 
-test('template scripts appear only in template coverage and unvisited JS files retain zeros', t => {
+test('inline scripts are excluded and unvisited JS files retain zeros', t => {
     const {base, write} = fixture(t);
     const file = `${base}/view/frontend/templates/example.phtml`;
     write(`src/${file}`, '<script>window.one = true;</script>\n<script>function unvisited() { window.two = true; }</script>');
     fs.writeFileSync('coverage.config.json', JSON.stringify({javascript: {libraries: [`${base}/view/frontend/web/js/loaded.js`]}}));
     prepare({themeRoots: []});
-    const hits = {};
-    const context = {window: {__mtcTemplateHit(id, statement) {const counters = hits[id] ||= {}; counters[statement] = (counters[statement] || 0) + 1;}}};
-    for (const match of fs.readFileSync(`.runtime/${file}`, 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInNewContext(match[1], context);
-    assert.equal(context.window.__coverage__, undefined);
-    write('coverage/raw/templates/script.mtc', JSON.stringify({schemaVersion: 2, recordId: 'script', ids: [], hits}));
     execFileSync(process.execPath, [`${projectRoot}/bin/report-browser.cjs`], {encoding: 'utf8'});
+    assert.equal(fs.readFileSync(`.runtime/${file}`, 'utf8'), fs.readFileSync(`src/${file}`, 'utf8'));
     const summary = JSON.parse(fs.readFileSync('coverage/js/coverage-summary.json'));
     assert.ok(Object.keys(summary).every(key => key === 'total' || key.endsWith('.js')));
-    const template = JSON.parse(fs.readFileSync('coverage/templates/coverage-summary.json')).templates.find(entry => entry.path === file);
-    assert.equal(template.statementSummary.total, 2);
-    assert.equal(template.statementSummary.covered, 1);
-    assert.equal(template.functionSummary.total, 1);
-    assert.equal(template.functionSummary.covered, 0);
     const report = JSON.parse(fs.readFileSync('coverage/javascript-summary.json'));
     assert.equal(report.groups.application.statements.total, 1);
     assert.equal(report.groups.libraries.statements.total, 1);

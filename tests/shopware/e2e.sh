@@ -31,6 +31,7 @@ qualify_coverage() {
     ./bin/run-coverage --refresh-assets
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$theme_state" ]]
     node "$root/tests/shopware/verify-coverage.cjs"
+    node "$root/tests/shopware/verify-twig-products.cjs"
     mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
     cp -R coverage/. "$root/shopware-reports/$MAGELENS_RUNNER/$label/"
     [[ ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]

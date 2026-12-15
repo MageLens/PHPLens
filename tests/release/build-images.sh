@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -22,8 +22,7 @@ case "$architecture" in
 esac
 export MAGELENS_IMAGE_PLATFORM="linux/$architecture"
 output="$ROOT/.runtime/release-images/$architecture"
-mkdir -p "$output" .runtime/template-package coverage
-touch .runtime/template-package/.keep
+mkdir -p "$output" coverage
 version=$(node -p 'require("./package.json").version')
 for kind in php runner-cypress runner-playwright; do
     fingerprint=$(node bin/image-inputs.cjs inputs "$kind")
@@ -41,7 +40,7 @@ for kind in php runner-cypress runner-playwright; do
             --env MAGELENS_REPORT_DATA=/application/docker/php/report-data.php \
             "$image" -d pcov.directory=/tmp -d pcov.exclude= /tests/php-report.test.php
     else
-        export MAGELENS_RUNNER=${kind#runner-} TEMPLATE_COVERAGE_PACKAGE=''
+        export MAGELENS_RUNNER=${kind#runner-}
         source "$ROOT/bin/sync-runner-dependencies"
         docker build --pull --target "$MAGELENS_RUNNER" --file docker/runner/Dockerfile --tag "$image" \
             --label "org.magelens.inputs=$fingerprint" --label "org.opencontainers.image.source=$release_source" \

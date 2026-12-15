@@ -1,8 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
-
-// Template collection is retained for inherited Magento runs and disabled for Shopware.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const {spawnSync} = require('node:child_process');
@@ -19,7 +19,6 @@ async function main() {
             const pages = [];
             page.on('pageerror', error => errors.push(error.message));
             await page.context().addInitScript(disablePageTransitions);
-            if (process.env.PHPLENS_PLATFORM !== 'shopware') await require('@vitaliiboiko/magento-template-coverage/playwright').installTemplateRuntime(page.context());
             const paths = warmupPaths(JSON.parse(fs.readFileSync('coverage/project-fixtures.json')));
             const baseUrl = process.env.PLAYWRIGHT_BASE_URL || process.env.CYPRESS_BASE_URL;
             for (const path of paths) {

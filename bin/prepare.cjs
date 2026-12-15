@@ -1,9 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
-
-// TO DO [SW-AUDIT-007]: Retain HTML/PHTML instrumentation for inherited browser coverage. Replace
-// the Magento template collector with an engine adapter before measuring Shopware Twig.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,7 +11,7 @@ const {setBadgeSection} = require('./badges.cjs');
 const {discover, files, writeRuntime, writeChanged, nginxConfig, withThemeRoots, isCoverageExcluded, readCoverageConfig} = require('./project.cjs');
 const {createJavascriptScope} = require('./javascript-scope.cjs');
 const digest = value => createHash('sha256').update(value).digest('hex');
-const browserFile = file => /\.(js|html|phtml)$/.test(file) && !isCoverageExcluded(file);
+const browserFile = file => /\.(js)$/.test(file) && !isCoverageExcluded(file);
 
 function applicationFiles(roots = discover().roots) {
     return roots.flatMap(root => files(`src/${root}`));
@@ -39,11 +38,10 @@ function prepare({plain = false, runtimeOnly = false, themeRoots} = {}) {
     const cache = fs.existsSync(cachePath) ? JSON.parse(fs.readFileSync(cachePath)) : null;
     const signature = digest(JSON.stringify({roots: project.roots, config: readCoverageConfig(),
         sources: selectedBrowser.map(file => [file, inputs[file]]),
-        tools: [__filename, require.resolve('./project.cjs'), require.resolve('./javascript-scope.cjs'), 'package-lock.json',
-            ...files(path.dirname(require.resolve('@vitaliiboiko/magento-template-coverage'))).filter(file => file.endsWith('.js'))
+        tools: [__filename, require.resolve('./project.cjs'), require.resolve('./javascript-scope.cjs'), 'package-lock.json'
         ].map(file => digest(fs.readFileSync(file)))}));
     const reuse = !plain && cache?.signature === signature
-        && fs.existsSync('.runtime/template-manifest.json') && fs.existsSync('.runtime/js-baseline.json') && fs.existsSync('.runtime/javascript-scope.json')
+        && fs.existsSync('.runtime/js-baseline.json') && fs.existsSync('.runtime/javascript-scope.json')
         && selectedBrowser.every(file => before[file] === cache.outputs[file]);
     if (!plain && !runtimeOnly && cache && JSON.stringify(cache.mountRoots) !== JSON.stringify(discovered.roots)) {
         throw new Error('Source mount directories changed. Run ./install.sh before running coverage.');
@@ -69,11 +67,6 @@ function prepare({plain = false, runtimeOnly = false, themeRoots} = {}) {
     if (!project.roots.length) throw new Error('No source found in src/app/code or selected themes');
     if (!reuse) {
         const {createInstrumenter} = require('istanbul-lib-instrument');
-        const {createManifest, instrument} = require('@vitaliiboiko/magento-template-coverage');
-        const manifest = createManifest({source: 'src', roots: project.roots});
-        manifest.templates = manifest.templates.filter(entry => !isCoverageExcluded(entry.path));
-        instrument({source: 'src', manifest, mappings: Object.fromEntries(project.roots.map(root => [root, `.runtime/${root}`]))});
-        fs.writeFileSync('.runtime/template-manifest.json', JSON.stringify(manifest, null, 2));
         const baseline = {};
         for (const entry of javascriptScope.included) {
             const file = `src/${entry.path}`;
@@ -95,14 +88,12 @@ function prepare({plain = false, runtimeOnly = false, themeRoots} = {}) {
     fs.mkdirSync('coverage', {recursive: true});
     for (const name of fs.readdirSync('coverage')) fs.rmSync(`coverage/${name}`, {recursive: true, force: true});
     for (const directory of ['.nyc_output', 'cypress/screenshots', 'cypress/videos']) fs.rmSync(directory, {recursive: true, force: true});
-    fs.mkdirSync('coverage/raw/templates', {recursive: true});
     const run = {id: randomBytes(16).toString('hex'), runner: process.env.MAGELENS_RUNNER || 'cypress', startedAt: new Date().toISOString(), roots: project.roots,
         sources: Object.fromEntries(Object.entries(inputs).filter(([file]) => scoped(file)))};
     fs.mkdirSync(`coverage/raw/php/${run.id}`, {recursive: true, mode: 0o777});
     fs.chmodSync(`coverage/raw/php/${run.id}`, 0o777);
     fs.writeFileSync('coverage/run.json', JSON.stringify(run, null, 2));
     fs.writeFileSync('coverage/javascript-scope.json', JSON.stringify({run: run.id, ...JSON.parse(fs.readFileSync('.runtime/javascript-scope.json'))}, null, 2));
-    fs.copyFileSync('.runtime/template-manifest.json', 'coverage/template-manifest.json');
     setBadgeSection('Coverage has not completed for the current run.');
     console.log(`Prepared fresh coverage run ${run.id}.`);
     if (process.env.APPLICATION_DOMAIN) console.log(`Watch tests at https://${process.env.APPLICATION_DOMAIN}:${process.env.RUNNER_VIEW_PORT || process.env.CYPRESS_VIEW_PORT || 6080}/`);

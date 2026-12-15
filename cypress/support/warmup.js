@@ -1,11 +1,9 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
-// Template collection is retained for inherited Magento runs and disabled for Shopware.
-
-// Keep instrumented templates functional without recording coverage or a PHP token.
-const observeExecution = Cypress.expose('platform') === 'shopware' ? () => {} : require('@vitaliiboiko/magento-template-coverage/browser').observeExecution;
 const {disablePageTransitions} = require('../../bin/browser-navigation.cjs');
 let win;
 let lastActivity = Date.now();
@@ -52,7 +50,6 @@ beforeEach(() => {
 Cypress.on('window:before:load', current => {
     win = current;
     disablePageTransitions(current);
-    observeExecution(current, () => {});
 });
 Cypress.on('fail', error => {
     error.message += '\nWarm-up state: ' + JSON.stringify(snapshot(), null, 2);
