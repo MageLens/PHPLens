@@ -101,6 +101,11 @@ if (( ! ${#source_files[@]} )); then
 fi
 
 say "Preparing local Shopware $version"
+if (( ${#source_files[@]} )); then
+    redis_settings=$(docker run --rm --network none -v "$ROOT/src:/source:ro" -v "$ROOT/docker/shopware:/tools:ro" \
+        "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/redis-settings.php /source)
+    [[ -z "$redis_settings" ]] || printf "\nWarning: These project settings name a Redis server. Shopware's cache uses the local Redis; carts, number ranges, sessions and other features may still use these servers:\n%s\n" "$redis_settings" >&2
+fi
 # Docker would create a missing mount point as root.
 mkdir -p src/config/packages/dev/zz-phplens
 # Stopping Redis empties it, so a restored database never meets an old cache.

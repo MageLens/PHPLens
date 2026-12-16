@@ -40,6 +40,7 @@ case "$1" in
         fi
         [[ "$2" == version ]] && echo 2.24.4 || { echo "Unexpected Compose call" >&2; exit 71; } ;;
     run)
+        if [[ "$*" == *redis-settings.php* ]]; then printf '%s' "\${REDIS_SETTINGS:-}"; exit 0; fi
         case "\${*: -1}" in
             --version) echo 'shopware-cli version 0.20.0' ;;
             /tools/latest-version.php)
@@ -63,6 +64,14 @@ esac
         },
     });
     return {root, run, exists: file => fs.existsSync(path.join(root, file))};
+}
+
+function adoptProject(f) {
+    for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
+        const target = path.join(f.root, 'src', file);
+        fs.mkdirSync(path.dirname(target), {recursive: true});
+        fs.writeFileSync(target, '');
+    }
 }
 
 test('foreign source fails before project settings or volumes are created', t => {
@@ -153,11 +162,7 @@ test('a scaffold that locks a different version is discarded', t => {
 
 test('an existing project uses its locked version and rejects a conflicting selection', t => {
     const f = workspace(t);
-    for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
-        const target = path.join(f.root, 'src', file);
-        fs.mkdirSync(path.dirname(target), {recursive: true});
-        fs.writeFileSync(target, '');
-    }
+    adoptProject(f);
     const conflict = f.run(['--version', '6.7.15.1', 'shopware.test']);
     assert.equal(conflict.status, 1);
     assert.match(conflict.stderr, /src\/composer.lock uses Shopware 6.7.16.1/);
@@ -174,11 +179,7 @@ test('an existing project uses its locked version and rejects a conflicting sele
 
 test('an unavailable Redis stops setup before Shopware commands run', t => {
     const f = workspace(t);
-    for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
-        const target = path.join(f.root, 'src', file);
-        fs.mkdirSync(path.dirname(target), {recursive: true});
-        fs.writeFileSync(target, '');
-    }
+    adoptProject(f);
     const result = f.run(['--container-only', 'shopware.test'], {REDIS_UNAVAILABLE: 'yes'});
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Redis did not become ready/);
@@ -187,6 +188,13 @@ test('an unavailable Redis stops setup before Shopware commands run', t => {
     assert.doesNotMatch(calls, / (?:run|exec) /);
     assert.ok(f.exists('src/config/packages/dev/zz-phplens'));
     assert.ok(!f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
+});
+
+test('an adopted project with its own Redis servers gets a warning', t => {
+    const f = workspace(t);
+    adoptProject(f);
+    assert.match(f.run(['shopware.test'], {REDIS_SETTINGS: '.env.local:2'}).stderr, /Warning: .*name a Redis server.*\n\.env\.local:2\n/);
+    assert.doesNotMatch(f.run(['shopware.test']).stderr, /Warning/);
 });
 
 test('an active workflow lock protects source and readiness state', t => {
