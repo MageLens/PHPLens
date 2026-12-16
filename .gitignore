@@ -1,4 +1,4 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -31,6 +31,7 @@
 !/bin/html-validation.cjs
 !/bin/install
 !/bin/image-inputs.cjs
+!/bin/parse-twig
 !/bin/prepare-images
 !/bin/sync-runner-dependencies
 !/bin/prepare.cjs

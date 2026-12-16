@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,7 +11,10 @@ const os = require('node:os');
 const path = require('node:path');
 const {execFileSync, spawnSync} = require('node:child_process');
 const script = path.resolve(__dirname, 'check-copyright.cjs');
-const notice = 'Copyright (c)  MageLens\n' +
+const copyright = 'Copyright (c)  PHPLens';
+const mageLensCopyright = 'Copyright (c)  MageLens';
+const originalCopyright = 'SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko';
+const notice = copyright + '\n' +
     'SPDX-License-Identifier: Elastic-2.0\n' +
     'License: see LICENSE in the repository root.\n';
 const slash = notice.trimEnd().split('\n').map(line => `// ${line}`).join('\n') + '\n';
@@ -18,7 +23,7 @@ const markup = `<!--\n${notice}-->\n`;
 const block = `/*\n${notice.trimEnd().split('\n').map(line => ` * ${line}`).join('\n')}\n */\n`;
 
 function fixture(t) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'magelens-copyright-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'phplens-copyright-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     const git = (...args) => execFileSync('git', args, {cwd: root, stdio: 'pipe'});
     git('init', '--quiet');
@@ -37,12 +42,13 @@ function fixture(t) {
     return {root, write, git, run};
 }
 
-for (const owner of ['Private Entrepreneur Vitalii Boiko', 'Copyright (c)  MageLens']) {
-test(`checks every tracked format for ${owner} while preserving preambles and opaque files`, t => {
+for (const attribution of [copyright, mageLensCopyright, originalCopyright]) {
+test(`checks every tracked format for ${attribution} while preserving preambles and opaque files`, t => {
     const {write, run, root, git} = fixture(t);
+    const javascript = attribution === copyright ? block : slash;
     const sources = {
         'bin/tool': `#!/usr/bin/env bash\n${hash}exit 0\n`,
-        'script.cjs': `${slash}module.exports = 42;\n`,
+        'script.cjs': `${javascript}module.exports = 42;\n`,
         'template.phtml': `<?php\n${block}declare(strict_types=1); ?>Hello`,
         'module.xml': `<?xml version="1.0"?>\n${markup}<config/>\n`,
         'image.svg': `${markup}<svg/>\n`,
@@ -52,19 +58,19 @@ test(`checks every tracked format for ${owner} while preserving preambles and op
         '.gitignore': `${hash}generated/\n`,
         'settings.ini': notice.trimEnd().split('\n').map(line => `; ${line}\n`).join('') + 'enabled=1\n',
         'fix.patch': `${notice}\nSubject: Fixture\n`,
-        'windows.js': `\uFEFF${slash}console.log(1);\n`.replace(/\n/g, '\r\n')
+        'windows.js': `\uFEFF${javascript}console.log(1);\n`.replace(/\n/g, '\r\n')
     };
     for (const file of Object.keys(sources)) {
-        sources[file] = sources[file].replaceAll('Copyright (c)  MageLens', owner === 'Private Entrepreneur Vitalii Boiko' ? 'SPDX-FileCopyrightText: ' + owner : owner);
+        sources[file] = sources[file].replace(copyright, attribution);
         write(file, sources[file]);
     }
     for (const [file, source] of Object.entries({'package.json': '{}', 'composer.lock': '{}',
         'picture.png': Buffer.from([0x89, 0x50, 0, 0x01]), 'new-format.xyz': 'opaque payload'})) {
         write(file, source);
-        write(`${file}.license`, notice.replace('Copyright (c)  MageLens', owner === 'Private Entrepreneur Vitalii Boiko' ? 'SPDX-FileCopyrightText: ' + owner : owner));
+        write(`${file}.license`, notice.replace(copyright, attribution));
     }
     write('generated/scratch.js', 'Untracked files are outside this check.', false);
-    if (owner === 'Private Entrepreneur Vitalii Boiko') commit(git);
+    if (attribution !== copyright) commit(git);
     const result = run(path.join(root, '.github'));
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /all 22 tracked files/);
@@ -74,26 +80,17 @@ test(`checks every tracked format for ${owner} while preserving preambles and op
 });
 }
 
-for (const [name, replacement] of [
-    ['copyright year', 'Copyright (c) 2026 MageLens'],
-    ['wrong owner', 'Copyright (c)  Someone Else'],
-    ['wrong license', 'Copyright (c)  MageLens']
-]) test(`rejects invalid MageLens notice: ${name}`, t => {
-    const {write, run} = fixture(t);
-    let source = slash.replace('Copyright (c)  MageLens', replacement);
-    if (name === 'wrong license') source = source.replace('Elastic-2.0', 'MIT');
-    write('bad.js', source);
-    assert.equal(run().status, 1);
-});
-
 for (const [name, source] of [
     ['missing notice', 'module.exports = 1;\n'],
-    ['copyright year', slash.replace('Copyright (c)  ', 'Copyright (c)  2026 ')],
-    ['wrong owner', slash.replace('MageLens', 'Someone Else')],
-    ['wrong license', slash.replace('Elastic-2.0', 'MIT')],
-    ['missing license reference', slash.replace('// License: see LICENSE in the repository root.\n', '')],
-    ['notice embedded in code', `const fixture = ${JSON.stringify(slash)};\n`],
-    ['notice after executable code', `module.exports = 1;\n${slash}`]
+    ['copyright year', block.replace(copyright, 'Copyright (c)  2026 PHPLens')],
+    ['single space before PHPLens', block.replace(copyright, 'Copyright (c) PHPLens')],
+    ['wrong owner', block.replace(copyright, 'Copyright (c)  Someone Else')],
+    ['MageLens attribution on a new file', slash.replace(copyright, mageLensCopyright)],
+    ['line-comment PHPLens notice in JavaScript', slash],
+    ['wrong license', block.replace('Elastic-2.0', 'MIT')],
+    ['missing license reference', block.replace(' * License: see LICENSE in the repository root.\n', '')],
+    ['notice embedded in code', `const fixture = ${JSON.stringify(block)};\n`],
+    ['notice after executable code', `module.exports = 1;\n${block}`]
 ]) {
     test(`rejects ${name}`, t => {
         const {write, run} = fixture(t);
@@ -123,7 +120,7 @@ test('sidecars must be tracked, valid and attached to a tracked file', t => {
     assert.match(run().stderr, /Missing tracked sidecar: data\.json\.license/);
     git('add', 'data.json.license');
     assert.equal(run().status, 0);
-    write('data.json.license', notice.replace('MageLens', 'Other'));
+    write('data.json.license', notice.replace(copyright, mageLensCopyright));
     assert.match(run().stderr, /Expected the exact year-free copyright and license notice/);
     git('rm', '-f', 'data.json');
     assert.match(run().stderr, /License sidecar has no tracked target/);
@@ -180,8 +177,8 @@ test('missing license text and non-repositories fail', t => {
     assert.match(outside.stderr, /Copyright check failed/);
 });
 
-const legacy = notice.replace('Copyright (c)  MageLens', 'SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko');
-const legacySlash = slash.replace('Copyright (c)  MageLens', 'SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko');
+const legacy = notice.replace(copyright, originalCopyright);
+const legacySlash = slash.replace(copyright, originalCopyright);
 const commit = git => git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'Fixture');
 
 test('untouched legacy files and sidecars remain valid; unavailable history reports a detection error', t => {
@@ -192,7 +189,7 @@ test('untouched legacy files and sidecars remain valid; unavailable history repo
     write('LICENSE.license', legacy);
     commit(git);
     assert.equal(run().status, 0);
-    write('new.js', slash + 'const added = 1;\n');
+    write('new.js', block + 'const added = 1;\n');
     assert.equal(run().status, 0);
     const unavailable = run(undefined, {COPYRIGHT_BASE: 'missing-target-branch'});
     assert.equal(unavailable.status, 1);
@@ -203,11 +200,12 @@ test('untouched legacy files and sidecars remain valid; unavailable history repo
 for (const staged of [false, true]) {
     test(`content edits require the new format (${staged ? 'staged' : 'working tree'})`, t => {
         const {write, git, run} = fixture(t);
-        write('old.js', legacySlash + 'const old = 1;\n');
+        const oldHeader = slash.replace(copyright, mageLensCopyright);
+        write('old.js', oldHeader + 'const old = 1;\n');
         commit(git);
-        write('old.js', legacySlash + 'const old = 2;\n', staged);
+        write('old.js', oldHeader + 'const old = 2;\n', staged);
         assert.match(run().stderr, /old\.js.*Missing year-free/);
-        write('old.js', slash + 'const old = 2;\n', staged);
+        write('old.js', block + 'const old = 2;\n', staged);
         assert.equal(run().status, 0);
     });
 }
@@ -252,7 +250,7 @@ test('PR checks use the merge base and cover earlier commits, excluding target-o
     git('checkout', '-qb', 'feature', common);
     write('old.js', legacySlash + 'const old = 2;\n');
     commit(git);
-    write('new.js', slash);
+    write('new.js', block);
     commit(git);
     assert.equal(run().status, 0, 'Local clean commits are outside local change scope');
     const event = path.join(root, '.git', 'event.json');
@@ -262,7 +260,7 @@ test('PR checks use the merge base and cover earlier commits, excluding target-o
         assert.match(result.stderr, /old\.js.*Missing year-free/);
         assert.doesNotMatch(result.stderr, /target\.js/);
     }
-    write('old.js', slash + 'const old = 2;\n');
+    write('old.js', block + 'const old = 2;\n');
     commit(git);
     assert.equal(run(root, {COPYRIGHT_BASE: target}).status, 0);
 });

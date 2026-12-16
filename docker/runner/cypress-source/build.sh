@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -23,6 +23,8 @@ git checkout --quiet --detach FETCH_HEAD
 git apply --check /input/runner-fixes.patch
 git apply /input/runner-fixes.patch
 [[ "$(node --version)" == "v$(cat .node-version)" ]]
+# Build pinned upstream sources without relying on the upstream Nx Cloud account.
+export NX_NO_CLOUD=true
 yarn install --frozen-lockfile --network-concurrency 4
 # Match Yarn's script PATH when invoking the packager directly to retain the
 # smaller heap limit. Staged production postinstall scripts use these build tools.

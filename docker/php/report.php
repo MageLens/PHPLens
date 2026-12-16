@@ -1,6 +1,6 @@
 <?php
 /*
- * SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -12,7 +12,6 @@ require __DIR__ . '/collection.php';
 require __DIR__ . '/report-data.php';
 stopCoverageCollection();
 
-use SebastianBergmann\CodeCoverage\Report\Html\Facade;
 use SebastianBergmann\CodeCoverage\Report\Clover;
 
 $runData = json_decode(file_get_contents('/coverage/run.json'), true, flags: JSON_THROW_ON_ERROR);
@@ -69,7 +68,6 @@ if ($state['manifest']) {
 $runner = ($runData['runner'] ?? 'cypress') === 'playwright' ? 'Playwright' : 'Cypress';
 $coverage = applicationPhpReportData($state['scope'], $merged, $runData['sources'], "$runner HTTP run $run");
 $report = $coverage->getReport();
-(new Facade)->process($report, '/coverage/php');
 (new Clover)->process($report, '/coverage/php/clover.xml');
 $total = $report->numberOfExecutableLines();
 $covered = $report->numberOfExecutedLines();

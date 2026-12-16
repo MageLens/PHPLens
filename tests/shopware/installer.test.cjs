@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -156,6 +158,7 @@ test('an existing project uses its locked version and rejects a conflicting sele
         const result = f.run(args, {LATEST_VERSION_UNAVAILABLE: 'yes'});
         assert.equal(result.status, 71, result.stderr);
         assert.match(result.stdout, /Preparing local Shopware 6.7.16.1/);
+        assert.ok(f.exists('coverage'), 'The installer must create the host report directory before Compose starts');
         assert.ok(!f.exists('scaffold-args'));
     }
 });

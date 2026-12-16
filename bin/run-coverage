@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -16,8 +16,8 @@ for option in "$@"; do
         --help|-h)
             cat <<'HELP'
 Usage: ./bin/run-coverage [options]
-Run the configured Shopware browser suite and collect PHP and JavaScript coverage.
-Templates and inline scripts are not collected.
+Run the configured Shopware browser suite and collect PHP, JavaScript and Twig coverage.
+Twig coverage measures server-rendered source. Inline scripts are excluded.
 
   --start           Start stopped services before the run
   --refresh-cache   Clear Shopware caches in the disposable application
@@ -134,13 +134,14 @@ if (( restart_php )); then coverage_dc restart -t 60 app; coverage_dc up -d --wa
 coverage_php /tools/ready.php
 browser_script=bin/run-browser.cjs
 [[ "$runner" != playwright ]] || browser_script=bin/run-playwright.cjs
+coverage_php /tools/twig-baseline.php
 say 'Warming application pages without collecting execution'
 dc exec -T runner timeout --signal=TERM --kill-after=10s 600s node "$browser_script" --warmup
 coverage_php /application/docker/php/manifest.php
 coverage_php /application/docker/php/collection.php start
 say "Running all configured $runner scenarios"
 dc exec -T runner node "$browser_script"
-say 'Generating and verifying PHP and JavaScript reports'
+say 'Generating and verifying PHP, JavaScript and Twig reports'
 coverage_php /application/docker/php/report.php
-dc exec -T runner sh -c 'node bin/report-browser.cjs && node bin/finalize.cjs'
+dc exec -T runner sh -c 'node bin/report-browser.cjs && node bin/coverage/twig-report.cjs && node bin/finalize.cjs'
 report_ready=1

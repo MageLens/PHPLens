@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -7,8 +7,3 @@
 !docker/**
 !package.json
 !package-lock.json
-
-!.runtime/
-.runtime/*
-!.runtime/template-package/
-!.runtime/template-package/**

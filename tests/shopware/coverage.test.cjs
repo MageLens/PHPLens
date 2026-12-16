@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -73,17 +75,19 @@ test('invalid, empty, escaping and symlinked suite discovery fails explicitly', 
     assert.throws(() => suites.resolve('playwright', {root: f.root}), /Symlinked/);
 });
 
-function prepared(t, runner = 'playwright') {
+function prepared(t, runner = 'playwright', setup = () => {}) {
     const f = workspace(t);
-    for (const directory of ['bin', 'playwright', 'cypress', 'assets']) fs.cpSync(path.join(repo, directory), path.join(f.root, directory), {recursive: true});
+    for (const directory of ['bin', 'playwright', 'cypress', 'assets', 'docker']) fs.cpSync(path.join(repo, directory), path.join(f.root, directory), {recursive: true});
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(f.root, 'node_modules'), 'dir');
     f.write('coverage.config.json', {vendorRoots: [], javascript: {requiredExecuted: []}});
-    f.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['custom/plugins/Probe'], hooks: [], modules: []});
+    f.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['custom/plugins/Probe'], twigRoots: ['custom/plugins/Probe'], hooks: [], modules: []});
     f.write('src/tests/e2e/playwright/app.spec.js', '');
     f.write('src/tests/e2e/cypress/app.cy.js', '');
     f.write('src/composer.json', '{}');
     f.write('src/composer.lock', '{}');
     f.write('src/custom/plugins/Probe/src/Probe.php', '<?php function visited() { return 1; }');
+    f.write('src/custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig', "{% if ready %}\n{{ title }}\n{% endif %}");
+    f.write('src/custom/plugins/Probe/src/Resources/app/administration/src/component.html.twig', '{% block admin %}{% endblock %}');
     const source = "globalThis.probe = function(input) { if (input) return 1; return 0; }; probe(true);";
     f.write('src/custom/plugins/Probe/src/Resources/app/storefront/src/main.js', source);
     f.write('src/custom/plugins/Probe/src/Resources/app/storefront/src/lazy.ts', 'export function lazy(x: number): number { return x + 1; }');
@@ -93,16 +97,88 @@ function prepared(t, runner = 'playwright') {
     f.write('src/custom/plugins/Probe/src/Resources/public/administration/assets/generated.js', 'throw new Error("generated output is not source");');
     const env = {...process.env, MAGELENS_RUNNER: runner, CHROME_VERSION: '157.0.8103.78'};
     const execute = file => spawnSync(process.execPath, [file], {cwd: f.root, env, encoding: 'utf8'});
+    setup(f);
     const preparation = execute('bin/coverage/prepare.cjs');
     assert.equal(preparation.status, 0, preparation.stderr);
     const read = file => JSON.parse(fs.readFileSync(path.join(f.root, file), 'utf8'));
     return {...f, execute, read, source, runner};
 }
 
+test('Twig inventory lists selected templates with checkout-relative paths and original fingerprints', t => {
+    const {createHash} = require('node:crypto');
+    const template = "{% if ready %}\\r\\n{{ title }}\\r\\n{% endif %}\\r\\n";
+    const included = [
+        'custom/apps/EnabledApp/Resources/views/app.twig',
+        'custom/plugins/AssignedTheme/src/Resources/views/theme.twig',
+        'custom/plugins/InheritedTheme/src/Resources/views/parent.twig',
+        'custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig',
+        'custom/plugins/Probe/src/Resources/views/unvisited.twig',
+        'templates/default.twig',
+        'vendor/selected/package/views/vendor.twig',
+        'views/custom.twig',
+    ];
+    const excluded = [
+        'custom/apps/DisabledApp/Resources/views/app.twig',
+        'custom/plugins/DisabledPlugin/src/Resources/views/plugin.twig',
+        'custom/plugins/UnusedTheme/src/Resources/views/theme.twig',
+        'custom/plugins/Probe/src/Resources/app/storefront/src/component.twig',
+        'custom/plugins/Probe/tests/fixture.twig',
+        'templates/acceptance-fixtures/generated.twig',
+        'templates/var/cache/generated.twig',
+        'vendor/selected/package/tests/fixture.twig',
+        'vendor/unselected/package/views/dependency.twig',
+    ];
+    const f = prepared(t, 'cypress', fixture => {
+        for (const file of [...included, ...excluded]) fixture.write('src/' + file, template);
+        fixture.write('src/views/custom.php', '<?php');
+        fixture.write('src/templates/acceptance-fixtures/shop.cy.js', '');
+        fixture.write('coverage.config.json', {tests: {cypress: ['src/templates/acceptance-fixtures/**/*.cy.js']}});
+        fixture.write('.runtime/shopware-project.json', {
+            platform: 'shopware',
+            roots: ['custom/plugins/Probe', 'custom/plugins/UnusedTheme', 'templates', 'vendor/selected/package'],
+            twigRoots: ['views', 'templates', 'custom/plugins/Probe/src/Resources/views', 'custom/plugins/Probe',
+                'custom/apps/EnabledApp', 'custom/plugins/InheritedTheme', 'custom/plugins/AssignedTheme', 'vendor/selected/package'],
+        });
+    });
+    const run = f.read('coverage/run.json');
+    assert.deepEqual(run.twigSources, included);
+    assert.ok(!Object.hasOwn(run.sources, 'src/views/custom.php'));
+    const fingerprint = createHash('sha256').update(template).digest('hex');
+    for (const file of included) {
+        assert.equal(run.sources['src/' + file], fingerprint);
+        assert.equal(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', file), 'utf8'), template);
+    }
+    assert.ok(fs.existsSync(path.join(f.root, '.runtime/coverage-app', excluded.at(-1))),
+        'Out-of-scope templates must remain available to Twig');
+});
+
+test('Twig inventory rejects escaping roots and selected symlinked templates', t => {
+    const f = prepared(t);
+    const metadata = f.read('.runtime/shopware-project.json');
+    const marker = f.read('coverage/run.json').id;
+    const external = path.join(f.root, 'outside');
+    fs.mkdirSync(external);
+    fs.writeFileSync(path.join(external, 'external.twig'), 'external');
+    fs.symlinkSync(external, path.join(f.root, 'src/outside-link'), 'dir');
+    for (const root of ['../outside', '/outside', 'outside-link']) {
+        f.write('.runtime/shopware-project.json', {...metadata, twigRoots: [root]});
+        assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Invalid Shopware Twig source root/);
+    }
+
+    f.write('.runtime/shopware-project.json', metadata);
+    f.write('src/custom/plugins/Probe/views/safe.twig', 'safe');
+    fs.symlinkSync(path.join(external, 'external.twig'), path.join(f.root, 'src/custom/plugins/Probe/views/escape.twig'));
+    assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Symlinked source is unsupported/);
+    assert.equal(f.read('coverage/run.json').id, marker);
+});
+
 test('preparation isolates originals, instruments source JS/TS and inventories unsupported components', t => {
     const f = prepared(t);
     const run = f.read('coverage/run.json');
-    assert.deepEqual(run.collectors, {php: true, js: true, templates: false});
+    assert.deepEqual(run.collectors, {php: true, js: true, templates: false, twig: true});
+    assert.deepEqual(run.twigSources, ['custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig']);
+    assert.ok(fs.existsSync(path.join(f.root, '.runtime/coverage-app/config/packages/phplens_twig_coverage.php')));
+    assert.ok(!fs.existsSync(path.join(f.root, 'src/config/packages/phplens_twig_coverage.php')));
     assert.ok(!Object.keys(run.sources).some(file => file.includes('/tests/')));
     assert.ok(!Object.keys(run.sources).some(file => file.includes('/Resources/public/administration/')));
     const original = 'src/custom/plugins/Probe/src/Resources/app/storefront/src/main.js';
@@ -125,19 +201,88 @@ test('preparation isolates originals, instruments source JS/TS and inventories u
     assert.equal(excluded.test('/var/www/html/vendor/unselected/package/Code.php'), true);
 });
 
-for (const runner of ['cypress', 'playwright']) test(`${runner}: report succeeds without template artifacts and rejects incomplete evidence`, t => {
-    const f = prepared(t, runner);
+for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes Twig and rejects incomplete evidence`, t => {
+    const f = prepared(t, runner, fixture => {
+        fixture.write('src/custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig',
+            '{% if ready %}\r\n<p>{{ title }}</p>\r\n{% else %}{% endif %}\r\n');
+    });
     const run = f.read('coverage/run.json');
-    f.write('coverage/php/index.html', '<html>PHP</html>');
-    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 2, covered: 1, percent: 50, requests: [{run: run.id}]});
+    f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
+    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, requests: [{run: run.id}]});
     f.write(`coverage/${runner}-results.json`, {run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0,
         totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file})) : run.specs,
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
     assert.equal(f.execute('bin/report-browser.cjs').status, 0);
+    const [twig] = run.twigSources;
+    const block = 'a'.repeat(64);
+    const baseline = {run: run.id, files: [{
+        path: twig, fingerprint: run.sources['src/' + twig],
+        units: [{kind: 'if', line: 1}, {kind: 'expression', line: 2}, {kind: 'else', line: 3}],
+        blocks: [{id: block, name: '<probe>', line: 1, column: 1}],
+        diagnostics: [{line: 3, kind: 'else', reason: 'Ambiguous branch location'}],
+    }]};
+    f.write('coverage/twig-baseline.json', baseline);
+    const raw = 'coverage/raw/php/' + run.id + '/test';
+    f.write(raw + '.pcov', '');
+    assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, /Twig records do not match/);
+    const record = {run: run.id, hits: {[twig]: [1, 3]}, blockHits: {[twig]: [block]}};
+    for (const [change, error] of [
+        [{run: 'stale'}, /Stale Twig request record/],
+        [{blockHits: {[twig]: ['unknown-block']}}, /Unknown Twig block ID/],
+        [{hits: {'unknown.twig': [1]}}, /Unexpected Twig hit source/],
+        [{hits: {[twig]: [4]}}, /Invalid Twig source line/],
+    ]) {
+        f.write(raw + '.twig.json', {...record, ...change});
+        assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, error);
+    }
+    f.write(raw + '.twig.json', record);
+    const twigReport = f.execute('bin/coverage/twig-report.cjs');
+    assert.equal(twigReport.status, 0, twigReport.stderr);
+    const twigSummary = f.read('coverage/twig/coverage-summary.json');
+    assert.deepEqual(twigSummary.files[twig], {1: 1, 2: 0});
+    assert.deepEqual(twigSummary.blocks[twig][block], {name: '<probe>', line: 1, column: 1, covered: 1});
     const report = f.execute('bin/finalize.cjs');
     assert.equal(report.status, 0, report.stderr);
-    assert.deepEqual(Object.keys(f.read('coverage/summary.json').metrics), ['php', 'js']);
-    assert.match(fs.readFileSync(path.join(f.root, 'coverage/index.html'), 'utf8'), /Templates and inline scripts: not collected/);
+    assert.ok(fs.existsSync(path.join(f.root, 'coverage/php-code-coverage.LICENSE')));
+    const publishedPage = (file, style) => {
+        const html = fs.readFileSync(path.join(f.root, 'coverage', file), 'utf8');
+        assert.ok(html.includes('href="' + style + '"'), 'Missing shared theme in ' + file);
+        return html;
+    };
+    const overview = publishedPage('index.html', 'report.css');
+    const overviewData = JSON.parse(overview.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+    assert.equal(overviewData.embedded, true);
+    assert.ok(overviewData.files.some(file => file.path.endsWith('.twig')));
+    assert.ok(overview.includes('src="tree.js"'));
+    for (const type of ['php', 'js', 'js-application', 'js-libraries', 'twig']) {
+        const index = publishedPage(type + '/index.html', '../report.css');
+        const data = JSON.parse(index.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+        const sources = data.files.map(file => [null, file.href]);
+        if (type !== 'js-libraries') assert.ok(sources.length > 0, 'No sources in ' + type);
+        for (const [, source] of sources) publishedPage(type + '/' + source, '../report.css');
+    }
+    const twigIndex = fs.readFileSync(path.join(f.root, 'coverage/twig/index.html'), 'utf8');
+    const templatePage = JSON.parse(twigIndex.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]).files[0].href;
+    const templateHtml = fs.readFileSync(path.join(f.root, 'coverage/twig', templatePage), 'utf8');
+    assert.match(templateHtml, /&lt;probe&gt;/);
+    assert.match(templateHtml, /&lt;p&gt;\{\{ title \}\}&lt;\/p&gt;/);
+    assert.doesNotMatch(templateHtml, /<p>\{\{ title \}\}<\/p>/);
+    assert.match(templateHtml, /id="L1" class="line covered"/);
+    assert.match(templateHtml, /id="L2" class="line uncovered"/);
+    assert.match(templateHtml, /id="L3" class="line unmeasured"/);
+    assert.match(templateHtml, /Ambiguous branch location/);
+    f.write(raw + '.twig.json', {...record, blockHits: {[twig]: ['unknown-block']}});
+    assert.match(f.execute('bin/finalize.cjs').stderr, /Unknown Twig block ID/);
+    f.write(raw + '.twig.json', {...record, blockHits: {}});
+    assert.match(f.execute('bin/finalize.cjs').stderr, /Published Twig data differs/);
+    f.write(raw + '.twig.json', record);
+    const twigSource = fs.readFileSync(path.join(f.root, 'src', twig), 'utf8');
+    f.write('src/' + twig, twigSource + '\nChanged');
+    assert.match(f.execute('bin/finalize.cjs').stderr, /Original sources changed/);
+    assert.match(f.execute('bin/coverage/twig-report.cjs').stderr, /Original Twig source changed/);
+    f.write('src/' + twig, twigSource);
+    assert.deepEqual(Object.keys(f.read('coverage/summary.json').metrics), ['php', 'js', 'twig']);
+    assert.match(fs.readFileSync(path.join(f.root, 'coverage/index.html'), 'utf8'), /Inline scripts and client-side templates are excluded/);
     assert.match(fs.readFileSync(path.join(f.root, 'coverage/index.html'), 'utf8'), /JavaScript measurement is partial/);
     assert.ok(!fs.existsSync(path.join(f.root, 'coverage/badges/templates.svg')));
     const results = f.read(`coverage/${runner}-results.json`);

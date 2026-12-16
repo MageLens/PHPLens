@@ -1,17 +1,16 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
-
-// Template collection is retained for inherited Magento runs and disabled for Shopware.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const {randomUUID} = require('node:crypto');
 const {createCoverageMap} = require('istanbul-lib-coverage');
-const withTemplateCoverage = (base, options) => process.env.PHPLENS_PLATFORM === 'shopware' ? base : require('@vitaliiboiko/magento-template-coverage/playwright').withTemplateCoverage(base, options);
 const playwright = require('@playwright/test');
 const {disablePageTransitions} = require('../bin/browser-navigation.cjs');
 function withCoverage(base = playwright.test) {
-    return withTemplateCoverage(base, {outputDir: 'coverage/raw/templates'}).extend({
+    return base.extend({
         browserIdentity: [async ({browser}, use, testInfo) => {
             testInfo.annotations.push({type: 'magelens-browser', description: JSON.stringify({
                 name: testInfo.project.use.channel, version: browser.version()

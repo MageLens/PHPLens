@@ -1,13 +1,15 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const path = require('node:path');
 const {isCoverageExcluded, readCoverageConfig} = require('./project.cjs');
 
 function createJavascriptScope(sourceFiles, config = readCoverageConfig().javascript || {}) {
     if (config.metric !== undefined && config.metric !== 'statements') throw new Error('JavaScript reporting uses statements so minified lines do not distort coverage');
-    if (config.inline !== undefined) throw new Error('Remove javascript.inline: inline scripts are always measured by template coverage.');
+    if (config.inline !== undefined) throw new Error('Remove javascript.inline: JavaScript coverage measures standalone files.');
     const files = sourceFiles.filter(file => /\.[cm]?[jt]s$/.test(file) && !/\.d\.[cm]?ts$/.test(file)).map(file =>
         path.relative(path.resolve('src'), path.resolve(file)).replaceAll('\\', '/')).sort();
     const available = new Set(files), exclusions = new Map();

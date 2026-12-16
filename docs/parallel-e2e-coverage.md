@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+Copyright (c)  PHPLens
 SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
@@ -228,16 +228,7 @@ MageLens's local PHP reporter checks a single collection run, including its run 
 
 The example's template merge checks the expected suite names and commit, compares every suite's manifest with the restored build, and combines the records using the template coverage package. A manifest mismatch stops reporting instead of silently assigning hits to different source locations.
 
-With MageLens's installed template CLI, a report can read compatible `.mtc` records from shard subdirectories under one hits directory:
-
-```bash
-./bin/runner node_modules/.bin/magento-template-coverage report \
-  --manifest coverage/template-manifest.json \
-  --hits coverage/raw/templates \
-  --output coverage/templates
-```
-
-This command assumes the CI wrapper has already validated and staged all shard records against that manifest. It generates only the template report; it does not establish full-suite success or finalize MageLens's combined report. Preserve record identities and the matching source/package versions. Template execution and DOM presence remain separate: an element appearing in the DOM does not prove its event handler executed. Keep unsupported-syntax warnings visible in the merged result.
+The example used a Magento-specific collector. Merge its historical records with the same collector version that generated them. Preserve record identities, keep DOM presence separate from execution, and retain unsupported-syntax warnings.
 
 ## Keep incomplete runs visible
 

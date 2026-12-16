@@ -1,0 +1,30 @@
+{# Copyright (c)  PHPLens
+   SPDX-License-Identifier: Elastic-2.0
+   License: see LICENSE in the repository root. #}
+<main id="twig-tags">
+    {% sw_use '@CoverageProbe/storefront/probe-trait.html.twig' with sample as imported_sample %}
+    {% sw_import '@CoverageProbe/storefront/probe-macros.html.twig' as macros %}
+    {% sw_from '@CoverageProbe/storefront/probe-macros.html.twig' import label as render_label %}
+    <p id="twig-trait">{{ block('imported_sample') }}</p>
+    <p id="twig-import">{{ macros.label('Import') }}</p>
+    <p id="twig-from">{{ render_label('From') }}</p>
+    <p id="twig-block">{{ sw_block('sample', '@CoverageProbe/storefront/probe-trait.html.twig') }}</p>
+    <div id="twig-embed">
+        {% sw_embed '@CoverageProbe/storefront/probe-trait.html.twig' %}
+            {% block sample %}Embed with {{ parent() }}{% endblock %}
+        {% end_sw_embed %}
+    </div>
+    <div id="twig-fallback">
+        {% include ['@CoverageProbe/storefront/missing.html.twig', '@CoverageProbe/storefront/probe-fallback.html.twig'] %}
+    </div>
+    <div id="twig-sw-include-tag">
+        {% sw_include selectedTemplate %}
+    </div>
+    <div id="twig-sw-include-function">
+        {{ sw_include(template: '@CoverageProbe/storefront/probe-fallback.html.twig') }}
+    </div>
+    <p id="twig-multiline">{{
+        label
+        |upper
+    }}</p>
+</main>
