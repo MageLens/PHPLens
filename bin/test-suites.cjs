@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
