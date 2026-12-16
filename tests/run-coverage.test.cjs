@@ -39,6 +39,7 @@ execute() {
     printf '%s\\n' "$*" >> calls
     case "$*" in
         *runner\\ true) [[ "$TEST_FAILURE" != stopped ]] || return 1 ;;
+        *flushdb) [[ "$TEST_FAILURE" != redis-stopped ]] || return 1 ;;
         *project.php) [[ "$TEST_FAILURE" != metadata ]] || return 1; echo '{}' ;;
         *prepare.cjs)
             [[ "$TEST_FAILURE" != prepare ]] || return 1
@@ -87,15 +88,21 @@ for (const runner of ['cypress', 'playwright']) {
         assert.ok(!r.exists('.runtime/hooks-active') && !r.exists('.runtime/coverage-override-active'));
         assert.ok(r.calls.indexOf('hooks.php cleanup') < r.calls.lastIndexOf('normal up'));
         assert.ok(r.calls.lastIndexOf('normal up') < r.calls.indexOf('runner node -p'));
+        assert.match(r.calls, /^normal exec -T redis redis-cli -e -n 1 flushdb$/m);
+        assert.ok(r.calls.indexOf('flushdb') < r.calls.indexOf('coverage up'));
         assert.match(r.calls, /normal exec -T -e APPLICATION_DOMAIN=custom\.test -e RUNNER_VIEW_PORT=16081 runner node bin\/coverage\/prepare\.cjs/);
         assert.ok(r.calls.indexOf('twig-baseline.php') < r.calls.indexOf('collection.php start'));
         assert.match(r.calls, /bin\/coverage\/twig-report.cjs/);
         assert.doesNotMatch(r.calls, /phpfpm|bin\/magento|template|theme-scope/);
     });
-    for (const failure of ['stopped', 'metadata', 'prepare', 'theme-save', 'theme-restore', 'hook', 'build', 'twig-baseline', 'warmup', 'tests', 'php-report', 'finalize', 'cleanup', 'restore', 'publish', 'signal']) {
+    for (const failure of ['stopped', 'redis-stopped', 'metadata', 'prepare', 'theme-save', 'theme-restore', 'hook', 'build', 'twig-baseline', 'warmup', 'tests', 'php-report', 'finalize', 'cleanup', 'restore', 'publish', 'signal']) {
         test(`${runner}: ${failure} leaves no public success and releases the lock`, t => {
             const r = workflow(t, {runner, failure});
             assert.notEqual(r.status, 0, r.stdout);
+            if (failure === 'redis-stopped') {
+                assert.match(r.stderr, /Redis is stopped\. Use --start\./);
+                assert.doesNotMatch(r.calls, /^coverage /m);
+            }
             if (failure === 'cleanup') assert.ok(r.exists('.runtime/hooks-active'));
             if (failure === 'restore') assert.ok(r.exists('.runtime/coverage-override-active'));
             if (failure === 'theme-restore') assert.ok(r.exists('.runtime/coverage-override-active') && r.exists('.runtime/pcov/theme-state.json'));

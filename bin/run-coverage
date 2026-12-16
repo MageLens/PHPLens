@@ -94,6 +94,8 @@ rm -f coverage/.published
 if (( start_services )); then dc --profile coverage up -d --wait --wait-timeout 180 app runner; fi
 dc exec -T runner true || fail 'Browser runner is stopped. Use --start.'
 dc exec -T app true || fail 'Application is stopped. Use --start.'
+# Start the disposable application without cache entries from an earlier run.
+dc exec -T redis redis-cli -e -n 1 flushdb > /dev/null || fail 'Redis is stopped. Use --start.'
 # Recover fixture cleanup in the previous disposable application before replacing it.
 if [[ -f .runtime/coverage-override-active || -f .runtime/hooks-active ]]; then
     override_active=1

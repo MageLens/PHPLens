@@ -27,8 +27,17 @@ case "$1" in
     volume)
         if [[ -n \${FOREIGN_VOLUME:-} ]]; then
             case "$2" in ls) echo shopware_dbdata ;; inspect) echo /other ;; esac
+        elif [[ "$2" == inspect ]]; then
+            echo "$SHOPWARE_CHECKOUT"
         fi ;;
     compose)
+        if [[ -n \${REDIS_UNAVAILABLE:-} ]]; then
+            printf '%s\\n' "$*" >> compose-calls
+            case "$*" in
+                *' up '*' redis') exit 1 ;;
+                *' stop '*|*' up '*' db') exit 0 ;;
+            esac
+        fi
         [[ "$2" == version ]] && echo 2.24.4 || { echo "Unexpected Compose call" >&2; exit 71; } ;;
     run)
         case "\${*: -1}" in
@@ -161,6 +170,23 @@ test('an existing project uses its locked version and rejects a conflicting sele
         assert.ok(f.exists('coverage'), 'The installer must create the host report directory before Compose starts');
         assert.ok(!f.exists('scaffold-args'));
     }
+});
+
+test('an unavailable Redis stops setup before Shopware commands run', t => {
+    const f = workspace(t);
+    for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
+        const target = path.join(f.root, 'src', file);
+        fs.mkdirSync(path.dirname(target), {recursive: true});
+        fs.writeFileSync(target, '');
+    }
+    const result = f.run(['--container-only', 'shopware.test'], {REDIS_UNAVAILABLE: 'yes'});
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Redis did not become ready/);
+    const calls = fs.readFileSync(path.join(f.root, 'compose-calls'), 'utf8');
+    assert.match(calls, / stop app redis\n/);
+    assert.doesNotMatch(calls, / (?:run|exec) /);
+    assert.ok(f.exists('src/config/packages/dev/zz-phplens'));
+    assert.ok(!f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
 });
 
 test('an active workflow lock protects source and readiness state', t => {

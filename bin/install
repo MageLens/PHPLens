@@ -101,8 +101,12 @@ if (( ! ${#source_files[@]} )); then
 fi
 
 say "Preparing local Shopware $version"
-dc stop app
+# Docker would create a missing mount point as root.
+mkdir -p src/config/packages/dev/zz-phplens
+# Stopping Redis empties it, so a restored database never meets an old cache.
+dc stop app redis
 dc up -d --wait --wait-timeout 180 db
+dc up -d --wait --wait-timeout 60 redis || fail 'Redis did not become ready. Inspect ./bin/application-compose logs redis.'
 run_app() { dc run --rm -T --no-deps app "$@"; }
 run_composer() {
     dc run --rm -T --no-deps ${auth[@]+"${auth[@]}"} \
@@ -130,6 +134,7 @@ run_app php bin/console theme:compile --sync --no-interaction
 run_app php bin/console cache:clear --no-interaction
 dc up -d --wait app
 dc exec -T app "${setup_php[@]}" /tools/ready.php
+dc exec -T app "${setup_php[@]}" /tools/cache.php
 if (( ! container_only )); then
     "$ROOT/bin/setup-domain" "$APPLICATION_DOMAIN" "$ROOT/.runtime/caddy/caddy/pki/authorities/local/root.crt"
 fi
