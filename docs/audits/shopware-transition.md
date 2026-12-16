@@ -200,7 +200,7 @@ The following index links retained boundaries to the numbered findings above. Ad
 | SW-AUDIT-005 | [docker/php/env.php.sample](../../docker/php/env.php.sample#L8) |
 | SW-AUDIT-005 | [docker/php/install-dev-tools.sh](../../docker/php/install-dev-tools.sh#L6) |
 | SW-AUDIT-005 | [docker/php/install-hyva.php](../../docker/php/install-hyva.php#L8) |
-| SW-AUDIT-006 | [bin/project.cjs](../../bin/project.cjs#L5) |
+| SW-AUDIT-006 | [bin/project.cjs](../../bin/project.cjs#L7) |
 | SW-AUDIT-006 | [docker/php/project.php](../../docker/php/project.php#L8) |
 | SW-AUDIT-006 | [docker/php/theme-scope.php](../../docker/php/theme-scope.php#L8) |
 | SW-AUDIT-007 | [bin/prepare.cjs](../../bin/prepare.cjs#L5) |
