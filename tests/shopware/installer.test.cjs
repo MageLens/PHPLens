@@ -180,6 +180,7 @@ test('an existing project uses its locked version and rejects a conflicting sele
 test('an unavailable Redis stops setup before Shopware commands run', t => {
     const f = workspace(t);
     adoptProject(f);
+    for (const cache of ['dev_h0123', 'prod_h0123']) fs.mkdirSync(path.join(f.root, 'src/var/cache', cache), {recursive: true});
     const result = f.run(['--container-only', 'shopware.test'], {REDIS_UNAVAILABLE: 'yes'});
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Redis did not become ready/);
@@ -187,6 +188,8 @@ test('an unavailable Redis stops setup before Shopware commands run', t => {
     assert.match(calls, / stop app redis\n/);
     assert.doesNotMatch(calls, / (?:run|exec) /);
     assert.ok(f.exists('src/config/packages/dev/zz-phplens'));
+    // A container compiled elsewhere would keep using the cache server it was built with.
+    assert.ok(!f.exists('src/var/cache/dev_h0123') && f.exists('src/var/cache/prod_h0123'));
     assert.ok(!f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
 });
 

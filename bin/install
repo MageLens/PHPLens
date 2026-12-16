@@ -110,6 +110,8 @@ fi
 mkdir -p src/config/packages/dev/zz-phplens
 # Stopping Redis empties it, so a restored database never meets an old cache.
 dc stop app redis
+# Without debug mode Shopware keeps a compiled container when its configuration changes.
+rm -rf -- src/var/cache/dev_*
 dc up -d --wait --wait-timeout 180 db
 dc up -d --wait --wait-timeout 60 redis || fail 'Redis did not become ready. Inspect ./bin/application-compose logs redis.'
 run_app() { dc run --rm -T --no-deps app "$@"; }
