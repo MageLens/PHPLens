@@ -91,7 +91,9 @@ for (const runner of ['cypress', 'playwright']) {
         assert.match(r.calls, /^normal exec -T redis redis-cli -e -n 1 flushdb$/m);
         assert.ok(r.calls.indexOf('flushdb') < r.calls.indexOf('coverage up'));
         // Symfony's cache:clear leaves Redis pools untouched.
-        assert.match(r.calls, /console cache:clear --no-interaction\n.*console cache:pool:clear --all --no-interaction\n(?:.*\n)*.*--warmup\n/);
+        assert.match(r.calls, /console cache:clear --no-interaction\nnormal exec -T redis redis-cli -e -n 1 flushdb\n(?:.*\n)*.*--warmup\n/);
+        // Shopware's own command would also clear project pools on other servers.
+        assert.doesNotMatch(r.calls, /cache:pool:clear/);
         assert.match(r.calls, /normal exec -T -e APPLICATION_DOMAIN=custom\.test -e RUNNER_VIEW_PORT=16081 runner node bin\/coverage\/prepare\.cjs/);
         assert.ok(r.calls.indexOf('twig-baseline.php') < r.calls.indexOf('collection.php start'));
         assert.match(r.calls, /bin\/coverage\/twig-report.cjs/);
@@ -124,7 +126,7 @@ for (const runner of ['cypress', 'playwright']) {
         assert.equal(r.status, 0, r.stderr);
         assert.match(r.calls, /normal --profile coverage up.*app runner/);
         assert.equal(r.calls.match(/bin\/console cache:clear/g).length, 2);
-        assert.equal(r.calls.match(/bin\/console cache:pool:clear --all/g).length, 2);
+        assert.equal(r.calls.match(/redis-cli -e -n 1 flushdb/g).length, 3);
         assert.match(r.calls, /storefront-build --no-interaction --force-install-dependencies/);
         assert.match(r.calls, /coverage restart -t 60 app/);
     });

@@ -139,8 +139,9 @@ run_app "${setup_php[@]}" /tools/database.php domains "$(printf '%s' "$domain_id
 run_app php bin/console assets:install --no-interaction
 run_app php bin/console theme:compile --sync --no-interaction
 run_app php bin/console cache:clear --no-interaction
-# Symfony's cache:clear leaves Redis pools untouched.
-run_app php bin/console cache:pool:clear --all --no-interaction
+# Symfony's cache:clear leaves Redis untouched, and cache:pool:clear would reach
+# pools that an adopted project keeps on other servers.
+dc exec -T redis redis-cli -e -n 0 flushdb > /dev/null
 dc up -d --wait app
 dc exec -T app "${setup_php[@]}" /tools/ready.php
 dc exec -T app "${setup_php[@]}" /tools/cache.php
