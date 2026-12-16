@@ -1,5 +1,5 @@
 <!--
-Copyright (c)  MageLens
+Copyright (c)  PHPLens
 SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
@@ -60,6 +60,16 @@ For a restored Storefront the installer adds a local URL while preserving its ex
 
 Container and tooling versions are pinned in `dependencies.yaml`. The Shopware coverage path is under qualification; release readiness requires the Shopware coverage workflow to pass for both runners.
 
+## Parse a Twig template
+
+`./install.sh` installs the Twig parser from GitHub with Composer. The parser uses the local Shopware application's Twig environment. Existing shops can rerun `./install.sh` to install it.
+
+Pass a file path relative to `src/`. The command prints source units, block definitions, and template references as JSON. Computed targets are marked unresolved.
+
+```bash
+./bin/parse-twig custom/plugins/CustomBlog/src/Resources/views/storefront/page/blog/index.html.twig
+```
+
 ## Run browser tests with coverage
 
 Installation provisions Cypress by default. Select Playwright with `./install.sh --runner=playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
@@ -69,7 +79,13 @@ Installation provisions Cypress by default. Select Playwright with `./install.sh
 ./bin/run-coverage --start
 ```
 
-The command runs all configured browser scenarios, collecting HTTP PHP coverage and original-source JavaScript/TypeScript coverage. It builds a disposable application copy and restores the normal application afterward. Twig, inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported component sources are listed in `coverage/javascript-scope.json`.
+The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig coverage. It builds a disposable application copy and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
+
+The coverage overview and the PHP, JavaScript/TypeScript, and Twig reports use the shared MageLens Core theme. Keep the report directory together when copying it for offline viewing.
+
+The Twig report links each eligible template to its original source, with line and block coverage shown separately. Line coverage counts rendered text and output, block entry, condition and loop evaluation, and identifiable branch clauses. A covered condition line means the expression was evaluated. Multiple measured units on one line share a line result. Branch clauses that cannot be attributed when control tags share an opening line are identified in the template's diagnostics. Comments, whitespace, and tags without a probe appear as unmeasured. Warm-up requests and client-side Administration templates are excluded. A parse error reports its source location and prevents report publication.
+
+See the [Twig coverage demo](docs/shopware-twig-coverage.md) for the code, browser checks, and recorded line and block hits for each case.
 
 Application tests default to:
 
@@ -95,7 +111,7 @@ Create at least one application spec before running coverage. For a storefront s
 
 In this example Playwright uses the configured paths and Cypress keeps its defaults. Playwright scenarios import `test` and `expect` from the checkout's `playwright/support.cjs`, for example `../../../../playwright/support.cjs` from `src/tests/e2e/playwright/` and `../../../../../../../playwright/support.cjs` from `src/custom/plugins/<Plugin>/tests/e2e/playwright/`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
 
-Coverage includes project PHP and active local extensions; third-party source requires `vendorRoots`. JavaScript instrumentation covers standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the existing `javascript` settings in `coverage.config.json`.
+Coverage includes project PHP and active local extensions; third-party source requires `vendorRoots`. Twig also includes application views, enabled local plugins and apps, and themes used or inherited by active storefronts. A parent or partial outside that scope can still render. JavaScript instrumentation covers standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the existing `javascript` settings in `coverage.config.json`.
 
 Open `https://<domain>:6080/` to watch the browser; set `RUNNER_VIEW_PORT` to choose a different free port. Reports are available at `https://<domain>/coverage/index.html` after successful collection, source verification and cleanup, and locally in `coverage/`. Nondefault HTTPS ports are included in the printed URL. Failed, skipped or interrupted suites do not publish a success report.
 

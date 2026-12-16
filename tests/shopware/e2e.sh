@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -31,19 +31,90 @@ qualify_coverage() {
     ./bin/run-coverage --refresh-assets
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$theme_state" ]]
     node "$root/tests/shopware/verify-coverage.cjs"
+    node "$root/tests/shopware/verify-twig-products.cjs"
     mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
     cp -R coverage/. "$root/shopware-reports/$MAGELENS_RUNNER/$label/"
     [[ ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
     # The normal application must still work after coverage restores its mounts.
     ./bin/application-compose exec -T app php /tools/ready.php
-    ./bin/application-compose exec -T app php < "$root/tests/shopware/report-url.php"
-    ./bin/application-compose exec -T app php < "$root/tests/shopware/viewer-url.php"
+    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
+    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/viewer-url.php"
+}
+verify_twig_parser() {
+    local template
+    template=$(mktemp src/var/phplens-twig.XXXXXX)
+    cp "$root/tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-parent.html.twig" "$template"
+    ./bin/parse-twig "${template#src/}" | node -e '
+        const assert = require("node:assert/strict");
+        const fs = require("node:fs");
+        const {createHash} = require("node:crypto");
+        const path = process.argv[1];
+        const result = JSON.parse(fs.readFileSync(0, "utf8"));
+        assert.equal(result.path, path);
+        assert.equal(result.fingerprint, createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex"));
+        assert(result.units.some(unit => unit.kind === "block" && unit.line === 5));
+        assert(result.units.some(unit => unit.kind === "text" && unit.line === 6));
+        assert.deepEqual(result.references[0].target, {kind: "literal", values: ["@Storefront/storefront/base.html.twig"]});
+        assert.equal(result.references[0].syntax, "sw_extends");
+        assert.equal(result.blocks[0].name, "base_main_inner");
+        assert.equal(result.blocks[0].line, 5);
+    ' "${template#src/}"
+    cp "$root/tests/fixtures/shopware/twig-references.html.twig" "$template"
+    ./bin/parse-twig "${template#src/}" | node -e '
+        const assert = require("node:assert/strict");
+        const fs = require("node:fs");
+        const {references, blocks} = JSON.parse(fs.readFileSync(0, "utf8"));
+        assert.deepEqual(references.map(ref => ref.syntax), [
+            "sw_extends", "sw_use", "sw_import", "sw_from", "parent",
+            "sw_include", "sw_include", "sw_include", "sw_embed", "parent", "sw_block",
+        ]);
+        assert.deepEqual(references.slice(0, 4).map(ref => ref.target.values[0]),
+            Array(4).fill("@Storefront/storefront/base.html.twig"));
+        assert.deepEqual(references.slice(5, 8).map(ref => [ref.form, ref.target.kind]),
+            [["tag", "literal"], ["function", "literal"], ["tag", "unresolved"]]);
+        assert.equal(references[8].target.values[0], "@Storefront/storefront/base.html.twig");
+        assert.deepEqual(blocks.map(block => block.name), ["base_main_inner", "base_main_inner"]);
+        assert.notEqual(blocks[0].id, blocks[1].id);
+        assert.equal(references[4].ownerBlockId, blocks[0].id);
+        assert.equal(references[9].ownerBlockId, blocks[1].id);
+        assert.equal(references[10].blockName, "base_main_inner");
+        assert.deepEqual(references[10].target.values, ["@Storefront/storefront/base.html.twig"]);
+    '
+    rm -f -- "$template"
+}
+verify_invalid_twig() {
+    local state="$work/invalid-twig"
+    local fixture template
+    mkdir -p "$state" src/src
+    fixture=$(mktemp -d src/src/phplens-invalid-twig.XXXXXX)
+    template="$fixture/invalid.html.twig"
+    printf '{# fixture #}\n{{ value + }}\n' > "$template"
+    node -e '
+        const fs = require("node:fs");
+        const {createHash} = require("node:crypto");
+        const path = process.argv[1];
+        const hash = createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex");
+        console.log(JSON.stringify({id: "invalid-twig", twigSources: [path], sources: {["src/" + path]: hash}}));
+    ' "${template#src/}" > "$state/run.json"
+    if ./bin/application-compose run --rm -T --no-deps -v "$state:/coverage" app \
+        php -d display_errors=stderr /tools/twig-baseline.php > "$state/log" 2>&1; then
+        echo 'The baseline accepted malformed Twig' >&2
+        return 1
+    fi
+    grep -F "${template#src/}:2:" "$state/log"
+    [[ ! -f "$state/twig-baseline.json" ]]
+    rm -f -- "$template"
+    rmdir "$fixture"
 }
 version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
 APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 ./install.sh --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
+verify_twig_parser
+./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
+./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
+verify_invalid_twig
 [[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
 SHOPWARE_ORIGIN=https://ci-shop.test:18443 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
@@ -84,7 +155,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
         exit 1
     fi
     [[ ! -f coverage/.published && ! -f coverage/.active-run && ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
-    ./bin/application-compose exec -T -e EXPECTED_REPORT_STATUS=404 app php < "$root/tests/shopware/report-url.php"
+    ./bin/application-compose exec -T -e EXPECTED_REPORT_STATUS=404 app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
     rm "$failing_spec"
     # The selected runner falls back to its default plugin location while only the other runner has a
     # configured path; the configured runner's path matches nothing in this checkout. The repeated run
@@ -150,6 +221,7 @@ rm .runtime/installed
 ./bin/start
 ./install.sh --container-only
 [[ $(sha256sum src/composer.lock | cut -d' ' -f1) == "$lock" ]]
+verify_twig_parser
 [[ $(cat src/custom/plugins/LocalFixture/README.md) == 'local fixture' ]]
 [[ $(sql -e "SELECT COUNT(*) FROM product WHERE product_number='SW-LOCAL-FIXTURE'") == 1 ]]
 [[ $(sql -e "SELECT COUNT(*) FROM user WHERE username='local-fixture' AND admin=1") == 1 ]]

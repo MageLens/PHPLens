@@ -1,6 +1,8 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,8 +11,6 @@ const {execFileSync} = require('node:child_process');
 function fingerprint(root) {
     const hash = createHash('sha256');
     for (const file of ['package.json', 'package-lock.json']) hash.update(fs.readFileSync(path.join(root, file))).update('\0');
-    const tarball = path.join(root, '.runtime/template-coverage.tgz');
-    if (fs.existsSync(tarball)) hash.update(fs.readFileSync(tarball));
     return hash.digest('hex');
 }
 function synchronize(root = '/workspace', bundled = '/opt/magelens-dependencies', execute = execFileSync) {

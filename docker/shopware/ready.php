@@ -1,6 +1,6 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -9,12 +9,18 @@ declare(strict_types=1);
 
 $origin = getenv('APP_URL');
 $ca = '/state/caddy/pki/authorities/local/root.crt';
-// Wait for a verified TLS connection, including initial local certificate issuance.
-// HTTP application errors below remain final and are never retried.
+// Caddy can accept HTTPS before PHP-FPM starts listening on its FastCGI socket.
+// Wait for both transports before making the application checks below.
 $deadline = microtime(true) + 60;
 $connected = false;
+$fpmReady = false;
 do {
-    if (is_file($ca)) {
+    $fpm = @stream_socket_client('unix:///tmp/php-fpm.sock', timeout: 1);
+    $fpmReady = $fpm !== false;
+    if ($fpmReady) {
+        fclose($fpm);
+    }
+    if ($fpmReady && is_file($ca)) {
         $connection = curl_init($origin);
         curl_setopt_array($connection, [CURLOPT_CAINFO => $ca, CURLOPT_CONNECT_ONLY => true,
             CURLOPT_CONNECTTIMEOUT => 2, CURLOPT_TIMEOUT => 2, CURLOPT_NOPROXY => '*']);
@@ -23,6 +29,7 @@ do {
     }
     usleep(250000);
 } while (microtime(true) < $deadline);
+if (!$fpmReady) throw new RuntimeException('The local PHP-FPM socket did not become ready.');
 if (!$connected) throw new RuntimeException('The local HTTPS server did not become ready.');
 
 function getLocal(string $url, string $ca): array

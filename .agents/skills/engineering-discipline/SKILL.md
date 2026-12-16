@@ -3,7 +3,7 @@ name: engineering-discipline
 description: "Apply focused changes, consistent behavior across entry points, minimal user-facing documentation, and a mandatory E2E release gate when implementing, documenting, testing, or releasing software."
 ---
 <!--
-Copyright (c)  MageLens
+Copyright (c)  PHPLens
 SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->

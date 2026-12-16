@@ -1,12 +1,21 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 describe('Shopware coverage', () => {
     it('Storefront executes a lazy module', () => {
         cy.visit('/coverage-probe');
+        cy.get('#coverage-probe-parent').should('have.text', 'Parent block');
+        cy.get('#coverage-probe-partial').should('have.text', '<partial> & text');
+        cy.get('#coverage-probe-taken').should('have.text', 'Measured branch');
+        cy.get('#coverage-probe-untaken').should('not.exist');
         cy.get('#coverage-probe-button').click();
         cy.get('#coverage-probe-result').should('have.text', 'Lazy coverage collected');
+        cy.visit('/coverage-probe/child-only');
+        cy.get('#coverage-probe-parent').should('not.exist');
+        cy.get('#coverage-probe-partial').should('have.text', '<partial> & text');
     });
     it('Administration authenticates and executes extension JavaScript', () => {
         cy.visit('/admin');

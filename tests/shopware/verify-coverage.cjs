@@ -1,9 +1,12 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
+const {createHash} = require('node:crypto');
 const assert = require('node:assert/strict');
 const directory = process.argv[2] || 'coverage';
 const read = file => JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
@@ -11,7 +14,7 @@ const run = read('run.json');
 const summary = read('summary.json');
 assert.equal(summary.run, run.id);
 assert.equal(fs.readFileSync(path.join(directory, '.published'), 'utf8').trim(), run.id);
-assert.deepEqual(summary.collectors, {php: true, js: true, templates: false});
+assert.deepEqual(summary.collectors, {php: true, js: true, templates: false, twig: true});
 const php = read('php/coverage-summary.json');
 assert.equal(php.run, run.id);
 assert.ok(php.requests.length > 0);
@@ -42,6 +45,87 @@ assert.ok(Object.values(lookup('/storefront/src/warmup-only.js').s).every(hit =>
 const warmup = read(run.runner === 'cypress' ? 'warmup-diagnostics.json' : 'warmup-results.json');
 assert.ok(warmup.pages.some(page => page.javascriptFiles.some(file => file.endsWith('/storefront/src/warmup-only.js'))), 'The warm-up-only module did not execute during warm-up');
 assert.ok(!fs.existsSync(path.join(directory, 'templates')));
+const twig = read('twig/coverage-summary.json');
+assert.equal(twig.run, run.id);
+const probe = run.twigSources.find(file => file.endsWith('/storefront/probe.html.twig'));
+assert.ok(probe, 'The controlled Twig template is missing from scope');
+const neighbor = name => path.posix.join(path.posix.dirname(probe), name + '.html.twig');
+const [parent, partial, products, unvisited] = ['probe-parent', 'probe-partial', 'probe-products', 'unvisited'].map(neighbor);
+assert.deepEqual(run.twigSources, [...['probe-fallback', 'probe-macros', 'probe-tags', 'probe-trait'].map(neighbor), parent, partial, products, probe, unvisited].sort(), 'The scoped Twig inventory must exclude the vendor parent');
+assert.deepEqual(twig.files[unvisited], {4: 0}, 'Unvisited Twig must remain in the report with zero hits');
+const baseline = read('twig-baseline.json');
+assert.equal(baseline.run, run.id);
+const parsed = baseline.files.find(file => file.path === probe);
+const parentTemplate = baseline.files.find(file => file.path === parent);
+const childBlock = parsed.blocks.find(block => block.name === 'base_main_inner');
+const parentBlock = parentTemplate.blocks.find(block => block.name === 'base_main_inner');
+assert.equal(childBlock.line, 5);
+assert.ok(parsed.units.some(unit => unit.kind === 'if' && unit.line === 6));
+assert.deepEqual(parsed.references.find(ref => ref.syntax === 'sw_extends').target,
+    {kind: 'literal', values: ['@CoverageProbe/storefront/probe-parent.html.twig']});
+assert.deepEqual(parentTemplate.references.find(ref => ref.syntax === 'sw_extends').target,
+    {kind: 'literal', values: ['@Storefront/storefront/base.html.twig']});
+assert.equal(parsed.references.find(ref => ref.syntax === 'parent').ownerBlockId, childBlock.id);
+const lineWith = (file, marker) => {
+    const source = fs.readFileSync(path.resolve(directory, '../src', file), 'utf8').split('\n');
+    const line = source.findIndex(text => text.includes(marker)) + 1;
+    assert.ok(line > 0, 'Missing Twig fixture marker: ' + marker);
+    return line;
+};
+const taken = lineWith(probe, 'id="coverage-probe-taken"');
+const untaken = lineWith(probe, 'id="coverage-probe-untaken"');
+const partialLine = lineWith(partial, 'id="coverage-probe-partial"');
+assert.equal(twig.files[probe][lineWith(probe, 'id="coverage-probe-button"')], 1);
+assert.equal(twig.files[probe][lineWith(probe, 'Warm-up Twig only')], 0);
+assert.equal(twig.files[probe][taken], 1);
+assert.equal(twig.files[probe][untaken], 0);
+assert.equal(twig.files[partial][partialLine], 1);
+const twigIndex = fs.readFileSync(path.join(directory, 'twig/index.html'), 'utf8');
+const templatePage = file => {
+    const name = 'template-' + createHash('sha256').update(file).digest('hex') + '.html';
+    const data = JSON.parse(twigIndex.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+    assert.ok(data.files.some(entry => entry.path === file && entry.href === name), 'Twig overview is missing the source link for ' + file);
+    return fs.readFileSync(path.join(directory, 'twig', name), 'utf8');
+};
+const childHtml = templatePage(probe);
+assert.match(childHtml, /base_main_inner/);
+assert.match(childHtml, /coverage_warmup_only/);
+assert.ok(childHtml.includes(`id="L${taken}" class="line covered"`));
+assert.ok(childHtml.includes(`id="L${untaken}" class="line uncovered"`));
+const parentHtml = templatePage(parent);
+assert.match(parentHtml, /<th scope="row" class="name">base_main_inner<\/th>/);
+assert.match(parentHtml, /class="covered">Covered<\/td>/);
+const partialHtml = templatePage(partial);
+assert.ok(partialHtml.includes(`id="L${partialLine}" class="line covered"`));
+assert.ok(partialHtml.includes('&lt;p id=&quot;coverage-probe-partial&quot;&gt;'));
+assert.match(templatePage(unvisited), /id="L4" class="line uncovered"/);
+
+const requestDirectory = path.join('raw/php', run.id);
+const raw = fs.readdirSync(path.join(directory, requestDirectory)).filter(file => file.endsWith('.pcov'))
+    .map(file => {
+        const base = path.join(requestDirectory, file.slice(0, -5));
+        return {http: read(base + '.json'), twig: read(base + '.twig.json')};
+    });
+for (const [uri, expected] of [
+    ['/coverage-probe', {[probe]: [childBlock.id], [parent]: [parentBlock.id]}],
+    ['/coverage-probe/child-only', {[probe]: [childBlock.id]}],
+]) {
+    const requests = raw.filter(({http}) => http.uri === uri && http.status === 200);
+    assert.ok(requests.length > 0, 'No measured request for ' + uri);
+    for (const {twig: record} of requests) {
+        assert.equal(record.run, run.id);
+        assert.deepEqual(record.blockHits, expected, 'Unexpected executed blocks for ' + uri);
+        assert.ok(record.hits[probe].includes(taken));
+        assert.ok(!record.hits[probe].includes(untaken));
+        assert.ok(record.hits[partial].includes(partialLine));
+    }
+}
+const executedBlocks = new Set(raw.flatMap(({twig: record}) => Object.values(record.blockHits).flat()));
+assert.deepEqual(twig.blocks, Object.fromEntries(baseline.files.map(file => [file.path,
+    Object.fromEntries(file.blocks.map(({id, name, line, column}) =>
+        [id, {name, line, column, covered: Number(executedBlocks.has(id))}]))])));
+assert.deepEqual(twig.blockTotals, {covered: 4, total: 5});
+assert.equal(twig.blocks[probe][parsed.blocks.find(block => block.name === 'coverage_warmup_only').id].covered, 0);
 assert.ok(!fs.existsSync(path.join(directory, '.active-run')));
 
 // Compare semantic outcomes across runner/container paths, not hit frequencies.
@@ -55,6 +139,9 @@ const relative = file => {
     return normalized;
 };
 const equivalence = {
+    twig: twig.files,
+    twigBlocks: twig.blocks,
+    twigDiagnostics: twig.diagnostics,
     php: Object.fromEntries(Object.entries(lines).map(([file, values]) => [relative(file), values]).sort()),
     js: Object.fromEntries(Object.entries(js).map(([file, data]) => [relative(file), {
         statementMap: data.statementMap, fnMap: data.fnMap, branchMap: data.branchMap,
@@ -63,4 +150,4 @@ const equivalence = {
     sources: Object.fromEntries(Object.entries(run.sources).map(([file, hash]) => [file.slice(4), hash]).sort()),
 };
 fs.writeFileSync(path.join(directory, 'equivalence.json'), JSON.stringify(equivalence, null, 2));
-console.log(`${run.runner}: original-source PHP, Storefront/Admin JavaScript, lazy chunks and zero-hit files verified.`);
+console.log(`${run.runner}: original-source PHP, Storefront/Admin JavaScript, and Twig line and block hits verified.`);

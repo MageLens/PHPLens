@@ -1,0 +1,29 @@
+{# Copyright (c)  PHPLens
+   SPDX-License-Identifier: Elastic-2.0
+   License: see LICENSE in the repository root. #}
+{% set count = products|length %}
+
+<section id="twig-products">
+    {% if featured and count > 0 %}
+        <h2>Featured products</h2>
+    {% elseif count > 0 %}
+        <h2>Regular products</h2>
+    {% else %}
+        <h2>No products</h2>
+    {% endif %}
+    <ul>
+        {% for product in products %}
+            <li>{{ product }}</li>
+            {% if loop.first %}
+                <li class="twig-first">First product</li>
+            {% else %}
+                <li class="twig-subsequent">Additional product</li>
+            {% endif %}
+        {% else %}
+            <li>Empty catalog</li>
+        {% endfor %}
+    </ul>
+    {% if count > 2 %}
+        <p>Large catalog</p>
+    {% endif %}
+</section>

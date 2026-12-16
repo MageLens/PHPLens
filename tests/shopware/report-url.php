@@ -1,18 +1,59 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
 
 declare(strict_types=1);
-$request = curl_init(getenv('APP_URL') . '/coverage/index.html');
-curl_setopt_array($request, [CURLOPT_CAINFO => '/state/caddy/pki/authorities/local/root.crt',
-    CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_NOPROXY => '*']);
-$body = curl_exec($request);
-$status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
-$expected = (int) (getenv('EXPECTED_REPORT_STATUS') ?: '200');
-if ($body === false || $status !== $expected || ($expected === 200 && !str_contains($body, 'Templates and inline scripts: not collected'))) {
-    throw new RuntimeException("Public coverage report returned HTTP $status; expected $expected. " . curl_error($request));
+
+function fetchReport(string $path, int $expected): string
+{
+    $request = curl_init(getenv('APP_URL') . $path);
+    curl_setopt_array($request, [
+        CURLOPT_CAINFO => '/state/caddy/pki/authorities/local/root.crt',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_NOPROXY => '*',
+    ]);
+    $body = curl_exec($request);
+    $status = curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+    if ($body === false || $status !== $expected) {
+        throw new RuntimeException("Public report $path returned HTTP $status; expected $expected. " . curl_error($request));
+    }
+
+    return $body;
 }
-echo "Public coverage route verified (HTTP $status).\n";
+
+$expected = (int) (getenv('EXPECTED_REPORT_STATUS') ?: '200');
+$overview = fetchReport('/coverage/index.html', $expected);
+fetchReport('/coverage/report.css', $expected);
+fetchReport('/coverage/tree.js', $expected);
+$sources = [
+    'php' => 'src/Controller/ProbeController.php',
+    'js' => 'src/Resources/app/storefront/src/main.js',
+    'twig' => 'src/Resources/views/storefront/probe.html.twig',
+];
+foreach (['php', 'js', 'js-application', 'js-libraries', 'twig'] as $report) {
+    $index = fetchReport("/coverage/$report/index.html", $expected);
+    if ($expected === 200 && (!str_contains($index, 'href="../report.css"')
+        || !str_contains($overview, "href=\"$report/index.html\""))) {
+        throw new RuntimeException("Public report $report is missing its shared stylesheet or overview link.");
+    }
+    if (!isset($sources[$report])) {
+        continue;
+    }
+
+    $prefix = $report === 'twig' ? 'template' : 'source';
+    $source = $prefix . '-' . hash('sha256', 'custom/plugins/CoverageProbe/' . $sources[$report]) . '.html';
+    $body = fetchReport("/coverage/$report/$source", $expected);
+    if ($expected === 200) {
+        preg_match('~<script type="application/json" id="coverage-data">(.*?)</script>~s', $index, $matches);
+        $directory = json_decode($matches[1] ?? '{}', true, flags: JSON_THROW_ON_ERROR);
+        if (!in_array($source, array_column($directory['files'] ?? [], 'href'), true)
+            || !str_contains($body, 'aria-label="Original source"')) {
+            throw new RuntimeException("Public report $report is missing its annotated probe.");
+        }
+    }
+}
+echo "Public coverage overview, shared theme, and source pages verified (HTTP $expected).\n";

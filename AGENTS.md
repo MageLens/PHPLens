@@ -1,12 +1,12 @@
 <!--
-Copyright (c)  MageLens
+Copyright (c)  PHPLens
 SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
 
 # Work on the Shopware installer
 
-Use the Shopware commands in [README.md](README.md) for this fork. The installer owns the root Compose project and runs Shopware CLI in the application container. Keep source in `src/`, operational files in `.runtime/`, and database writes on this checkout's local `db` service. Use `npm run test:shopware` for focused installer, test-discovery, instrumentation and reporting checks. Shopware browser coverage collects PHP and standalone JavaScript/TypeScript through Cypress or Playwright; Twig/template collection is disabled. Application test paths are configured in `coverage.config.json`. The Shopware installer workflow verifies the Storefront, authenticated Administration, source adoption and restored databases with pinned Chrome.
+Use the Shopware commands in [README.md](README.md) for this fork. The installer owns the root Compose project and runs Shopware CLI in the application container. Keep source in `src/`, operational files in `.runtime/`, and database writes on this checkout's local `db` service. Use `npm run test:shopware` for focused installer, test-discovery, instrumentation and reporting checks. Shopware browser coverage collects PHP, standalone JavaScript/TypeScript and server-rendered Twig lines through Cypress or Playwright. Application test paths are configured in `coverage.config.json`. The Shopware installer workflow verifies the Storefront, authenticated Administration, source adoption and restored databases with pinned Chrome.
 
 ## Inherited MageLens tooling
 
@@ -20,7 +20,7 @@ Follow the [engineering-discipline skill](.agents/skills/engineering-discipline/
 
 ## Copyright notices
 
-For first-party files owned by Vitalii Boiko, use `Copyright (c)  MageLens` (two spaces before `MageLens`, no years). Keep the existing license identifier and license reference. Apply this format to newly created files and files whose contents are already being changed for the task; leave untouched legacy notices valid. Never modify a file solely to replace its notice or introduce unrelated edits to make it eligible. Preserve third-party copyright notices, contributor credits, author metadata and license text. This attribution wording does not change ownership or licensing terms.
+For new and content-modified first-party files owned by Vitalii Boiko, use `Copyright (c)  PHPLens` (two spaces before `PHPLens`, no years). Keep the existing license identifier and license reference. Use a `/* ... */` block in PHP, JavaScript, TypeScript and stylesheets, and the file format's comment syntax or a `.license` sidecar elsewhere. Untouched MageLens and original SPDX copyright notices remain valid. Preserve third-party copyright notices, contributor credits, author metadata and license text.
 
 `npm run check:copyright` accepts legacy notices in untouched files and requires the new format for added or content-modified first-party files, including their notice sidecars. Local checks inspect staged and working-tree changes to tracked files; add new files to Git before checking. PR checks compare the full candidate against the target branch's merge base. If change detection fails, restore the required Git history or base reference; never replace notices repository-wide to pass a check.
 
@@ -104,11 +104,11 @@ Run the full E2E matrix and release qualification in GitHub Actions. Focused loc
 
 The Magento matrix, its `Required CI gate` and the release publisher were removed from this fork in #9. Pull requests run three workflows: `Checks` (`checks.yml`: static syntax and actionlint, `npm run test:integration` with no failed or skipped tests, PHP unit checks, Compose project isolation, copyright notices), `Shopware installer` and `Shopware coverage`. Shopware release qualification is tracked in #17 and Shopware on Windows in #18. Actual host feasibility is required; a Linux job cannot stand in for Windows. Missing, skipped, canceled and incomplete required checks block qualification.
 
-Compare complete coverage outcomes within each theme across platforms, browser runners and operating systems: Luma with Luma and Hyvä CSP with Hyvä CSP. Include every measured application, theme and vendor file, PHP lines, JavaScript statements/functions/branches, template execution, DOM observations, source fingerprints and measurement warnings. Equal headline percentages are insufficient. Normalize only host paths, line endings, ordering, run metadata and repeated-hit frequencies; covered/uncovered outcomes, inventories and totals must match. Investigate discrepancies rather than excluding files or allowing a tolerance. Inspect `coverage/equivalence.json` and `theme-report-comparison.json` alongside the original eight-way comparison before declaring CI complete.
+Compare complete coverage outcomes between Cypress and Playwright for the same application. Include every measured application, theme and vendor file, PHP lines, JavaScript statements/functions/branches, template execution, DOM observations, source fingerprints and measurement warnings. Equal headline percentages are insufficient. Normalize only host paths, line endings, ordering, run metadata and repeated-hit frequencies; covered/uncovered outcomes, inventories and totals must match. Investigate discrepancies rather than excluding files or allowing a tolerance. The `compare` job of `Shopware coverage` runs this comparison; inspect its result before declaring CI complete.
 
 Local development and CI use the same runner Dockerfile and harness. Cypress 16.3.0 is rebuilt from its pinned upstream source with the cookie, document-initialization and response-timeout fixes in `docker/runner/cypress-source/`; do not duplicate it in CI scripts or application code. Each Cypress case must pass the eleven runner regressions (nine cookie/authorization journeys, document initialization and a delayed-response check) and record matching source/patch provenance. Review the patch when updating Cypress; remove the source build after an upstream release passes the retained regressions. Existing installations must rerun installation with their saved selections to rebuild the runner.
 
-CI runs on pull requests, including forks, against the exact merge candidate only when a maintainer applies the `run-ci` label. Remove and reapply the label to request a new run after changes. CI is optional for merging. Merges and release tags do not rerun the workflows. See [tests/README.md](tests/README.md) for the checks each workflow runs.
+CI runs on pull requests, including forks, against the exact merge candidate when a maintainer applies the `run-ci` label. `Shopware coverage` also runs when a pull request opens, reopens or receives a new commit. Remove and reapply the label to request a new run of the other workflows after changes. CI is optional for merging. Merges and release tags do not rerun the workflows. See [tests/README.md](tests/README.md) for the checks each workflow runs.
 
 Fix failures, push a new candidate and request CI again. Rerun all jobs on the final candidate. No release publisher exists until #17 defines Shopware release qualification. Do not merge or publish unless requested.
 
