@@ -30,15 +30,18 @@ redis_keys() { ./bin/application-compose exec -T redis redis-cli -e -n "$1" --sc
 qualify_coverage() {
     local label=$1
     local theme_state
-    local cache_keys="$work/cache-keys"
+    local prefix
     theme_state=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
-    # Readiness requests fill the regular shop's cache. Coverage clears only its own.
+    # Mark every key prefix of the regular shop's cache. Clearing a pool removes its marker.
     ./bin/application-compose exec -T app php /tools/ready.php
-    redis_keys 0 > "$cache_keys"
-    [[ -s "$cache_keys" ]]
+    redis_keys 0 | cut -d: -f1 | sort -u > "$work/cache-prefixes"
+    [[ -s "$work/cache-prefixes" ]]
+    while read -r prefix; do
+        ./bin/application-compose exec -T redis redis-cli -e set "$prefix:phplens-marker" 1 < /dev/null > /dev/null
+    done < "$work/cache-prefixes"
     ./bin/run-coverage --refresh-assets
-    redis_keys 0 | comm -23 "$cache_keys" - > "$cache_keys.missing"
-    [[ ! -s "$cache_keys.missing" ]] || { echo 'Coverage removed entries from the regular shop cache' >&2; return 1; }
+    redis_keys 0 | sed -n 's/:phplens-marker$//p' | sort | diff "$work/cache-prefixes" - ||
+        { echo 'Coverage cleared the regular shop cache' >&2; return 1; }
     [[ -n $(redis_keys 1) ]]
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$theme_state" ]]
     node "$root/tests/shopware/verify-coverage.cjs"

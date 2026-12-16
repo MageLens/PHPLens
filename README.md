@@ -39,12 +39,13 @@ Shopware lives in `src/`. Put plugins and themes under `src/custom/plugins/`, an
 | `./bin/shopware-cli --version` | Run the pinned Shopware CLI |
 | `./bin/composer install` | Install the application's locked dependencies |
 | `./bin/application-compose logs app` | Inspect web and PHP logs |
+| `./bin/console cache:pool:clear --all` | Clear the Shopware caches in Redis |
 | `./bin/application-compose logs redis` | Inspect the cache service |
 | `./bin/application-compose stop` | Stop this shop and keep its database |
 | `./bin/start` | Start the saved project |
 | `./install.sh` | Recheck the installation and recompile assets |
 
-Installation starts Redis and stores the Shopware object and HTTP caches there. Redis is available only on the Compose network and keeps nothing on disk, so stopping the shop empties the cache. Existing shops rerun `./install.sh` to switch to Redis.
+Installation starts Redis and stores the Shopware object and HTTP caches there. Redis is available only on the Compose network and keeps nothing on disk, so stopping the shop empties the cache. `cache:clear` rebuilds the application container but does not clear Redis. Existing shops rerun `./install.sh` to switch to Redis.
 
 ## Use an existing project
 
