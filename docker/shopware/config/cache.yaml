@@ -1,0 +1,14 @@
+# Copyright (c)  PHPLens
+# SPDX-License-Identifier: Elastic-2.0
+# License: see LICENSE in the repository root.
+
+framework:
+    cache:
+        app: cache.adapter.redis_tag_aware
+        default_redis_provider: '%env(PHPLENS_REDIS_URL)%'
+        pools:
+            # Replace the adapters and servers chosen by an adopted project.
+            cache.object: {adapter: cache.app, provider: ~}
+            cache.http: {adapter: cache.app, provider: ~}
+            cache.tags: {adapter: cache.app, provider: ~}
+            cache.rate_limiter: {adapter: cache.app, provider: ~}
