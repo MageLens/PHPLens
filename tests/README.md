@@ -18,7 +18,7 @@ Focused local browser reproductions, development and debugging are allowed with 
 
 ## Run CI
 
-All workflows run on a pull request when a maintainer applies the `run-ci` label; remove and reapply the label to run them again for an updated candidate. CI is optional for merging.
+All workflows run on a pull request when a maintainer applies the `run-ci` label; **Shopware coverage** also runs when a pull request opens, reopens or receives a new commit. Remove and reapply the label to run the others again for an updated candidate. CI is optional for merging.
 
 | Workflow | Checks |
 | --- | --- |
