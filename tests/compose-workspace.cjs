@@ -64,6 +64,10 @@ process.exit(Number(process.env.TEST_DOCKER_EXIT || 0));
     const install = (args = [], env = {}) => run('install.sh', ['--container-only', ...args], env);
     const calls = () => exists('calls.jsonl') ? read('calls.jsonl').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
     const installed = () => {
+        for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
+            fs.mkdirSync(path.dirname(path.join(root, 'src', file)), {recursive: true});
+            write(`src/${file}`, '');
+        }
         write('.runtime/installed', '6.7.16.1\n');
         write('.runtime/compose-project-name', 'client-shop\n');
         const fingerprint = run('-c', ['source bin/common; coverage_fingerprint']);
