@@ -68,9 +68,10 @@ process.exitCode = response.exitCode ?? 0;
         commands: at('commands'),
         read: file => fs.readFileSync(path.join(destination, file), 'utf8'),
         requests: () => fs.existsSync(at('requests')) ? fs.readFileSync(at('requests'), 'utf8').trim().split('\n') : [],
-        run(args = [], command = fs.readFileSync(bootstrap, 'utf8')) {
+        run(args = [], command = fs.readFileSync(bootstrap, 'utf8'), input) {
+            // Early refusals can exit before Node writes to stdin. Only supply input for interactive installs.
             const result = spawnSync('bash', ['-c', command, '--', ...args], {
-                cwd: destination, encoding: 'utf8', input: 'interactive answer\n', timeout: 10000,
+                cwd: destination, encoding: 'utf8', input, timeout: 10000,
                 env: {...process.env, PATH: `${at('commands')}:${process.env.PATH}`, TMPDIR: at('temporary')},
             });
             assert.ifError(result.error);
@@ -104,7 +105,7 @@ for (const [channel, responses, command, requests, version] of [
         fs.chmodSync(f.destination, 0o700);
         const args = ['--version', '6.7.16.1', '--container-only', 'one argument'];
         // The extracted source directory will be 0755 even on hosts with a private umask.
-        const result = f.run(args, `umask 022; ${command} "$@"`);
+        const result = f.run(args, `umask 022; ${command} "$@"`, 'interactive answer\n');
         assert.equal(result.status, 0, result.stderr);
         assert.deepEqual(f.requests(), [bootstrapUrl, ...requests]);
         assert.equal(fs.statSync(f.destination).mode & 0o777, 0o700);
