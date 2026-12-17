@@ -45,8 +45,10 @@ else
 bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- --dev shopware.test'
     fi
     [[ "$status" == 200 ]] || fail 'Could not look up the latest release. Check access to api.github.com, then retry.'
-    version=$(sed -n 's/^[[:space:]{]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$temporary/release.json")
-    [[ "$version" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || fail 'The latest release has no valid release tag.'
+    # Match the field across the full response, regardless of GitHub's line wrapping.
+    tag_pattern='[,{][[:space:]]*"tag_name"[[:space:]]*:[[:space:]]*"([a-zA-Z0-9][a-zA-Z0-9._-]*)"'
+    [[ $(<"$temporary/release.json") =~ $tag_pattern ]] || fail 'The latest release has no valid release tag.'
+    version=${BASH_REMATCH[1]}
     archive="$repository/archive/refs/tags/$version.tar.gz"
 fi
 

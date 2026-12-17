@@ -115,6 +115,19 @@ for (const [channel, responses, command, requests, version] of [
     });
 }
 
+for (const [format, body] of [
+    ['compact', JSON.stringify({id: 42, tag_name: 'v1.2.0', prerelease: false})],
+    ['line-wrapped', '{\n  "id": 42,\n  "tag_name" \n :\n  "v1.2.0"\n}'],
+]) {
+    test(`stable install reads the tag from ${format} release metadata`, t => {
+        const f = workspace(t, {...released, [latestUrl]: {body}});
+        const result = f.run();
+        assert.equal(result.status, 0, result.stderr);
+        assert.deepEqual(f.requests(), [latestUrl, tagUrl]);
+        assert.equal(f.read('.runtime/phplens-version'), 'v1.2.0\n');
+    });
+}
+
 test('stable install without a release points to the development command and never uses main', t => {
     const f = workspace(t, {...development, [latestUrl]: {status: 404, body: '{"message":"Not Found"}'}});
     const result = f.run(['shopware.test']);
@@ -129,6 +142,7 @@ for (const [name, responses, flags, message, options] of [
     ['an unreachable release lookup', {}, [], /Could not look up the latest release/],
     ['a rate-limited release lookup', {[latestUrl]: {status: 403, body: '{"message":"API rate limit exceeded"}'}}, [], /Could not look up the latest release/],
     ['a release without a tag', {[latestUrl]: {body: '{}'}}, [], /valid release tag/],
+    ['a tag only in release notes', {[latestUrl]: {body: JSON.stringify({body: '{"tag_name":"v1.2.0"}'})}}, [], /valid release tag/],
     ['a release tag that is a path', {[latestUrl]: {body: '{"tag_name": "../main"}'}}, [], /valid release tag/],
     ['an unreachable main lookup', {}, ['--dev'], /Could not look up the latest commit/],
     ['a main lookup without a commit', {[mainUrl]: {body: '{}'}}, ['--dev'], /Could not look up the latest commit/],
