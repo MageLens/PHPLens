@@ -13,16 +13,16 @@ Run one of these commands in an empty directory. It downloads PHPLens and create
 **Development** installs the latest code from `main`:
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh)" -- --dev shopware.test
+bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- --dev shopware.test
 ```
 
 **Stable** installs the latest stable PHPLens release. Pending: no release is published yet, so the command only points to the development version.
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh)" -- shopware.test
+bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- shopware.test
 ```
 
-Both commands accept the `./install.sh` options below; `--version` selects the Shopware version. If an installation stops, fix the reported problem and run `./install.sh` in the same directory.
+Both commands accept the `./install.sh` options below. Use `--version` to select the Shopware version. If the installer stops, fix the reported problem and rerun `./install.sh` in the same directory with the same domain and all original installer options, including `--version` and `--container-only` if used. Omit `--dev`, which only selects the PHPLens download.
 
 From an existing checkout, run the installer directly.
 

@@ -13,9 +13,13 @@ fail() {
 repository=https://github.com/MageLens/PHPLens
 api=https://api.github.com/repos/MageLens/PHPLens
 
+is_empty() {
+    local entries=("$1"/*)
+    (( ${#entries[@]} == 0 ))
+}
+
 shopt -s nullglob dotglob
-entries=(*)
-(( ${#entries[@]} == 0 )) || fail 'Run this command in an empty directory. For an existing checkout, use ./install.sh.'
+is_empty . || fail 'Run this command in an empty directory. For an existing checkout, use ./install.sh.'
 
 for command in curl tar; do
     command -v "$command" >/dev/null || fail "Install $command, then rerun this command."
@@ -37,8 +41,8 @@ else
     # stable release exists; rate limits and outages must not look the same.
     status=$(curl -sSL -o "$temporary/release.json" -w '%{http_code}' "$api/releases/latest") || status=''
     if [[ "$status" == 404 ]]; then
-        fail "There is no stable PHPLens release yet. To install the development version from main, run:
-bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh)\" -- --dev shopware.test"
+        fail 'There is no stable PHPLens release yet. To install the development version from main, run:
+bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- --dev shopware.test'
     fi
     [[ "$status" == 200 ]] || fail 'Could not look up the latest release. Check access to api.github.com, then retry.'
     version=$(sed -n 's/^[[:space:]{]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$temporary/release.json")
@@ -54,7 +58,12 @@ tar -xzf "$temporary/phplens.tar.gz" --strip-components=1 --no-same-owner -C "$t
 [[ -x "$temporary/source/install.sh" ]] || fail 'The archive does not contain an executable install.sh.'
 mkdir -p "$temporary/source/.runtime"
 printf '%s\n' "$version" > "$temporary/source/.runtime/phplens-version"
-cp -a "$temporary/source/." .
+is_empty . || fail 'Files appeared during the download. Retry in an empty directory.'
+# Move only the entries to preserve directory permissions. Some versions of
+# mv -n report success for skipped files, so check the staging directory too.
+if ! mv -n "$temporary/source"/* . || ! is_empty "$temporary/source"; then
+    fail 'Could not move all PHPLens files into place. Check the directory before retrying.'
+fi
 rm -rf -- "$temporary"
 trap - EXIT
 
