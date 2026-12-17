@@ -1,6 +1,8 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -22,8 +24,8 @@ test('local and CI runner validation rejects absent, stale and mismatched Cypres
     }
 });
 test('Cypress upgrades require reviewing the source patch before changing the pinned binary', () => {
-    const dependencies = fs.readFileSync(path.join(__dirname, '../dependencies.yaml'), 'utf8');
-    assert.equal(source.version, dependencies.match(/^CYPRESS_VERSION: "([^"]+)"$/m)[1]);
+    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+    assert.equal(source.version, manifest.devDependencies.cypress);
 });
 test('isolated runner regressions override and restore the shop URL on success and failure', async () => {
     const {runAgainstFixture} = require('./cypress-regressions.cjs');
