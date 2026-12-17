@@ -1,4 +1,4 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -28,7 +28,7 @@ jobs:
         run: node tests/check-copyright.cjs
         env:
           COPYRIGHT_BASE: ${{ github.event.pull_request.base.sha }}
-      - run: node --test tests/shopware/installer.test.cjs
+      - run: node --test tests/shopware/installer.test.cjs tests/shopware/bootstrap.test.cjs
       - name: Install pinned Chrome for Testing
         shell: bash
         run: |
