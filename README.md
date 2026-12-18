@@ -57,13 +57,19 @@ Shopware lives in `src/`. Put plugins and themes under `src/custom/plugins/`, an
 | `./bin/shopware-cli --version` | Run the pinned Shopware CLI |
 | `./bin/composer install` | Install the application's locked dependencies |
 | `./bin/application-compose logs app` | Inspect web and PHP logs |
+| `./bin/application-compose exec redis redis-cli flushdb` | Clear the Shopware caches in Redis |
+| `./bin/application-compose logs redis` | Inspect the cache service |
 | `./bin/application-compose stop` | Stop this shop and keep its database |
 | `./bin/start` | Start the saved project |
 | `./install.sh` | Recheck the installation and recompile assets |
 
+Installation starts Redis and stores the Shopware object and HTTP caches there. Redis is available only on the Compose network and keeps nothing on disk, so stopping the shop empties the cache. `cache:clear` rebuilds the application container but does not clear Redis. Existing shops rerun `./install.sh` to switch to Redis.
+
 ## Use an existing project
 
 Copy a complete Shopware 6.7 project into `src/` before installing. Include its `composer.json`, `composer.lock`, `bin/console`, `public/index.php`, project configuration, extensions and any required media and application secrets. The lock must include `shopware/core`, `shopware/storefront` and `shopware/administration`. Supply private package credentials via `COMPOSER_AUTH`. The effective database and application URL for setup and web requests come from this checkout's Compose services.
+
+The local Redis also replaces the servers of Shopware's own cache pools. Custom pools and Redis settings for carts, number ranges, sessions and other features stay unchanged, as do cache settings in `config/services*` or in files that load after `config/packages/dev/zz-phplens/`. The installer lists the files that contain Redis addresses; review them so that the local shop does not write to a shared server.
 
 An empty local database receives the standard Shopware installation. To use a backup, start only the project database and restore the dump into its empty schema **before** installation. Use the same project name for both commands.
 
@@ -97,7 +103,7 @@ Installation provisions Cypress by default. Select Playwright with `./install.sh
 ./bin/run-coverage --start
 ```
 
-The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig coverage. It builds a disposable application copy and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
+The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig coverage. It builds a disposable application copy with its own cache and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
 
 The coverage overview and the PHP, JavaScript/TypeScript, and Twig reports use the shared MageLens Core theme. Keep the report directory together when copying it for offline viewing.
 

@@ -39,6 +39,7 @@ execute() {
     printf '%s\\n' "$*" >> calls
     case "$*" in
         *runner\\ true) [[ "$TEST_FAILURE" != stopped ]] || return 1 ;;
+        *flushdb) [[ "$TEST_FAILURE" != redis-stopped ]] || return 1 ;;
         *project.php) [[ "$TEST_FAILURE" != metadata ]] || return 1; echo '{}' ;;
         *prepare.cjs)
             [[ "$TEST_FAILURE" != prepare ]] || return 1
@@ -87,15 +88,25 @@ for (const runner of ['cypress', 'playwright']) {
         assert.ok(!r.exists('.runtime/hooks-active') && !r.exists('.runtime/coverage-override-active'));
         assert.ok(r.calls.indexOf('hooks.php cleanup') < r.calls.lastIndexOf('normal up'));
         assert.ok(r.calls.lastIndexOf('normal up') < r.calls.indexOf('runner node -p'));
+        assert.match(r.calls, /^normal exec -T redis redis-cli -e -n 1 flushdb$/m);
+        assert.ok(r.calls.indexOf('flushdb') < r.calls.indexOf('coverage up'));
+        // Symfony's cache:clear leaves Redis pools untouched.
+        assert.match(r.calls, /console cache:clear --no-interaction\nnormal exec -T redis redis-cli -e -n 1 flushdb\n(?:.*\n)*.*--warmup\n/);
+        // Shopware's own command would also clear project pools on other servers.
+        assert.doesNotMatch(r.calls, /cache:pool:clear/);
         assert.match(r.calls, /normal exec -T -e APPLICATION_DOMAIN=custom\.test -e RUNNER_VIEW_PORT=16081 runner node bin\/coverage\/prepare\.cjs/);
         assert.ok(r.calls.indexOf('twig-baseline.php') < r.calls.indexOf('collection.php start'));
         assert.match(r.calls, /bin\/coverage\/twig-report.cjs/);
         assert.doesNotMatch(r.calls, /phpfpm|bin\/magento|template|theme-scope/);
     });
-    for (const failure of ['stopped', 'metadata', 'prepare', 'theme-save', 'theme-restore', 'hook', 'build', 'twig-baseline', 'warmup', 'tests', 'php-report', 'finalize', 'cleanup', 'restore', 'publish', 'signal']) {
+    for (const failure of ['stopped', 'redis-stopped', 'metadata', 'prepare', 'theme-save', 'theme-restore', 'hook', 'build', 'twig-baseline', 'warmup', 'tests', 'php-report', 'finalize', 'cleanup', 'restore', 'publish', 'signal']) {
         test(`${runner}: ${failure} leaves no public success and releases the lock`, t => {
             const r = workflow(t, {runner, failure});
             assert.notEqual(r.status, 0, r.stdout);
+            if (failure === 'redis-stopped') {
+                assert.match(r.stderr, /Redis is stopped\. Use --start\./);
+                assert.doesNotMatch(r.calls, /^coverage /m);
+            }
             if (failure === 'cleanup') assert.ok(r.exists('.runtime/hooks-active'));
             if (failure === 'restore') assert.ok(r.exists('.runtime/coverage-override-active'));
             if (failure === 'theme-restore') assert.ok(r.exists('.runtime/coverage-override-active') && r.exists('.runtime/pcov/theme-state.json'));
@@ -114,7 +125,8 @@ for (const runner of ['cypress', 'playwright']) {
         const r = workflow(t, {runner, args: ['--start', '--refresh-cache', '--refresh-assets', '--restart-php']});
         assert.equal(r.status, 0, r.stderr);
         assert.match(r.calls, /normal --profile coverage up.*app runner/);
-        assert.match(r.calls, /bin\/console cache:clear/);
+        assert.equal(r.calls.match(/bin\/console cache:clear/g).length, 2);
+        assert.equal(r.calls.match(/redis-cli -e -n 1 flushdb/g).length, 3);
         assert.match(r.calls, /storefront-build --no-interaction --force-install-dependencies/);
         assert.match(r.calls, /coverage restart -t 60 app/);
     });

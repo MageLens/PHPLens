@@ -43,6 +43,13 @@ report_ready=0 override_active=0
 coverage_php() {
     coverage_dc exec -T app php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 "$@"
 }
+# Symfony's cache:clear leaves Redis untouched, and cache:pool:clear would reach
+# pools that an adopted project keeps on other servers.
+flush_redis() { dc exec -T redis redis-cli -e -n 1 flushdb > /dev/null; }
+clear_cache() {
+    coverage_php bin/console cache:clear --no-interaction
+    flush_redis
+}
 cleanup_hooks() {
     if [[ -f .runtime/hooks-active ]]; then
         coverage_php /tools/hooks.php cleanup || return 1
@@ -94,6 +101,8 @@ rm -f coverage/.published
 if (( start_services )); then dc --profile coverage up -d --wait --wait-timeout 180 app runner; fi
 dc exec -T runner true || fail 'Browser runner is stopped. Use --start.'
 dc exec -T app true || fail 'Application is stopped. Use --start.'
+# Start the disposable application without cache entries from an earlier run.
+flush_redis || fail 'Redis is stopped. Use --start.'
 # Recover fixture cleanup in the previous disposable application before replacing it.
 if [[ -f .runtime/coverage-override-active || -f .runtime/hooks-active ]]; then
     override_active=1
@@ -121,7 +130,7 @@ coverage_php /tools/theme-state.php save
 touch .runtime/hooks-active
 coverage_php /tools/hooks.php before
 coverage_php /tools/hooks.php prepare > coverage/project-fixtures.json
-if (( refresh_cache )); then coverage_php bin/console cache:clear --no-interaction; fi
+if (( refresh_cache )); then clear_cache; fi
 say 'Building instrumented Storefront and Administration assets in the disposable application'
 build_flags=()
 (( ! refresh_assets )) || build_flags+=(--force-install-dependencies)
@@ -129,7 +138,7 @@ coverage_dc exec -T app shopware-cli project storefront-build --no-interaction $
 coverage_dc exec -T app shopware-cli project admin-build --no-interaction ${build_flags[@]+"${build_flags[@]}"}
 coverage_php bin/console assets:install --no-interaction
 coverage_php bin/console theme:compile --sync --no-interaction
-coverage_php bin/console cache:clear --no-interaction
+clear_cache
 if (( restart_php )); then coverage_dc restart -t 60 app; coverage_dc up -d --wait --wait-timeout 180 app; fi
 coverage_php /tools/ready.php
 browser_script=bin/run-browser.cjs

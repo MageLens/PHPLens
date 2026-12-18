@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
 source "$(dirname "$0")/common"
+[[ -f src/bin/console ]] || fail 'Run ./install.sh before ./bin/start.'
+# Docker would create a missing mount point as root.
+mkdir -p src/config/packages/dev/zz-phplens
 if [[ -f .runtime/coverage-profile ]]; then
     dc --profile coverage up -d --wait app runner
 else
