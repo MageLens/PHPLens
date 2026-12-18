@@ -154,12 +154,18 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
         cp coverage/cypress-runner-results.json "$root/shopware-reports/$MAGELENS_RUNNER/"
     fi
     initial_run=$(cat coverage/.published)
+    [[ ! -e coverage.config.json ]]
+    # Both globs select the installed specs. Only the broad one reaches bundled examples.
+    printf '{"tests":{"%s":["**/e2e/%s/**/*.js","src/tests/e2e/%s/*.js"]}}\n' \
+        "$MAGELENS_RUNNER" "$MAGELENS_RUNNER" "$MAGELENS_RUNNER" > coverage.config.json
+    config_hash=$(sha256sum coverage.config.json)
     env -u MAGELENS_RUNNER ./install.sh --container-only --demo
     [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
     verify_report reinstall
     qualify_coverage rerun
     [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$MAGELENS_RUNNER/reinstall/.published")" ]]
-    [[ ! -e coverage.config.json ]]
+    [[ $(sha256sum coverage.config.json) == "$config_hash" ]]
+    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' src/tests/e2e/"$MAGELENS_RUNNER"/*)" ]]
     cp "$root/coverage.config.json" .
     first_run=$(node -p "require('./coverage/run.json').id")
     # PHP report rules with real PCOV hits, in the coverage image the run just built.
@@ -257,5 +263,22 @@ verify_twig_parser
 [[ $(sql -e "SELECT COUNT(*) FROM user WHERE username='local-fixture' AND admin=1") == 1 ]]
 [[ $(sql -e "SELECT COUNT(*) FROM sales_channel_domain WHERE url IN ('https://ci-shop.test:18443','https://restore-shop.test:18444')") == 2 ]]
 SHOPWARE_ORIGIN=https://restore-shop.test:18444 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
-if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then qualify_coverage restored --refresh-assets; fi
+if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
+    qualify_coverage restored --refresh-assets
+else
+    # Give the disposable fixture's other administrator the default username.
+    # Both accounts keep their existing passwords.
+    sql -e "UPDATE user SET username='original-admin' WHERE username='admin';
+            UPDATE user SET username='admin' WHERE username='local-fixture'"
+    before=$(sql -e 'CHECKSUM TABLE user, sales_channel_domain, product')
+    settings=$(sha256sum .env .runtime/installed .runtime/runner src/composer.lock)
+    if ./install.sh --container-only --playwright --demo > "$work/incompatible.log" 2>&1; then
+        echo 'Accepted incompatible administrator credentials' >&2
+        exit 1
+    fi
+    grep -F 'Use a fresh shop for --demo or reinstall without --demo.' "$work/incompatible.log"
+    [[ $(sql -e 'CHECKSUM TABLE user, sales_channel_domain, product') == "$before" ]]
+    [[ $(sha256sum .env .runtime/installed .runtime/runner src/composer.lock) == "$settings" ]]
+    [[ ! -e src/custom/plugins/CoverageProbe && ! -e .runtime/demo-enabled && ! -e .runtime/workflow.lock ]]
+fi
 echo 'Copied source, restored data, local domains and administrator login verified.'

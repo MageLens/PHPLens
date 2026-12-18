@@ -79,6 +79,14 @@ test('Cypress and Playwright configurations use the same discovery rules as cove
         const result = spawnSync(process.execPath, ['-e', `
             const cypress = require(${JSON.stringify(path.join(repo, 'cypress.config.cjs'))});
             const playwright = require(${JSON.stringify(path.join(repo, 'playwright.config.cjs'))});
+            const assert = require('node:assert/strict');
+            const path = require('node:path');
+            for (const [file, excluded] of [['examples/shopware/e2e', true], ['src/tests/e2e', false]]) {
+                assert.equal(cypress.e2e.excludeSpecPattern.some(pattern =>
+                    path.matchesGlob(file + '/cypress/shopware.js', pattern)), excluded);
+                assert.equal(playwright.testIgnore.some(pattern =>
+                    path.matchesGlob(path.join(${JSON.stringify(repo)}, file, 'playwright/shopware.js'), pattern)), excluded);
+            }
             console.log(JSON.stringify({cypress: cypress.e2e.specPattern, playwright: playwright.testMatch}));`],
         {cwd: f.root, encoding: 'utf8', env: {...process.env, PHPLENS_PLATFORM: ''}});
         assert.equal(result.status, 0, result.stderr);
@@ -100,7 +108,8 @@ test('Playwright discovers current application specs after a previous coverage r
         f.write(file, fs.readFileSync(path.join(repo, file), 'utf8'));
     }
     f.write('coverage/run.json', {runner: 'cypress', specs: ['src/tests/e2e/cypress/old.cy.js']});
-    f.write('coverage.config.json', {tests: {playwright: ['**/*.spec.js']}});
+    f.write('coverage.config.json', {tests: {playwright: ['**/*.spec.js', '**/e2e/playwright/**/*.js']}});
+    f.write('examples/shopware/e2e/playwright/shopware.js', "throw new Error('bundled example was loaded')");
     f.write('tests/tooling.spec.js', "throw new Error('tooling was loaded')");
     f.write('src/tests/e2e/playwright/current.spec.js', "require('@playwright/test').test('current spec', () => {})");
     const result = spawnSync(process.execPath, [require.resolve('@playwright/test/cli'), 'test', '--list', '--reporter=list',
@@ -150,6 +159,39 @@ test('invalid, empty, escaping and symlinked suite discovery fails explicitly', 
     fs.symlinkSync(path.join(f.root, 'outside.spec.js'), path.join(f.root, 'src/tests/e2e/playwright/link.spec.js'));
     assert.throws(() => suites.resolve('playwright', {root: f.root}), /Symlinked/);
 });
+
+for (const runner of ['cypress', 'playwright']) {
+    const directory = 'src/tests/e2e/' + runner;
+    const suffix = runner === 'cypress' ? '.cy.js' : '.spec.js';
+    const broad = {tests: {[runner]: ['**/e2e/' + runner + '/**/*.js', directory + '/*.js']}};
+
+    test(runner + ': bundled examples alone leave coverage with no application tests', t => {
+        const f = workspace(t);
+        fs.cpSync(path.join(repo, 'examples'), path.join(f.root, 'examples'), {recursive: true});
+        assert.throws(() => suites.resolve(runner, {root: f.root}), suites.NoBrowserTestsError);
+        f.write('coverage.config.json', broad);
+        const result = spawnSync(process.execPath, [path.join(repo, 'bin/coverage/prepare.cjs')], {
+            cwd: f.root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: runner}
+        });
+        assert.equal(result.status, 1);
+        assert.ok(result.stderr.includes('No ' + runner + ' browser tests found. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
+    });
+
+    test(runner + ': overlapping patterns prepare each application and installed demo spec once', t => {
+        const app = directory + '/app' + suffix;
+        const {root, read} = prepared(t, runner, f => {
+            fs.cpSync(path.join(repo, 'examples'), path.join(f.root, 'examples'), {recursive: true});
+            f.write('coverage.config.json', broad);
+            assert.deepEqual(suites.resolve(runner, {root: f.root}), [app]);
+            const install = spawnSync(process.execPath, ['bin/install-demo.cjs', runner], {cwd: f.root, encoding: 'utf8'});
+            assert.equal(install.status, 0, install.stderr);
+        });
+        const expected = [app, directory + '/shopware' + suffix, directory + '/twig-products' + suffix];
+        assert.deepEqual(read('coverage/run.json').specs, expected);
+        fs.unlinkSync(path.join(root, 'coverage.config.json'));
+        assert.deepEqual(suites.resolve(runner, {root}), expected);
+    });
+}
 
 function prepared(t, runner = 'playwright', setup = () => {}) {
     const f = workspace(t);

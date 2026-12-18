@@ -40,7 +40,7 @@ From a checkout or an existing installation, run the following command in the di
 ./install.sh --demo
 ```
 
-Use a disposable local shop. The installer adds CoverageProbe, runs the sample tests and prints the coverage report URL. Cypress is the default. For Playwright, use `./install.sh --playwright --demo` or add `--playwright` before `--demo` in the bootstrap command.
+Use a disposable local shop with the default Shopware administrator login. The installer adds CoverageProbe, runs the sample tests and prints the coverage report URL. Cypress is the default. For Playwright, use `./install.sh --playwright --demo` or add `--playwright` before `--demo` in the bootstrap command.
 
 To rerun the demo, use `./bin/run-coverage` or `./bin/run-coverage --start` if services are stopped.
 

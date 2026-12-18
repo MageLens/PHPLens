@@ -78,6 +78,22 @@ else
             fail 'Could not resolve the latest stable Shopware 6.7 release. Check access to Packagist or pass an exact --version.'
     fi
 fi
+# Check restored databases too, even if the checkout has no installation marker.
+# Mount only the helper, before Compose can create application bind mounts.
+check_demo_database() (
+    local volume running
+    volume=$(project_database_volume)
+    [[ -n "$volume" ]] || return 0
+    running=$(dc ps --status running -q db)
+    if [[ -z "$running" ]]; then
+        trap 'dc stop db' EXIT
+        dc up -d --no-recreate --wait --wait-timeout 180 db
+    fi
+    docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" --user "$LOCAL_UID:$LOCAL_GID" \
+        -v "$ROOT/docker/shopware:/tools:ro" "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/database.php demo
+    trap - EXIT
+)
+if (( demo )); then check_demo_database; fi
 compose_settings
 touch .env
 source "$ROOT/bin/application-domain"

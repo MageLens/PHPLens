@@ -28,7 +28,8 @@ case "$1" in
     volume)
         if [[ -n \${FOREIGN_VOLUME:-} ]]; then
             case "$2" in ls) echo shopware_dbdata ;; inspect) echo /other ;; esac
-        elif [[ "$2" == inspect ]]; then pwd -P; fi ;;
+        elif [[ "$2" == inspect ]]; then pwd -P
+        elif [[ "$2" == ls && \${DATABASE_STATE:-} == installed ]]; then echo "$COMPOSE_PROJECT_NAME"_dbdata; fi ;;
     compose)
         if [[ "$2" == version ]]; then echo 2.24.4
         elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
@@ -40,6 +41,9 @@ case "$1" in
             exec "$@"
         fi
         case "\${*: -1}" in
+            demo)
+                [[ "\${*: -2}" == '/tools/database.php demo' && -d .runtime/workflow.lock ]] || exit 81
+                exit "\${DEMO_LOGIN_STATUS:-0}" ;;
             --version) echo 'shopware-cli version 0.20.0' ;;
             /tools/latest-version.php)
                 [[ -z \${LATEST_VERSION_UNAVAILABLE:-} ]] || exit 74
@@ -248,11 +252,32 @@ for (const runner of ['cypress', 'playwright']) {
         f.write('docker-calls', '');
         const plain = f.install([]);
         assert.equal(plain.status, 0, plain.stderr);
-        assert.doesNotMatch(f.read('docker-calls'), /install-demo|plugin:install|project (admin|storefront)-build/);
+        assert.doesNotMatch(f.read('docker-calls'), /install-demo|database.php demo|plugin:install|project (admin|storefront)-build/);
         assert.equal(f.read('.runtime/runner').trim(), runner);
         assert.equal(f.read('coverage-calls'), runner + '\n' + runner + '\n');
     });
 }
+
+test('incompatible demo login preserves the installed shop, saved selection and stopped database', t => {
+    const f = demoWorkspace(t);
+    const files = {
+        '.env': 'COMPOSE_PROJECT_NAME=existing-shop\n',
+        '.runtime/installed': '6.7.16.1\n',
+        '.runtime/runner': 'cypress\n',
+        'src/tests/e2e/cypress/app.cy.js': 'local test',
+        'src/composer.lock': 'original lock'
+    };
+    for (const [file, value] of Object.entries(files)) f.write(file, value);
+    const result = f.install(['--playwright', '--demo'], {DEMO_LOGIN_STATUS: '1'});
+    assert.equal(result.status, 1, result.stderr);
+    const calls = f.read('docker-calls');
+    assert.match(calls, /--network existing-shop_default .*\/tools\/database.php demo.*stop db/s);
+    assert.doesNotMatch(calls, /stop app|composer install|database.php domains|plugin:|system:install/);
+    for (const [file, value] of Object.entries(files)) assert.equal(f.read(file), value);
+    for (const file of ['.runtime/workflow.lock', '.runtime/demo-enabled', 'src/custom', 'src/tests/e2e/playwright', 'coverage-calls']) {
+        assert.ok(!f.exists(file), file);
+    }
+});
 
 test('demo rejects foreign plugins, symlinks and incompatible suites before changing an existing shop', t => {
     const f = demoWorkspace(t);
