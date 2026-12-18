@@ -1,4 +1,4 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -43,7 +43,6 @@ services:
     volumes:
       - ./src:/var/www/html
       - ./docker/shopware:/tools:ro
-      - ./coverage.config.json:/coverage-config.json:ro
       - ./.runtime/caddy:/state
       - ./.runtime/composer:/cache
       - ./coverage:/reports:ro

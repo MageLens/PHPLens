@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 // TO DO [SW-AUDIT-006]: Retain discovery/runtime exports used by both runners and tests. Replace
 // Magento module/theme paths, XML registration and FPM/nginx mounts with platform discovery.
@@ -63,14 +65,9 @@ function discover(source = 'src') {
     return {roots, modules};
 }
 
+// Runner configurations and ./bin/run-coverage share these discovery rules.
 function specPatterns(runner = 'cypress') {
-    const suites = require('./test-suites.cjs');
-    if (process.env.PHPLENS_PLATFORM !== 'shopware' && !suites.configuration().tests
-        && fs.existsSync('src/app/code') && !fs.existsSync('src/bin/console')) {
-        if (runner === 'playwright') return ['playwright/e2e/**/*.spec.{js,ts}', ...discover().modules.map(module => `src/${module.root}/Test/Playwright/**/*.spec.{js,ts}`)];
-        return ['cypress/e2e/**/*.cy.js', ...discover().modules.map(module => `src/${module.root}/Test/Cypress/**/*.cy.js`)];
-    }
-    return suites.patterns(runner);
+    return require('./test-suites.cjs').patterns(runner);
 }
 
 function isCoverageExcluded(file) {

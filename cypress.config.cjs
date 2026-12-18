@@ -1,6 +1,8 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {defineConfig} = require('cypress');
 const {specPatterns} = require('./bin/project.cjs');
@@ -16,6 +18,7 @@ module.exports = defineConfig({
     e2e: {
         baseUrl: process.env.CYPRESS_BASE_URL || 'https://shopware.test',
         specPattern: specPatterns(),
+        excludeSpecPattern: ['*.hot-update.js', 'tests/**'],
         supportFile: 'cypress/support/e2e.js',
         setupNodeEvents(on, config) {
             if (config.expose.warmup) {

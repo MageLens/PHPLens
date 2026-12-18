@@ -1,16 +1,19 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const cypress = require('cypress');
 require('../docker/runner/cypress-source/provenance.cjs').verifyInstalled();
-const {specPatterns, warmupPaths} = require('./project.cjs');
+const {warmupPaths} = require('./project.cjs');
 const warmup = process.argv.includes('--warmup');
 const run = JSON.parse(fs.readFileSync('coverage/run.json'));
 const projectFixtures = JSON.parse(fs.readFileSync('coverage/project-fixtures.json'));
-const expectedSpecs = warmup ? ['cypress/warmup/storefront.cy.js'] : (run.specs || fs.globSync(specPatterns()).sort());
-if (!expectedSpecs.length) throw new Error('Add your project tests to cypress/e2e/*.cy.js before running coverage.');
+// resolve() applies the same discovery rules as coverage preparation and names the searched patterns when empty.
+const expectedSpecs = warmup ? ['cypress/warmup/storefront.cy.js'] : (run.specs || require('./test-suites.cjs').resolve('cypress'));
+if (!expectedSpecs.length) throw new Error('The prepared Cypress suite is empty. Rerun ./bin/run-coverage.');
 const options = warmup ? {
     expose: {warmup: true, coverageRun: null, projectFixtures, warmupPaths: warmupPaths(projectFixtures)},
     config: {
