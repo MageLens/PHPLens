@@ -47,6 +47,30 @@ APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
   ./install.sh --container-only --project-name client-shop client-shop.test
 ```
 
+## Run the coverage demo
+
+Start in an empty directory with Git installed. The demo needs a Git checkout because the one-line installer omits `tests/`. These commands create a fresh shop and run the bundled Cypress tests without changing your host's DNS or certificate trust.
+
+```bash
+(
+  set -e
+  git clone --depth 1 https://github.com/MageLens/PHPLens.git .
+  ./install.sh --container-only --project-name phplens-demo --runner=cypress shopware.test
+
+  mkdir -p src/custom/plugins src/tests/e2e src/tests/coverage
+  cp -R tests/fixtures/shopware/coverage-probe src/custom/plugins/CoverageProbe
+  cp -R tests/fixtures/shopware/e2e/cypress src/tests/e2e/
+  cp tests/fixtures/shopware/hooks.php src/tests/coverage/hooks.php
+  ./bin/console plugin:refresh --no-interaction
+  ./bin/console plugin:install --activate CoverageProbe --no-interaction
+  ./bin/shopware-cli project storefront-build --no-interaction
+  ./bin/shopware-cli project admin-build --no-interaction
+  ./bin/run-coverage --refresh-assets
+)
+```
+
+Open `coverage/index.html` in your browser. Expand **Coverage by report**, select **Twig lines** and open `probe-products.html.twig`. Lines 8, 10 and 12 should all be blue. The tests render all three headings — “Featured products”, “Regular products” and “No products”. [See the requests behind each result](docs/shopware-twig-coverage.md).
+
 ## Work on the shop
 
 Shopware lives in `src/`. Put plugins and themes under `src/custom/plugins/`, and apps under `src/custom/apps/`. Version application source and Composer lockfiles. Keep local environment files, keys, vendor packages, caches, uploads and compiled assets out of Git.

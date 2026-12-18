@@ -255,11 +255,12 @@ The presentation screenshot wraps the same tag fixture in the Storefront layout.
 
 ## Run the demo or use it on your shop
 
-The repository's Shopware acceptance fixture installs the demo plugin and its specs. With those fixtures loaded in a local Cypress test checkout, run the following from the repository root. For your own shop, use its configured Cypress or Playwright suite and follow the printed report URL. [Shopware fixture setup](../tests/shopware/e2e.sh) · [Browser test setup](../README.md#run-browser-tests-with-coverage)
+Starting with an empty directory? Follow [Run the coverage demo](../README.md#run-the-coverage-demo) to install Shopware, activate `CoverageProbe` and run the bundled Cypress tests. For your own shop, [configure your Cypress or Playwright suite](../README.md#run-browser-tests-with-coverage).
+
+To check the demo's recorded lines and blocks after a successful run, use the installed runner from the checkout root.
 
 ```bash
-./bin/run-coverage
-node tests/shopware/verify-twig-products.cjs
+./bin/runner node tests/shopware/verify-twig-products.cjs
 ```
 
 Open **Twig line coverage** at the printed URL or in `coverage/twig/index.html`. PHPLens parses eligible originals to build the baseline, records lines and block IDs from browser requests in a disposable application copy, and merges those hits after excluding warm-up activity. To inspect the parser by itself, pass a template path relative to `src/` to `./bin/parse-twig`. [Parser command](../README.md#parse-a-twig-template)
