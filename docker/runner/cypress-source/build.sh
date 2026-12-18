@@ -23,7 +23,7 @@ git checkout --quiet --detach FETCH_HEAD
 git apply --check /input/runner-fixes.patch
 git apply /input/runner-fixes.patch
 [[ "$(node --version)" == "v$(cat .node-version)" ]]
-# Build pinned upstream sources without relying on the upstream Nx Cloud account.
+# Run tasks locally without the upstream Nx Cloud account.
 export NX_NO_CLOUD=true
 yarn install --frozen-lockfile --network-concurrency 4
 # Match Yarn's script PATH when invoking the packager directly to retain the
@@ -31,6 +31,8 @@ yarn install --frozen-lockfile --network-concurrency 4
 export PATH="$PWD/node_modules/.bin:$PATH"
 # The Docker stage restricts CPU affinity to two CPUs. Cypress's standard binary
 # builder derives its worker count from that affinity, including build-prod.
+# The patch serializes workspace build targets because component packages
+# rewrite the CLI manifest and its generated declarations share that package.
 node -e 'const fs=require("fs"); const p=require("./package.json"); p.version=process.argv[1]; fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")' "$version"
 yarn lerna run build --stream --concurrency 2
 yarn workspace @packages/network-interception test run --maxWorkers=2 --minWorkers=1
@@ -68,16 +70,12 @@ yarn workspace @packages/proxy check-ts
 yarn workspace @packages/network-interception check-ts
 yarn workspace @packages/server check-ts
 env -u ELECTRON_RUN_AS_NODE node scripts/binary.js build --version "$version" --platform linux
-# Fetch the exact Electron release and snapshot tools before packaging. Keep
-# download recovery separate from compilation, tests and snapshot generation.
+# Fetch the exact Electron release before packaging. Keep download recovery
+# separate from compilation, tests and upstream startup code-cache generation.
 node /input/prepare-electron.cjs "$PWD"
 case "$(node -p process.arch)" in
     x64) packaged=/build/tmp/cypress-build/linux/build/linux-unpacked ;;
-    arm64)
-        # Upstream Cypress packages linux-arm64 with DISABLE_SNAPSHOT_REQUIRE=1
-        # because Electron's mksnapshot tool does not run on Linux arm64.
-        export DISABLE_SNAPSHOT_REQUIRE=1
-        packaged=/build/tmp/cypress-build/linux/build/linux-arm64-unpacked ;;
+    arm64) packaged=/build/tmp/cypress-build/linux/build/linux-arm64-unpacked ;;
     *) echo 'Unsupported Cypress source-build architecture.' >&2; exit 1 ;;
 esac
 xvfb-run -a env -u ELECTRON_RUN_AS_NODE node scripts/binary.js package --version "$version" --platform linux

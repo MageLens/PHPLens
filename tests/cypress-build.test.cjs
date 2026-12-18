@@ -24,8 +24,10 @@ test('local and CI runner validation rejects absent, stale and mismatched Cypres
     }
 });
 test('Cypress upgrades require reviewing the source patch before changing the pinned binary', () => {
-    const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
-    assert.equal(source.version, manifest.devDependencies.cypress);
+    const manifest = require('../package.json');
+    const lock = require('../package-lock.json');
+    assert.equal(manifest.devDependencies.cypress, source.version);
+    assert.equal(lock.packages['node_modules/cypress'].version, source.version);
 });
 test('isolated runner regressions override and restore the shop URL on success and failure', async () => {
     const {runAgainstFixture} = require('./cypress-regressions.cjs');
