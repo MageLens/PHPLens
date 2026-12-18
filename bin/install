@@ -151,6 +151,7 @@ fi
 "$ROOT/bin/install-coverage"
 printf '%s\n' "$version" > .runtime/installed.tmp
 mv .runtime/installed.tmp .runtime/installed
+[[ ! -f .runtime/phplens-version ]] || printf 'PHPLens  %s\n' "$(cat .runtime/phplens-version)"
 printf 'Storefront  %s/\nAdministration  %s/admin\n' "$SHOPWARE_ORIGIN" "$SHOPWARE_ORIGIN"
 if [[ $state == empty ]]; then
     printf 'Username  admin\nPassword  shopware\n'

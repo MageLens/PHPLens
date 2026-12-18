@@ -15,7 +15,7 @@ function workspace(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-install-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     const repo = path.resolve(__dirname, '../..');
-    for (const file of ['bin', 'install.sh', 'bootstrap.sh', 'dependencies.yaml']) {
+    for (const file of ['bin', 'install.sh', 'dependencies.yaml']) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
     fs.mkdirSync(path.join(root, 'commands'));
@@ -27,9 +27,7 @@ case "$1" in
     volume)
         if [[ -n \${FOREIGN_VOLUME:-} ]]; then
             case "$2" in ls) echo shopware_dbdata ;; inspect) echo /other ;; esac
-        elif [[ "$2" == inspect ]]; then
-            echo "$SHOPWARE_CHECKOUT"
-        fi ;;
+        elif [[ "$2" == inspect ]]; then pwd -P; fi ;;
     compose)
         if [[ -n \${REDIS_UNAVAILABLE:-} ]]; then
             printf '%s\\n' "$*" >> compose-calls
@@ -38,7 +36,9 @@ case "$1" in
                 *' stop '*|*' up '*' db') exit 0 ;;
             esac
         fi
-        [[ "$2" == version ]] && echo 2.24.4 || { echo "Unexpected Compose call" >&2; exit 71; } ;;
+        if [[ "$2" == version ]]; then echo 2.24.4
+        elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
+        elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
     run)
         if [[ "$*" == *redis-settings.php* ]]; then printf '%s' "\${REDIS_SETTINGS:-}"; exit 0; fi
         case "\${*: -1}" in
@@ -208,16 +208,22 @@ test('an active workflow lock protects source and readiness state', t => {
     assert.ok(f.exists('.runtime/installed') && f.exists('.runtime/workflow.lock') && !f.exists('.env'));
 });
 
-test('checkout bootstrap forwards arguments only inside its selected checkout', t => {
-    const f = workspace(t);
-    const entry = path.join(f.root, 'bootstrap.sh');
-    const args = [entry, '--help'];
-    const inside = spawnSync('bash', args, {cwd: f.root, encoding: 'utf8'});
-    assert.equal(inside.status, 0, inside.stderr);
-    assert.match(inside.stdout, /--container-only/);
-    assert.match(inside.stdout, /--version/);
-    const outside = spawnSync('bash', args, {cwd: path.dirname(f.root), encoding: 'utf8'});
-    assert.notEqual(outside.status, 0);
-    assert.match(outside.stderr, /in the Shopware fork checkout/);
-    assert.ok(!f.exists('.runtime'));
-});
+for (const version of ['main (eeeb94118572b0675cbcf4a425c5513d8860125a)', undefined]) {
+    test(`a completed installation ${version ? 'shows the PHPLens version' : 'from a checkout shows no version'} next to the shop URLs`, t => {
+        const f = workspace(t);
+        for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
+            fs.mkdirSync(path.dirname(path.join(f.root, 'src', file)), {recursive: true});
+            fs.writeFileSync(path.join(f.root, 'src', file), '');
+        }
+        if (version) {
+            fs.mkdirSync(path.join(f.root, '.runtime'));
+            fs.writeFileSync(path.join(f.root, '.runtime/phplens-version'), version + '\n');
+        }
+        fs.writeFileSync(path.join(f.root, 'bin/install-coverage'), '#!/usr/bin/env bash\n', {mode: 0o755});
+        const result = f.run(['--container-only', 'shop.test'], {DATABASE_STATE: 'installed'});
+        assert.equal(result.status, 0, result.stderr);
+        const summary = 'Storefront  https://shop.test/\nAdministration  https://shop.test/admin\n';
+        assert.ok(result.stdout.endsWith((version ? `PHPLens  ${version}\n` : '') + summary), result.stdout);
+        assert.equal(/PHPLens  /.test(result.stdout), Boolean(version));
+    });
+}

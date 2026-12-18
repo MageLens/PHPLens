@@ -6,7 +6,25 @@ License: see LICENSE in the repository root.
 
 # Shopware local development
 
-Run `./install.sh` from this checkout to create a Storefront and Administration using the latest stable Shopware 6.7 release. Docker with Compose 2.24.4 or newer and Bash are required. PHP, Shopware CLI, Composer and Node run in the application container.
+Docker with Compose 2.24.4 or newer, Bash, curl and tar are required. PHP, Shopware CLI, Composer and Node run in the application container.
+
+Run one of these commands in an empty directory. It downloads PHPLens and creates a Storefront and Administration using the latest stable Shopware 6.7 release. When it finishes, it shows the installed PHPLens version and the shop URLs.
+
+**Development** installs the latest code from `main`:
+
+```bash
+bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- --dev shopware.test
+```
+
+**Stable** installs the latest stable PHPLens release. Pending: no release is published yet, so the command only points to the development version.
+
+```bash
+bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- shopware.test
+```
+
+Both commands accept the `./install.sh` options below. Use `--version` to select the Shopware version. If the installer stops, fix the reported problem and rerun `./install.sh` in the same directory with the same domain and all original installer options, including `--version` and `--container-only` if used. Omit `--dev`, which only selects the PHPLens download.
+
+From an existing checkout, run the installer directly.
 
 ```bash
 ./install.sh shopware.test
