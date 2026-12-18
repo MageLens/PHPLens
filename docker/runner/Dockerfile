@@ -23,7 +23,7 @@ COPY docker/runner/ /opt/magelens/
 RUN bash /opt/magelens/install-desktop.sh curl unzip ca-certificates
 ENV DISPLAY=:99 MAGELENS_RUNNER=playwright
 WORKDIR /workspace
-COPY package.json package-lock.json ./
+COPY --chmod=0644 package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund \
     && npx --no-install playwright install-deps chromium \
     && bash /opt/magelens/install-chrome.sh \
@@ -50,7 +50,7 @@ RUN bash /opt/magelens/install-desktop.sh curl unzip ca-certificates \
 ENV CYPRESS_CACHE_FOLDER=/opt/cypress DISPLAY=:99 MAGELENS_RUNNER=cypress
 COPY --from=cypress-source /output/ /opt/cypress/
 WORKDIR /workspace
-COPY package.json package-lock.json ./
+COPY --chmod=0644 package.json package-lock.json ./
 RUN CYPRESS_INSTALL_BINARY=0 npm ci --no-audit --no-fund && chmod -R a+rwX /opt/cypress
 RUN mkdir /opt/magelens-dependencies \
     && cp package.json package-lock.json /opt/magelens-dependencies/ \

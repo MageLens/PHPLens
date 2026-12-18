@@ -62,7 +62,7 @@ if (( demo )); then demo_files --check; fi
 setup_php=(php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0)
 # The source preflight needs PHP but no host runtime, application services or network.
 validate_source() {
-    docker run --rm --network none -v "$1:/source:ro" -v "$ROOT/docker/shopware:/tools:ro" \
+    docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$1:/source:ro" -v "$ROOT/docker/shopware:/tools:ro" \
         "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/check-source.php /source
 }
 if (( ${#source_files[@]} )); then
@@ -73,7 +73,7 @@ else
     version=$requested_version
     if [[ -z "$version" ]]; then
         say 'Resolving the latest stable Shopware 6.7 release'
-        version=$(docker run --rm -v "$ROOT/docker/shopware:/tools:ro" \
+        version=$(docker run --rm --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT/docker/shopware:/tools:ro" \
             "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/latest-version.php) ||
             fail 'Could not resolve the latest stable Shopware 6.7 release. Check access to Packagist or pass an exact --version.'
     fi
