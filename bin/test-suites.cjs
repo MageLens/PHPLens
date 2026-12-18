@@ -56,7 +56,7 @@ function resolve(runner, {root = process.cwd(), config = configuration(root)} = 
     const matches = new Set();
     const selected = patterns(runner, config);
     for (const pattern of selected) {
-        for (const file of fs.globSync(pattern, {cwd: root, exclude: ['**/node_modules/**', '.runtime/**']})) {
+        for (const file of fs.globSync(pattern, {cwd: root, exclude: ['**/node_modules/**', '.runtime/**', 'tests/**']})) {
             const absolute = path.resolve(root, file);
             const real = fs.realpathSync(absolute);
             if (!real.startsWith(base + path.sep) || real !== path.join(base, file)) {

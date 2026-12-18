@@ -112,7 +112,9 @@ Application tests default to:
 | Cypress | `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
 | Playwright | `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
 
-Repository `tests/` contains PHPLens tooling checks and is never searched for application tests. Configure other locations in the `tests` section of `coverage.config.json`; a runner's entry replaces its defaults, and a runner without an entry keeps them. Paths are relative to this checkout and must remain inside it. An empty list or an invalid pattern is a configuration error, and a run that finds no specs fails with the patterns it searched. `./bin/run-coverage` and the Cypress and Playwright configurations use the same rules.
+`./bin/run-coverage` and both browser configurations use these defaults when `coverage.config.json`, its `tests` section or the selected runner's entry is missing. A runner's entry replaces its defaults. The root `tests/` directory is reserved for PHPLens tooling and is excluded from discovery.
+
+Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
 
 Create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
 

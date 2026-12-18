@@ -11,12 +11,13 @@ const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 
-function workflow(t, {runner = 'cypress', failure = '', args = [], interrupted = false, profile = true} = {}) {
+function workflow(t, {runner = 'cypress', failure = '', config, args = [], interrupted = false, profile = true} = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-workflow-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     for (const name of ['bin', '.runtime', '.runtime/pcov', 'coverage']) fs.mkdirSync(path.join(root, name));
     fs.copyFileSync(path.join(__dirname, '../bin/run-coverage'), path.join(root, 'bin/run-coverage'));
     fs.writeFileSync(path.join(root, '.runtime/installed'), '6.7.16.1\n');
+    if (config) fs.writeFileSync(path.join(root, 'coverage.config.json'), JSON.stringify(config));
     if (profile) fs.writeFileSync(path.join(root, '.runtime/coverage-profile'), `1 ${runner} current\n`);
     fs.writeFileSync(path.join(root, 'coverage/.published'), 'old');
     if (interrupted) for (const file of ['hooks-active', 'coverage-override-active']) fs.writeFileSync(path.join(root, '.runtime', file), '');
@@ -39,7 +40,7 @@ execute() {
     printf '%s\\n' "$*" >> calls
     case "$*" in
         *runner\\ true) [[ "$TEST_FAILURE" != stopped ]] || return 1 ;;
-        *project.php) [[ "$TEST_FAILURE" != metadata ]] || return 1; echo '{}' ;;
+        *project.php) [[ "$TEST_FAILURE" != metadata ]] || return 1; cat > metadata-input.json; echo '{}' ;;
         *prepare.cjs)
             [[ "$TEST_FAILURE" != prepare ]] || return 1
             rm -rf coverage; mkdir coverage
@@ -77,6 +78,15 @@ execute() {
     }
     return {...result, root, calls, exists};
 }
+
+test('Shopware metadata uses the current coverage configuration or an empty object without creating the file', t => {
+    for (const config of [undefined, {vendorRoots: ['vendor/shopware/storefront/Controller']}]) {
+        const r = workflow(t, {config});
+        assert.equal(r.status, 0, r.stderr);
+        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.root, 'metadata-input.json'))), config ?? {});
+        assert.equal(r.exists('coverage.config.json'), !!config);
+    }
+});
 
 for (const runner of ['cypress', 'playwright']) {
     test(`${runner}: publishes only after fixture cleanup and normal application restoration`, t => {

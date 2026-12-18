@@ -45,6 +45,14 @@ test('defaults select application and plugin browser suites and never tooling te
     assert.deepEqual(suites.resolve('playwright', {root: f.root}), defaultPlaywright);
 });
 
+test('broad application patterns exclude repository tooling for both runners', t => {
+    const f = workspace(t);
+    defaultSuites(f);
+    const config = {tests: {cypress: ['**/*.cy.{js,ts}'], playwright: ['**/*.spec.ts']}};
+    assert.deepEqual(suites.resolve('cypress', {root: f.root, config}), defaultCypress);
+    assert.deepEqual(suites.resolve('playwright', {root: f.root, config}), ['src/tests/e2e/playwright/admin.spec.ts']);
+});
+
 test('a runner without configured paths uses its defaults, also when only the other runner is configured', t => {
     const f = workspace(t);
     defaultSuites(f);
@@ -83,6 +91,22 @@ test('Cypress and Playwright configurations use the same discovery rules as cove
     // A Magento-shaped checkout no longer switches the runners to Magento module discovery.
     f.write('src/app/code/Acme/Blog/etc/module.xml', '<module name="Acme_Blog"/>');
     assert.deepEqual(load(undefined), {cypress: suites.patterns('cypress', {}), playwright: suites.patterns('playwright', {})});
+});
+
+test('Playwright discovers current application specs after a previous coverage run', t => {
+    const f = workspace(t);
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(f.root, 'node_modules'), 'dir');
+    for (const file of ['playwright.config.cjs', 'playwright/reporter.cjs', 'bin/project.cjs', 'bin/test-suites.cjs']) {
+        f.write(file, fs.readFileSync(path.join(repo, file), 'utf8'));
+    }
+    f.write('coverage/run.json', {runner: 'cypress', specs: ['src/tests/e2e/cypress/old.cy.js']});
+    f.write('coverage.config.json', {tests: {playwright: ['**/*.spec.js']}});
+    f.write('tests/tooling.spec.js', "throw new Error('tooling was loaded')");
+    f.write('src/tests/e2e/playwright/current.spec.js', "require('@playwright/test').test('current spec', () => {})");
+    const result = spawnSync(process.execPath, [require.resolve('@playwright/test/cli'), 'test', '--list', '--reporter=list',
+        '--config=playwright.config.cjs'], {cwd: f.root, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /current spec/);
 });
 
 test('coverage preparation reports the paths it searched when the suite is empty', t => {
