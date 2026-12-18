@@ -30,6 +30,7 @@
 !/bin/finalize.cjs
 !/bin/html-validation.cjs
 !/bin/install
+!/bin/install-demo.cjs
 !/bin/image-inputs.cjs
 !/bin/parse-twig
 !/bin/prepare-images

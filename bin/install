@@ -4,11 +4,18 @@
 # License: see LICENSE in the repository root.
 
 source "$(dirname "$0")/common"
-usage='Usage: ./install.sh [--version 6.7.x.y] [--runner=cypress|playwright] [--container-only] [--project-name NAME] [--domain-id ID] [domain]'
+usage='Usage: ./install.sh [--version 6.7.x.y] [--playwright] [--demo] [--container-only] [--project-name NAME] [--domain-id ID] [domain]'
+demo=0
 requested_domain='' requested_project='' requested_version='' domain_id='' container_only=0
 while (( $# )); do
     case "$1" in
-        --help|-h) echo "$usage"; exit 0 ;;
+        --help|-h)
+            echo "$usage"
+            echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
+            echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
+            exit 0 ;;
+        --demo) demo=1 ;;
+        --playwright) MAGELENS_RUNNER=playwright ;;
         --container-only) container_only=1 ;;
         --runner=cypress|--runner=playwright) MAGELENS_RUNNER=${1#*=}; export MAGELENS_RUNNER ;;
         --project-name|--domain-id|--version)
@@ -43,6 +50,12 @@ verify_compose_project_checkout
 lock_workflow
 resolve_compose_project "$requested_project"
 source_files=(src/*)
+
+demo_files() {
+    docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
+        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$MAGELENS_RUNNER" "$@"
+}
+if (( demo )); then demo_files --check; fi
 
 # The development image silences PHP errors by default. Send helper diagnostics
 # to stderr so state/version reads stay machine-readable.
@@ -98,6 +111,8 @@ if (( ! ${#source_files[@]} )); then
     [[ "$scaffold_version" == "$version" ]] || fail "Requested Shopware $version, but the scaffold locked $scaffold_version."
     [[ ! -d src ]] || rmdir src
     mv "$stage/shopware" src
+    rmdir "$stage"
+    trap 'rmdir "$ROOT/.runtime/workflow.lock"' EXIT
 fi
 
 say "Preparing local Shopware $version"
@@ -125,6 +140,14 @@ case "$state" in
     *) fail 'Unexpected local database state.' ;;
 esac
 run_app "${setup_php[@]}" /tools/database.php domains "$(printf '%s' "$domain_id" | tr A-F a-f)"
+if (( demo )); then
+    say 'Installing the CoverageProbe demo'
+    demo_files
+    run_app php bin/console plugin:refresh --no-interaction
+    run_app php bin/console plugin:install --activate CoverageProbe --no-interaction
+    run_app shopware-cli project storefront-build --no-interaction
+    run_app shopware-cli project admin-build --no-interaction
+fi
 run_app php bin/console assets:install --no-interaction
 run_app php bin/console theme:compile --sync --no-interaction
 run_app php bin/console cache:clear --no-interaction
@@ -140,4 +163,10 @@ mv .runtime/installed.tmp .runtime/installed
 printf 'Storefront  %s/\nAdministration  %s/admin\n' "$SHOPWARE_ORIGIN" "$SHOPWARE_ORIGIN"
 if [[ $state == empty ]]; then
     printf 'Username  admin\nPassword  shopware\n'
+fi
+if (( demo )); then
+    # Hand off to the same locked workflow used for subsequent runs.
+    rmdir "$ROOT/.runtime/workflow.lock"
+    trap - EXIT
+    exec "$ROOT/bin/run-coverage"
 fi

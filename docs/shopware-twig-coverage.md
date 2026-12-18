@@ -8,11 +8,17 @@ License: see LICENSE in the repository root.
 
 We added a small product catalog to a Shopware test plugin and ran six Cypress scenarios. Change the data sent to the same Twig template and you can see exactly which lines turn blue. In the first demo, three requests each produce a different heading from the same `if` / `elseif` / `else`.
 
+## Run the demo or use it on your shop
+
+[Install the demo](../README.md#run-the-coverage-demo) from an empty directory, or run `./install.sh --demo` from your installation. For Playwright, use `./install.sh --playwright --demo`.
+
+Rerun the tests with `./bin/run-coverage`. If services are stopped, use `./bin/run-coverage --start`. Open the printed report URL or `coverage/index.html` and select **Twig lines** under **Coverage by report**. For your own shop, [use your browser tests](../README.md#run-browser-tests-with-coverage).
+
 Each demo shows the Twig code, what the test checks, and what the coverage proves. The **request comparison** images show selected source lines from the saved Cypress requests. Each column uses the hits from one HTTP request. The **combined report** images show the hits merged across the suite. Blue `1` means the line ran, orange `0` means the request did not reach a measured line, and `—` means the line is unmeasured. [Saved Cypress results and raw Twig request evidence](evidence/shopware-twig-demo.json)
 
 ## 1. Test every arm of an if / elseif / else
 
-**Twig we added.** The catalog chooses its heading from the featured flag and the product count. [Catalog template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-products.html.twig)
+**Twig we added.** The catalog chooses its heading from the featured flag and the product count. [Catalog template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig)
 
 ```twig
 {% set count = products|length %}
@@ -25,7 +31,7 @@ Each demo shows the Twig code, what the test checks, and what the coverage prove
 {% endif %}
 ```
 
-**Test we ran.** The Cypress spec runs this assertion for each row below. [Controller inputs](../tests/fixtures/shopware/coverage-probe/src/Controller/ProbeController.php) · [Cypress spec](../tests/fixtures/shopware/e2e/cypress/twig-products.cy.js)
+**Test we ran.** The Cypress spec runs this assertion for each row below. [Controller inputs](../examples/shopware/CoverageProbe/src/Controller/ProbeController.php) · [Cypress spec](../examples/shopware/e2e/cypress/twig-products.js)
 
 ```js
 cy.visit(url);
@@ -61,7 +67,7 @@ cy.get('#twig-products h2').should('have.text', heading);
 
 ## 2. Run a loop with zero, one and two products
 
-**Twig we added.** The inner condition displays a different marker on the first iteration. The outer `for … else` displays an empty-catalog row when the list is empty. [Catalog template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-products.html.twig)
+**Twig we added.** The inner condition displays a different marker on the first iteration. The outer `for … else` displays an empty-catalog row when the list is empty. [Catalog template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig)
 
 ```twig
 {% for product in products %}
@@ -76,7 +82,7 @@ cy.get('#twig-products h2').should('have.text', heading);
 {% endfor %}
 ```
 
-**Test we ran.** Cypress compared the complete list in order. With zero products it expected only `Empty catalog`. With one it expected `<Lamp>` and `First product`. With two it also expected `Desk & Chair` and `Additional product`. The two product names also exercise HTML escaping. [Cypress spec](../tests/fixtures/shopware/e2e/cypress/twig-products.cy.js)
+**Test we ran.** Cypress compared the complete list in order. With zero products it expected only `Empty catalog`. With one it expected `<Lamp>` and `First product`. With two it also expected `Desk & Chair` and `Additional product`. The two product names also exercise HTML escaping. [Cypress spec](../examples/shopware/e2e/cypress/twig-products.js)
 
 ```js
 cy.get('#twig-products li').should(elements => {
@@ -97,7 +103,7 @@ cy.get('#twig-products li').should(elements => {
 
 ## 3. Cover a line by adding the three-product test
 
-**Twig in the fixture.** The first suite exercised the product loop and evaluated this condition with zero or two products. [Catalog template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-products.html.twig)
+**Twig in the fixture.** The first suite exercised the product loop and evaluated this condition with zero or two products. [Catalog template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-products.html.twig)
 
 ```twig
 {% if count > 2 %}
@@ -105,7 +111,7 @@ cy.get('#twig-products li').should(elements => {
 {% endif %}
 ```
 
-**Test we added.** The new route supplies `['<Lamp>', 'Desk & Chair', 'Shelf']`. The browser test checks all three names and their iteration markers, then checks the message. The other catalog tests check that the message is absent. [Fixture controller](../tests/fixtures/shopware/coverage-probe/src/Controller/ProbeController.php) · [Cypress spec](../tests/fixtures/shopware/e2e/cypress/twig-products.cy.js)
+**Test we added.** The new route supplies `['<Lamp>', 'Desk & Chair', 'Shelf']`. The browser test checks all three names and their iteration markers, then checks the message. The other catalog tests check that the message is absent. [Fixture controller](../examples/shopware/CoverageProbe/src/Controller/ProbeController.php) · [Cypress spec](../examples/shopware/e2e/cypress/twig-products.js)
 
 ```js
 cy.visit('/coverage-probe/large');
@@ -131,7 +137,7 @@ cy.get('#twig-products').should('contain.text', 'Large catalog');
 
 ## 4. Call an inherited block, then skip the parent
 
-**Twig in the fixture.** The child replaces `base_main_inner` from its plugin parent. Inside that override, it can also run the parent definition by calling `parent()`. [Child template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe.html.twig) · [Parent template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-parent.html.twig)
+**Twig in the fixture.** The child replaces `base_main_inner` from its plugin parent. Inside that override, it can also run the parent definition by calling `parent()`. [Child template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe.html.twig) · [Parent template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig)
 
 ```twig
 {% sw_extends '@CoverageProbe/storefront/probe-parent.html.twig' %}
@@ -142,7 +148,7 @@ cy.get('#twig-products').should('contain.text', 'Large catalog');
 {% endblock %}
 ```
 
-**Test we ran.** The featured request leaves `skipParent` off. The child-only request sets it to `true`. Chrome showed “Parent block” on the featured page and only the child output on the child-only page. The coverage verifier checks the call-site hit, parent source lines, and the ID of each executed definition. [Coverage verifier](../tests/shopware/verify-twig-products.cjs)
+**Test we ran.** The featured request leaves `skipParent` off. The child-only request sets it to `true`. Chrome showed “Parent block” on the featured page and only the child output on the child-only page. The coverage verifier checks the call-site hit, parent source lines, and the ID of each executed definition.
 
 ```js
 assert.equal(twig.hits[child].includes(13), callsParent, uri + ' parent() call');
@@ -162,7 +168,7 @@ assert.deepEqual(twig.hits[parent], callsParent ? [5, 6] : undefined, uri + ' pa
 
 ## 5. Include a partial and fall back when a template is missing
 
-**Twig we exercised.** The catalog page includes a known partial. The Shopware tag page tries a list whose first candidate is deliberately missing. [Child template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe.html.twig) · [Tag template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-tags.html.twig)
+**Twig we exercised.** The catalog page includes a known partial. The Shopware tag page tries a list whose first candidate is deliberately missing. [Child template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe.html.twig) · [Tag template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-tags.html.twig)
 
 ```twig
 {% include '@CoverageProbe/storefront/probe-partial.html.twig' %}
@@ -171,7 +177,7 @@ assert.deepEqual(twig.hits[parent], callsParent ? [5, 6] : undefined, uri + ' pa
             '@CoverageProbe/storefront/probe-fallback.html.twig'] %}
 ```
 
-**Test we ran.** Cypress checks that the fallback wrapper contains “Resolved partial”. The coverage verifier checks the parser's two candidate paths in order and asserts line 4 on the selected source. The catalog request separately records line 4 of the ordinary partial. [Cypress spec](../tests/fixtures/shopware/e2e/cypress/twig-products.cy.js) · [Coverage verifier](../tests/shopware/verify-twig-products.cjs)
+**Test we ran.** Cypress checks that the fallback wrapper contains “Resolved partial”. The coverage verifier checks the parser's two candidate paths in order and asserts line 4 on the selected source. The catalog request separately records line 4 of the ordinary partial. [Cypress spec](../examples/shopware/e2e/cypress/twig-products.js)
 
 ```js
 cy.get('#twig-fallback').should(element => {
@@ -194,7 +200,7 @@ assert.deepEqual(twig.hits[fallback], [4]);
 
 ## 6. Locate the hit for an expression split across lines
 
-**Twig we added.** The controller passes `<Twig>` as `label`. The filter uppercases it and Twig escapes it when printing it into HTML. [Tag template](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-tags.html.twig)
+**Twig we added.** The controller passes `<Twig>` as `label`. The filter uppercases it and Twig escapes it when printing it into HTML. [Tag template](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-tags.html.twig)
 
 ```twig
 <p id="twig-multiline">{{
@@ -203,7 +209,7 @@ assert.deepEqual(twig.hits[fallback], [4]);
 }}</p>
 ```
 
-**Test we ran.** Cypress checked that the shopper sees the literal text `<TWIG>`. The verifier checked the parser's expression unit at line 26 and the state of lines 26–28 in the generated report. [Cypress spec](../tests/fixtures/shopware/e2e/cypress/twig-products.cy.js) · [Coverage verifier](../tests/shopware/verify-twig-products.cjs)
+**Test we ran.** Cypress checked that the shopper sees the literal text `<TWIG>`. The verifier checked the parser's expression unit at line 26 and the state of lines 26–28 in the generated report. [Cypress spec](../examples/shopware/e2e/cypress/twig-products.js)
 
 ```js
 cy.get('#twig-multiline').should('have.text', '<TWIG>');
@@ -215,7 +221,7 @@ cy.get('#twig-multiline').should('have.text', '<TWIG>');
 
 ## 7. Trace Shopware tags to their original source
 
-**Twig we added.** The tag template imports a trait block and macros, calls a block from another file, embeds a block override, and includes a partial using both tag and function forms. Here are the import and embed excerpts. [Complete tag fixture](../tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-tags.html.twig)
+**Twig we added.** The tag template imports a trait block and macros, calls a block from another file, embeds a block override, and includes a partial using both tag and function forms. Here are the import and embed excerpts. [Complete tag fixture](../examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-tags.html.twig)
 
 ```twig
 {% sw_import '@CoverageProbe/storefront/probe-macros.html.twig' as macros %}
@@ -228,7 +234,7 @@ cy.get('#twig-multiline').should('have.text', '<TWIG>');
 {% end_sw_embed %}
 ```
 
-**Test we ran.** Cypress visited `/coverage-probe/tags` and asserted nine output values by element ID. The verifier then checked the exact caller lines, original dependency lines, and executed block IDs. [Cypress spec](../tests/fixtures/shopware/e2e/cypress/twig-products.cy.js) · [Coverage verifier](../tests/shopware/verify-twig-products.cjs)
+**Test we ran.** Cypress visited `/coverage-probe/tags` and asserted nine output values by element ID. The verifier then checked the exact caller lines, original dependency lines, and executed block IDs. [Cypress spec](../examples/shopware/e2e/cypress/twig-products.js)
 
 | Construct | Output the browser checked | What the request recorded |
 | --- | --- | --- |
@@ -253,18 +259,6 @@ The presentation screenshot wraps the same tag fixture in the Storefront layout.
 
 </details>
 
-## Run the demo or use it on your shop
-
-Starting with an empty directory? Follow [Run the coverage demo](../README.md#run-the-coverage-demo) to install Shopware, activate `CoverageProbe` and run the bundled Cypress tests. For your own shop, [configure your Cypress or Playwright suite](../README.md#run-browser-tests-with-coverage).
-
-To check the demo's recorded lines and blocks after a successful run, use the installed runner from the checkout root.
-
-```bash
-./bin/runner node tests/shopware/verify-twig-products.cjs
-```
-
-Open **Twig line coverage** at the printed URL or in `coverage/twig/index.html`. PHPLens parses eligible originals to build the baseline, records lines and block IDs from browser requests in a disposable application copy, and merges those hits after excluding warm-up activity. To inspect the parser by itself, pass a template path relative to `src/` to `./bin/parse-twig`. [Parser command](../README.md#parse-a-twig-template)
-
 <details>
 <summary>See the combined Twig report overview</summary>
 
@@ -272,4 +266,4 @@ Open **Twig line coverage** at the printed URL or in `coverage/twig/index.html`.
 
 </details>
 
-The recorded demo passed **6/6 Cypress scenarios** on Shopware 6.7.13.1 with Twig 3.28.0 and published **55/125 lines** and **4/7 block definitions** across 11 eligible templates. The test plugin accounted for **55/59 lines**. The report includes the local shop's unvisited eligible templates. `npm run test:shopware` passed **63/63** checks. The matching Playwright cases are wired into CI. Cross-runner and release qualification are pending for the final candidate. [Playwright spec](../tests/fixtures/shopware/e2e/playwright/twig-products.spec.js) · [Shopware coverage workflow](../.github/workflows/shopware-coverage.yml)
+The recorded demo passed **6/6 Cypress scenarios** on Shopware 6.7.13.1 with Twig 3.28.0 and published **55/125 lines** and **4/7 block definitions** across 11 eligible templates. The test plugin accounted for **55/59 lines**. The report includes the local shop's unvisited eligible templates. [Playwright spec](../examples/shopware/e2e/playwright/twig-products.js)

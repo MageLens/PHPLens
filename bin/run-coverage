@@ -33,7 +33,7 @@ HELP
         *) fail "Unknown option: $option. Use --help." ;;
     esac
 done
-[[ "$runner" == "$MAGELENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh --runner=NAME.'
+[[ "$runner" == "$MAGELENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.'
 preflight
 [[ -f .runtime/installed && -f .runtime/coverage-profile ]] || fail 'Run ./install.sh to install the coverage runtime and browser runner.'
 read -r schema selected fingerprint < .runtime/coverage-profile

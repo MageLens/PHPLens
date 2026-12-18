@@ -15,12 +15,13 @@ function workspace(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-install-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     const repo = path.resolve(__dirname, '../..');
-    for (const file of ['bin', 'install.sh', 'dependencies.yaml']) {
+    for (const file of ['bin', 'install.sh', 'dependencies.yaml', 'examples']) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
     fs.mkdirSync(path.join(root, 'commands'));
     fs.writeFileSync(path.join(root, 'commands/docker'), `#!/usr/bin/env bash
 set -eu
+printf '%s\\n' "$*" >> docker-calls
 case "$1" in
     info) exit 0 ;;
     ps) if [[ -n \${FOREIGN_CHECKOUT:-} ]]; then printf 'db\\t%s\\n' "$FOREIGN_CHECKOUT"; fi ;;
@@ -33,6 +34,11 @@ case "$1" in
         elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
         elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
     run)
+        if [[ "$*" == *" node bin/install-demo.cjs "* ]]; then
+            [[ -d .runtime/workflow.lock ]] || exit 81
+            while [[ "$1" != node ]]; do shift; done
+            exec "$@"
+        fi
         case "\${*: -1}" in
             --version) echo 'shopware-cli version 0.20.0' ;;
             /tools/latest-version.php)
@@ -51,7 +57,7 @@ esac
 `, {mode: 0o755});
     const run = (args, env = {}) => spawnSync('bash', ['install.sh', ...args], {
         cwd: root, encoding: 'utf8', env: {
-            ...process.env, COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
+            ...process.env, MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
             APPLICATION_HTTPS_PORT: '', PATH: path.join(root, 'commands') + ':' + process.env.PATH, ...env,
         },
     });
@@ -192,3 +198,74 @@ for (const version of ['main (eeeb94118572b0675cbcf4a425c5513d8860125a)', undefi
         assert.equal(/PHPLens  /.test(result.stdout), Boolean(version));
     });
 }
+
+function demoWorkspace(t) {
+    const f = workspace(t);
+    const file = name => path.join(f.root, name);
+    const write = (name, value) => {
+        fs.mkdirSync(path.dirname(file(name)), {recursive: true});
+        fs.writeFileSync(file(name), value);
+    };
+    for (const name of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) write('src/' + name, '');
+    write('bin/install-coverage', '#!/usr/bin/env bash\n');
+    write('bin/run-coverage', `#!/usr/bin/env bash
+set -eu
+[[ -f .runtime/installed && ! -d .runtime/workflow.lock ]] || exit 82
+echo "$MAGELENS_RUNNER" >> coverage-calls
+exit "\${COVERAGE_STATUS:-0}"
+`);
+    return {...f, file, write, read: name => fs.readFileSync(file(name), 'utf8'),
+        install: (args, env = {}) => f.run(['--container-only', ...args], {DATABASE_STATE: 'installed', ...env})};
+}
+
+for (const runner of ['cypress', 'playwright']) {
+    test(runner + ': demo installs only its suite, hands off to coverage and safely repairs missing files', t => {
+        const f = demoWorkspace(t);
+        const args = runner === 'playwright' ? ['--playwright', '--demo'] : ['--demo'];
+        const spec = 'src/tests/e2e/' + runner + '/twig-products.' + (runner === 'playwright' ? 'spec' : 'cy') + '.js';
+        const plugin = 'src/custom/plugins/CoverageProbe';
+        f.write('src/tests/coverage/hooks.php', 'custom hook');
+        f.write('src/tests/e2e/' + runner + '/local.js', 'custom file');
+        const result = f.install(args);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(f.read(spec), f.read('examples/shopware/e2e/' + runner + '/twig-products.js'));
+        assert.ok(f.exists(plugin + '/tests/coverage/hooks.php'));
+        assert.ok(!f.exists('src/tests/e2e/' + (runner === 'playwright' ? 'cypress' : 'playwright')));
+        assert.match(f.read('docker-calls'), /plugin:refresh.*plugin:install --activate CoverageProbe.*project storefront-build.*project admin-build/s);
+        fs.unlinkSync(f.file(spec));
+        const repeat = f.install(['--demo'], {COVERAGE_STATUS: '23'});
+        assert.equal(repeat.status, 23, repeat.stderr);
+        assert.ok(f.exists(spec));
+        assert.equal(f.read('coverage-calls'), runner + '\n' + runner + '\n');
+        assert.equal(f.read('src/tests/coverage/hooks.php'), 'custom hook');
+        assert.equal(f.read('src/tests/e2e/' + runner + '/local.js'), 'custom file');
+        f.write(spec, 'local customization');
+        const conflict = f.install(['--demo']);
+        assert.equal(conflict.status, 1);
+        assert.match(conflict.stderr, /differs from the demo/);
+        assert.equal(f.read(spec), 'local customization');
+        assert.ok(f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
+        f.write('docker-calls', '');
+        const plain = f.install([]);
+        assert.equal(plain.status, 0, plain.stderr);
+        assert.doesNotMatch(f.read('docker-calls'), /install-demo|plugin:install|project (admin|storefront)-build/);
+        assert.equal(f.read('.runtime/runner').trim(), runner);
+        assert.equal(f.read('coverage-calls'), runner + '\n' + runner + '\n');
+    });
+}
+
+test('demo rejects foreign plugins, symlinks and incompatible suites before changing an existing shop', t => {
+    const f = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    f.write(plugin + '/composer.json', 'existing');
+    assert.match(f.install(['--demo']).stderr, /CoverageProbe already exists/);
+    assert.equal(f.read(plugin + '/composer.json'), 'existing');
+    fs.renameSync(f.file(plugin), f.file('other'));
+    fs.symlinkSync(f.file('other'), f.file('src/tests'), 'dir');
+    assert.match(f.install(['--demo']).stderr, /Expected a directory/);
+    fs.unlinkSync(f.file('src/tests'));
+    f.write('coverage.config.json', JSON.stringify({tests: {cypress: ['custom/*.cy.js']}}));
+    assert.match(f.install(['--demo']).stderr, /excludes/);
+    assert.ok(!f.exists(plugin) && !f.exists('.env') && !f.exists('other/e2e'));
+    assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});

@@ -20,16 +20,23 @@ cleanup() {
 trap cleanup EXIT
 for shop in fresh restored; do
     mkdir "$work/$shop"
-    cp -R "$root/bin" "$root/docker" "$root/assets" "$root/cypress" "$root/playwright" "$root/cypress.config.cjs" "$root/playwright.config.cjs" "$root/compose.yaml" "$root/compose.coverage.yaml" "$root/dependencies.yaml" "$root/install.sh" "$root/package.json" "$root/package-lock.json" "$root/coverage.config.json" "$root/.dockerignore" "$work/$shop/"
+    # Exercise the same export as bootstrap, without repository tooling.
+    git -C "$root" archive HEAD | tar -xf - -C "$work/$shop"
+    [[ ! -e "$work/$shop/tests" ]]
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
 
 qualify_coverage() {
     local label=$1
+    shift
     local theme_state
     theme_state=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
-    ./bin/run-coverage --refresh-assets
+    ./bin/run-coverage "$@"
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$theme_state" ]]
+    verify_report "$label"
+}
+verify_report() {
+    local label=$1
     node "$root/tests/shopware/verify-coverage.cjs"
     node "$root/tests/shopware/verify-twig-products.cjs"
     mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
@@ -43,7 +50,7 @@ qualify_coverage() {
 verify_twig_parser() {
     local template
     template=$(mktemp src/var/phplens-twig.XXXXXX)
-    cp "$root/tests/fixtures/shopware/coverage-probe/src/Resources/views/storefront/probe-parent.html.twig" "$template"
+    cp "$root/examples/shopware/CoverageProbe/src/Resources/views/storefront/probe-parent.html.twig" "$template"
     ./bin/parse-twig "${template#src/}" | node -e '
         const assert = require("node:assert/strict");
         const fs = require("node:fs");
@@ -110,14 +117,29 @@ version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
 # Exercise installation and the first coverage run with no configuration file.
-if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then rm coverage.config.json; fi
-APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 ./install.sh --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
+demo=()
+if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
+    rm coverage.config.json
+    demo=(--demo)
+    if [[ $MAGELENS_RUNNER == playwright ]]; then demo=(--playwright --demo); fi
+fi
+APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 env -u MAGELENS_RUNNER ./install.sh ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
 verify_twig_parser
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
 verify_invalid_twig
-[[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
+if (( ${#demo[@]} )); then
+    grep -Fx 'Open the combined coverage report: https://ci-shop.test:18443/coverage/index.html' "$work/fresh-install.log"
+    [[ $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
+    grep -Fx 'Administration  https://ci-shop.test:18443/admin' "$work/fresh-install.log"
+    grep -Fx 'Username  admin' "$work/fresh-install.log"
+    grep -Fx 'Password  shopware' "$work/fresh-install.log"
+    verify_report demo
+else
+    [[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
+    [[ ! -e src/custom/plugins/CoverageProbe && ! -e coverage/.published ]]
+fi
 SHOPWARE_ORIGIN=https://ci-shop.test:18443 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     runner_image=$(./bin/application-compose images -q runner)
@@ -131,15 +153,12 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
         mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER"
         cp coverage/cypress-runner-results.json "$root/shopware-reports/$MAGELENS_RUNNER/"
     fi
-    mkdir -p src/custom/plugins src/tests/e2e src/tests/coverage
-    cp -R "$root/tests/fixtures/shopware/coverage-probe" src/custom/plugins/CoverageProbe
-    cp -R "$root/tests/fixtures/shopware/e2e/." src/tests/e2e/
-    cp "$root/tests/fixtures/shopware/hooks.php" src/tests/coverage/hooks.php
-    ./bin/console plugin:refresh --no-interaction
-    ./bin/console plugin:install --activate CoverageProbe --no-interaction
-    ./bin/shopware-cli project storefront-build --no-interaction
-    ./bin/shopware-cli project admin-build --no-interaction
-    qualify_coverage fresh
+    initial_run=$(cat coverage/.published)
+    env -u MAGELENS_RUNNER ./install.sh --container-only --demo
+    [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
+    verify_report reinstall
+    qualify_coverage rerun
+    [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$MAGELENS_RUNNER/reinstall/.published")" ]]
     [[ ! -e coverage.config.json ]]
     cp "$root/coverage.config.json" .
     first_run=$(node -p "require('./coverage/run.json').id")
@@ -181,7 +200,11 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ' "$other" "$default_specs"
     # A real source edit must produce fresh instrumentation and evidence.
     printf '\n// Repeated-run acceptance source edit.\n' >> src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src/lazy.ts
-    qualify_coverage fresh
+    before_restart=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
+    ./bin/application-compose stop
+    ./bin/run-coverage --start
+    [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$before_restart" ]]
+    verify_report fresh
     [[ $(node -p "require('./coverage/run.json').id") != "$first_run" ]]
     [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' "$default_specs"/*)" ]]
 fi
@@ -216,7 +239,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/console plugin:install --activate CoverageProbe --no-interaction
     ./bin/shopware-cli project storefront-build --no-interaction
     ./bin/shopware-cli project admin-build --no-interaction
-    qualify_coverage adopted
+    qualify_coverage adopted --refresh-assets
 fi
 ./bin/application-compose stop app
 # This dump comes from the disposable test shop and replaces the test schema's tables.
@@ -234,5 +257,5 @@ verify_twig_parser
 [[ $(sql -e "SELECT COUNT(*) FROM user WHERE username='local-fixture' AND admin=1") == 1 ]]
 [[ $(sql -e "SELECT COUNT(*) FROM sales_channel_domain WHERE url IN ('https://ci-shop.test:18443','https://restore-shop.test:18444')") == 2 ]]
 SHOPWARE_ORIGIN=https://restore-shop.test:18444 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
-if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then qualify_coverage restored; fi
+if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then qualify_coverage restored --refresh-assets; fi
 echo 'Copied source, restored data, local domains and administrator login verified.'
