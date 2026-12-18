@@ -1,4 +1,4 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -31,6 +31,8 @@ RUN npm ci --ignore-scripts --no-audit --no-fund \
 RUN mkdir /opt/magelens-dependencies \
     && cp package.json package-lock.json /opt/magelens-dependencies/ \
     && tar czf /opt/magelens-dependencies/node_modules.tar.gz node_modules
+# The desktop and health checks run as the checkout owner, even with umask 077.
+RUN chmod -R a+rX /opt/magelens
 ENV PATH=/workspace/node_modules/.bin:$PATH
 HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=20 \
     CMD xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && node /opt/magelens/healthcheck.cjs
@@ -53,6 +55,8 @@ RUN CYPRESS_INSTALL_BINARY=0 npm ci --no-audit --no-fund && chmod -R a+rwX /opt/
 RUN mkdir /opt/magelens-dependencies \
     && cp package.json package-lock.json /opt/magelens-dependencies/ \
     && tar czf /opt/magelens-dependencies/node_modules.tar.gz node_modules
+# The desktop and health checks run as the checkout owner, even with umask 077.
+RUN chmod -R a+rX /opt/magelens
 ENV PATH=/workspace/node_modules/.bin:$PATH
 HEALTHCHECK --interval=3s --timeout=3s --start-period=10s --retries=20 \
     CMD xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && node /opt/magelens/healthcheck.cjs

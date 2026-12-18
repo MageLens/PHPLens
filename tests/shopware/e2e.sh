@@ -21,7 +21,7 @@ trap cleanup EXIT
 for shop in fresh restored; do
     mkdir "$work/$shop"
     # Exercise the same export as bootstrap, without repository tooling.
-    git -C "$root" archive HEAD | tar -xf - -C "$work/$shop"
+    git -C "$root" archive HEAD | (umask 077; tar -xf - -C "$work/$shop")
     [[ ! -e "$work/$shop/tests" ]]
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
