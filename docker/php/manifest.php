@@ -1,12 +1,9 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
-
-// TO DO [SW-AUDIT-009]: Retain deployment identity checks that reject stale PHP evidence. Replace
-// Magento config/generated/patch inputs with platform-specific identity inputs.
 
 declare(strict_types=1);
 require_once '/opt/pcov-tools/pcov_manifest_tools.php';
@@ -26,37 +23,8 @@ function applicationFiles(string $directory): array
 
 function applicationIdentity(): array
 {
-    if ((project()['platform'] ?? '') === 'shopware') {
-        require_once '/application/docker/shopware/identity.php';
-        return shopwareCoverageIdentity();
-    }
-    $root = '/var/www/html';
-    $sources = [];
-    foreach (project()['roots'] as $source) $sources = array_merge($sources, applicationFiles("$root/$source"));
-    sort($sources, SORT_STRING);
-    $scope = array_values(array_filter($sources,
-        static fn(string $file): bool => (bool) preg_match('/\.(php|phtml)$/', $file)
-            && !preg_match('~/(?:Test|Setup|node_modules|tailwind)/~', $file)));
-    $digest = static fn(array $files): string => hash('sha256', json_encode(pcov_manifest_source_inventory($files), JSON_THROW_ON_ERROR));
-    return [
-        'scope' => pcov_manifest_source_inventory($scope),
-        'identity' => pcov_manifest_environment_identity([
-            'application_revision' => hash_file('sha256', "$root/composer.json"),
-            'dependency_lock' => hash_file('sha256', "$root/composer.lock"),
-            'modules_config' => $digest(["$root/app/etc/config.php", "$root/app/etc/env.php"]),
-            // Developer mode creates factories/interceptors on first use. They are
-            // outside coverage scope; only compiled DI metadata is a deployment input.
-            'generated_code' => $digest(applicationFiles("$root/generated/metadata")),
-            'source_tree' => $digest($sources),
-            'coverage_config' => $digest([__DIR__ . '/coverage.ini', __DIR__ . '/collect.php', __DIR__ . '/collection.php', __FILE__, '/application/project.json', '/usr/local/etc/php/conf.d/zzz-magelens-scope.ini']),
-            'cypress_patches' => $digest(array_merge(applicationPatchFiles(), array_values(array_filter(["$root/vendor/magento/framework/Session/SessionManager.php", "$root/vendor/mage-os/framework/Session/SessionManager.php", "$root/lib/web/mage/adminhtml/form.js"], 'is_file')))),
-        ]),
-    ];
-}
-
-function applicationPatchFiles(): array
-{
-    return array_values(array_filter(applicationFiles('/cypress-patches'), static fn(string $file): bool => str_ends_with($file, '.patch')));
+    require_once '/application/docker/shopware/identity.php';
+    return shopwareCoverageIdentity();
 }
 
 if (realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {

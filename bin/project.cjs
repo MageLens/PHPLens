@@ -4,11 +4,7 @@
  * License: see LICENSE in the repository root.
  */
 
-// TO DO [SW-AUDIT-006]: Retain discovery/runtime exports used by both runners and tests. Replace
-// Magento module/theme paths, XML registration and FPM/nginx mounts with platform discovery.
-
 const fs = require('node:fs');
-const path = require('node:path');
 
 function readCoverageConfig() {
     return fs.existsSync('coverage.config.json') ? JSON.parse(fs.readFileSync('coverage.config.json', 'utf8')) : {};
@@ -29,42 +25,6 @@ function warmupPaths(fixtures) {
     return [...new Set(paths)];
 }
 
-function directories(directory) {
-    if (!fs.existsSync(directory)) return [];
-    return fs.readdirSync(directory, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name)).filter(entry => {
-        if (entry.isSymbolicLink()) throw new Error(`Symlinked source is unsupported: ${path.join(directory, entry.name)}`);
-        return entry.isDirectory();
-    }).map(entry => entry.name);
-}
-
-function discover(source = 'src') {
-    const roots = ['app/code', 'app/design/frontend', 'app/design/adminhtml'].filter(root => {
-        const directory = `${source}/${root}`;
-        if (fs.existsSync(directory) && fs.lstatSync(directory).isSymbolicLink()) throw new Error(`Symlinked source is unsupported: ${directory}`);
-        return fs.existsSync(directory) && fs.statSync(directory).isDirectory();
-    });
-    const modules = directories(`${source}/app/code`).flatMap(vendor => directories(`${source}/app/code/${vendor}`).flatMap(name => {
-        const root = `app/code/${vendor}`;
-        const directory = `${root}/${name}`;
-        const definition = `${source}/${directory}/etc/module.xml`;
-        if (!fs.existsSync(definition)) return [];
-        const moduleName = fs.readFileSync(definition, 'utf8').match(/<module\b[^>]*\bname=["']([A-Za-z][A-Za-z0-9_]+)["']/)?.[1];
-        if (!moduleName) throw new Error(`Missing Magento module name: ${definition}`);
-        return [{name: moduleName, root: directory}];
-    }));
-    for (const root of readCoverageConfig().vendorRoots || []) {
-        if (typeof root !== 'string' || !/^vendor\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(root)
-            || root.split('/').some(part => part === '.' || part === '..') || roots.some(existing => root === existing || root.startsWith(existing + '/') || existing.startsWith(root + '/'))) {
-            throw new Error(`Invalid or overlapping vendor coverage root: ${root}`);
-        }
-        if (fs.existsSync(`${source}/${root}`)) {
-            if (fs.realpathSync(`${source}/${root}`) !== path.resolve(source, root)) throw new Error(`Symlinked source is unsupported: ${root}`);
-            roots.push(root);
-        }
-    }
-    return {roots, modules};
-}
-
 // Runner configurations and ./bin/run-coverage share these discovery rules.
 function specPatterns(runner = 'cypress') {
     return require('./test-suites.cjs').patterns(runner);
@@ -77,61 +37,4 @@ function isCoverageExcluded(file) {
         || /(?:^|\/)(cypress|playwright)\//.test(normalized));
 }
 
-function withThemeRoots(project, themeRoots, source = 'src') {
-    if (!Array.isArray(themeRoots)) throw new Error('Expected selected theme directories');
-    for (const root of themeRoots) {
-        if (typeof root !== 'string' || (!/^app\/design\/(frontend|adminhtml)\/[^/.][^/]*\/[^/.][^/]*$/.test(root) && !project.roots.includes(root))
-            || !fs.existsSync(`${source}/${root}/theme.xml`)) {
-            throw new Error(`Invalid selected theme directory: ${root}`);
-        }
-    }
-    return {...project, roots: [...new Set([...project.roots.filter(root => root === 'app/code' || root.startsWith('vendor/') && !fs.existsSync(`${source}/${root}/theme.xml`)), ...themeRoots.sort()])]};
-}
-
-function files(root) {
-    return fs.readdirSync(root, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => {
-        const file = path.join(root, entry.name);
-        if (entry.isSymbolicLink()) throw new Error(`Symlinked source is unsupported: ${file}`);
-        return entry.isDirectory() ? files(file) : [file];
-    });
-}
-
-function writeRuntime(project, mountRoots = project.roots) {
-    fs.mkdirSync('.runtime', {recursive: true});
-    writeChanged('.runtime/project.json', JSON.stringify(project, null, 2));
-    const escape = value => value.replace(/[.*+?^${}()|[\]\\~]/g, '\\$&');
-    // Keep PHP's startup filter stable. Each request exports only the selected
-    // files, so changing themes does not require restarting PHP-FPM.
-    const allowed = mountRoots.map(root => escape(`/var/www/html/${root}/`)).join('|') || '(?!)';
-    writeChanged('.runtime/coverage.ini', `pcov.directory=/var/www/html\npcov.exclude="~^(?!(?:${allowed}))|/(?:Test|Setup|node_modules|tailwind)/~"\n`);
-    const mount = (source, target) => ({type: 'bind', source, target, read_only: true});
-    const sources = mountRoots.map(root => mount(`./.runtime/${root}`, `/var/www/html/${root}`));
-    // Magento publishes static assets as symlinks in developer mode. Nginx must
-    // resolve those links to the same copies PHP used for the first response.
-    writeChanged('.runtime/compose.sources.json', JSON.stringify({services: {
-        app: {volumes: sources},
-        phpfpm: {volumes: [...sources,
-            mount('./.runtime/project.json', '/application/project.json'),
-            mount('./.runtime/coverage.ini', '/usr/local/etc/php/conf.d/zzz-magelens-scope.ini')
-        ]}
-    }}, null, 2));
-}
-
-function writeChanged(file, content) {
-    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== content) {
-        // These files can be bind-mounted: retain their inodes.
-        fs.writeFileSync(file, content);
-    }
-}
-
-function nginxConfig(template, environment = process.env) {
-    const defaults = {APPLICATION_PORT: '80', APPLICATION_HTTPS_PORT: '443', RUNNER_VIEW_PORT: environment.CYPRESS_VIEW_PORT || '6080'};
-    const ports = Object.entries(defaults).map(([key, fallback]) => [key, environment[key] || fallback]);
-    for (const [key, value] of ports) {
-        if (!/^[0-9]+$/.test(value) || Number(value) < 1 || Number(value) > 65535) throw new Error(`Invalid ${key}`);
-    }
-    if (new Set(ports.map(([, value]) => Number(value))).size !== ports.length) throw new Error('Application and viewer ports must be different');
-    return ports.reduce((config, [key, value]) => config.replaceAll(`__${key}__`, String(Number(value))), template);
-}
-
-module.exports = {discover, files, writeRuntime, writeChanged, nginxConfig, specPatterns, withThemeRoots, isCoverageExcluded, readCoverageConfig, warmupPaths};
+module.exports = {specPatterns, isCoverageExcluded, readCoverageConfig, warmupPaths};

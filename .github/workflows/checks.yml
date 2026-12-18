@@ -53,7 +53,6 @@ jobs:
           grep -qx '# todo 0' "$RUNNER_TEMP/integration.tap"
       - name: PHP unit checks
         run: |
-          php tests/report-url.test.php
           # Collection test uses fixed container paths; this runner is disposable.
           sudo mkdir /coverage /pcov-state
           sudo chown "$(id -u):$(id -g)" /coverage /pcov-state

@@ -14,7 +14,6 @@
 /env/
 # Upstream tools are installed locally; keep only our integration scripts tracked.
 /bin/*
-!/bin/build-php-image
 !/bin/application-compose
 !/bin/application-domain
 !/bin/badges.cjs
@@ -24,17 +23,12 @@
 !/bin/compose-project
 !/bin/dependencies
 !/bin/deploy-production
-!/bin/expose-tools
 !/bin/export-coverage
 !/bin/export-coverage.cjs
 !/bin/finalize.cjs
 !/bin/html-validation.cjs
 !/bin/install
-!/bin/image-inputs.cjs
 !/bin/parse-twig
-!/bin/prepare-images
-!/bin/sync-runner-dependencies
-!/bin/prepare.cjs
 !/bin/project.cjs
 !/bin/test-suites.cjs
 !/bin/platforms/
@@ -45,7 +39,6 @@
 !/bin/public-report.cjs
 !/bin/javascript-scope.cjs
 !/bin/report-browser.cjs
-!/bin/report-index.cjs
 !/bin/report-xml.cjs
 !/bin/run-browser.cjs
 !/bin/run-cli.cjs
@@ -54,7 +47,6 @@
 !/bin/runner
 !/bin/share-report-data.cjs
 !/bin/share-report-source.cjs
-!/bin/sync-dependencies.cjs
 /rootCA.pem
 /policies.json
 /.nyc_output/
