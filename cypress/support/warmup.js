@@ -25,7 +25,6 @@ function snapshot() {
         pendingRequests: [...requests.values()].map(request => ({...request, elapsedMs: Date.now() - request.startedAt})),
         failedRequests,
         pendingModules: modules,
-        initializerMarkers: win?.document.querySelectorAll('[data-mage-init], script[type="text/x-magento-init"]').length,
         quietForMs: Date.now() - lastActivity
     };
 }

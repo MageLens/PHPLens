@@ -31,7 +31,7 @@ Open `coverage/twig/index.html` after a successful run. See the [Twig coverage d
 
 Install from the repository root with `./install.sh`. Cypress is the default. To use Playwright, run `./install.sh --runner=playwright`. Reinstallation preserves the saved runner unless you select another one.
 
-Add Cypress specs under `src/tests/e2e/cypress/` using `*.cy.js` or `*.cy.ts`, or Playwright specs under `src/tests/e2e/playwright/` using `*.spec.js` or `*.spec.ts`. Set `tests.cypress` or `tests.playwright` in `coverage.config.json` to replace the corresponding default globs. Playwright specs directly in the default directory can import `test` and `expect` from `../../../../playwright/support.cjs`. For an existing fixture, wrap its test object with `withCoverage(baseTest)` from the same support file.
+Add Cypress specs under `src/tests/e2e/cypress/` using `*.cy.js` or `*.cy.ts`, or Playwright specs under `src/tests/e2e/playwright/` using `*.spec.js` or `*.spec.ts`. Plugin specs under `src/custom/plugins/*/tests/e2e/cypress/` and `src/custom/plugins/*/tests/e2e/playwright/` also run by default. Set `tests.cypress` or `tests.playwright` in `coverage.config.json` to replace the corresponding default globs. Playwright specs directly in `src/tests/e2e/playwright/` can import `test` and `expect` from `../../../../playwright/support.cjs`. For an existing fixture, wrap its test object with `withCoverage(baseTest)` from the same support file.
 
 Run `./bin/run-coverage` from the repository root. The command builds a disposable application copy, warms the configured pages before starting collection, and restores the normal application afterward. All configured tests must pass before the report is published.
 

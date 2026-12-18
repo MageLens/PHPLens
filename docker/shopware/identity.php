@@ -1,6 +1,6 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -45,7 +45,8 @@ function shopwareCoverageIdentity(): array
                 "$root/var/plugins.json", "$root/var/config_js_features.json",
             ], 'is_file')))),
             'coverage_config' => $digest([
-                __FILE__, __DIR__ . '/deployment.php', __DIR__ . '/coverage.ini', '/application/coverage.config.json',
+                __FILE__, __DIR__ . '/deployment.php', __DIR__ . '/coverage.ini',
+                ...(is_file('/application/coverage.config.json') ? ['/application/coverage.config.json'] : []),
                 '/project.json', '/application/docker/php/collect.php',
                 '/application/docker/php/collection.php', '/application/docker/php/manifest.php',
                 '/usr/local/etc/php/conf.d/zzz-coverage-scope.ini',

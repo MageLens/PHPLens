@@ -67,7 +67,7 @@ Edit original application files in `src/`, rather than generated files in `.runt
 
 ## Run scenarios and inspect coverage
 
-Add Cypress scenarios in `cypress/e2e/` or module `Test/Cypress/` directories. Add Playwright scenarios in `playwright/e2e/` or module `Test/Playwright/` directories, importing `test` and `expect` from `playwright/support.cjs` to enable all three collectors.
+Add Cypress scenarios in `src/tests/e2e/cypress/` or `src/custom/plugins/*/tests/e2e/cypress/`. Add Playwright scenarios in `src/tests/e2e/playwright/` or `src/custom/plugins/*/tests/e2e/playwright/`, importing `test` and `expect` from `playwright/support.cjs` to enable all three collectors.
 
 | Command | Purpose |
 | --- | --- |

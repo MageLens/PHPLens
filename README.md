@@ -105,23 +105,31 @@ The Twig report links each eligible template to its original source, with line a
 
 See the [Twig coverage demo](docs/shopware-twig-coverage.md) for the code, browser checks, and recorded line and block hits for each case.
 
-Application tests default to `src/tests/e2e/cypress/**/*.cy.{js,ts}` and `src/tests/e2e/playwright/**/*.spec.{js,ts}`. Repository `tests/` contains PHPLens tooling checks. Configure alternative project or extension suites in `coverage.config.json`; each runner entry replaces its default. Paths are relative to this checkout and must remain inside it.
+Application tests default to:
+
+| Runner | Default locations |
+| --- | --- |
+| Cypress | `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
+| Playwright | `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
+
+`./bin/run-coverage` and both browser configurations use these defaults when `coverage.config.json`, its `tests` section or the selected runner's entry is missing. A runner's entry replaces its defaults. The root `tests/` directory is reserved for PHPLens tooling and is excluded from discovery.
+
+Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
 
 Create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
 
 ```json
 {
   "tests": {
-    "cypress": ["src/tests/e2e/cypress/**/*.cy.{js,ts}"],
     "playwright": [
-      "src/tests/e2e/playwright/**/*.spec.{js,ts}",
-      "src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}"
+      "src/tests/acceptance/**/*.spec.{js,ts}",
+      "src/custom/plugins/*/tests/acceptance/**/*.spec.{js,ts}"
     ]
   }
 }
 ```
 
-Playwright scenarios under the default directory import `test` and `expect` from `../../../../playwright/support.cjs`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
+In this example Playwright uses the configured paths and Cypress keeps its defaults. Playwright scenarios import `test` and `expect` from the checkout's `playwright/support.cjs`, for example `../../../../playwright/support.cjs` from `src/tests/e2e/playwright/` and `../../../../../../../playwright/support.cjs` from `src/custom/plugins/<Plugin>/tests/e2e/playwright/`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
 
 Coverage includes project PHP and active local extensions; third-party source requires `vendorRoots`. Twig also includes application views, enabled local plugins and apps, and themes used or inherited by active storefronts. A parent or partial outside that scope can still render. JavaScript instrumentation covers standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the existing `javascript` settings in `coverage.config.json`.
 

@@ -109,6 +109,8 @@ verify_invalid_twig() {
 version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
+# Exercise installation and the first coverage run with no configuration file.
+if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then rm coverage.config.json; fi
 APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 ./install.sh --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
 verify_twig_parser
@@ -138,6 +140,8 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/shopware-cli project storefront-build --no-interaction
     ./bin/shopware-cli project admin-build --no-interaction
     qualify_coverage fresh
+    [[ ! -e coverage.config.json ]]
+    cp "$root/coverage.config.json" .
     first_run=$(node -p "require('./coverage/run.json').id")
     # PHP report rules with real PCOV hits, in the coverage image the run just built.
     docker run --rm -v "$root/tests:/tests:ro" -v "$PWD/docker/php:/report-source:ro" \
@@ -157,10 +161,29 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     [[ ! -f coverage/.published && ! -f coverage/.active-run && ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
     ./bin/application-compose exec -T -e EXPECTED_REPORT_STATUS=404 app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
     rm "$failing_spec"
+    # The selected runner falls back to its default plugin location while only the other runner has a
+    # configured path; the configured runner's path matches nothing in this checkout. The repeated run
+    # therefore executes only the moved specs, which exercise the same probe pages as before.
+    [[ "$MAGELENS_RUNNER" == cypress ]] && other=playwright || other=cypress
+    default_specs=src/custom/plugins/CoverageProbe/tests/e2e/$MAGELENS_RUNNER
+    mkdir -p "$(dirname "$default_specs")"
+    mv "src/tests/e2e/$MAGELENS_RUNNER" "$default_specs"
+    node -e '
+        const fs = require("node:fs");
+        const [other, directory] = process.argv.slice(1);
+        for (const spec of fs.globSync(directory + "/**/*.spec.{js,ts}")) {
+            const source = fs.readFileSync(spec, "utf8");
+            fs.writeFileSync(spec, source.replace("playwright/support.cjs", "../../../playwright/support.cjs"));
+        }
+        const config = JSON.parse(fs.readFileSync("coverage.config.json", "utf8"));
+        config.tests = {[other]: ["src/tests/acceptance/**/*.js"]};
+        fs.writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
+    ' "$other" "$default_specs"
     # A real source edit must produce fresh instrumentation and evidence.
     printf '\n// Repeated-run acceptance source edit.\n' >> src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src/lazy.ts
     qualify_coverage fresh
     [[ $(node -p "require('./coverage/run.json').id") != "$first_run" ]]
+    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' "$default_specs"/*)" ]]
 fi
 ./bin/application-compose exec -T app php -d error_reporting=-1 -d display_errors=stderr < "$root/tests/shopware/product.php"
 ./bin/console user:create local-fixture --email fixture@shopware.test --admin --password="test-fixture-password" --no-interaction

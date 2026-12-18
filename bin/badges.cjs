@@ -6,8 +6,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const START = '<!-- coverage-badges:start -->';
-const END = '<!-- coverage-badges:end -->';
 const icons = {
     php: {file: 'php', color: '#a3a7d5', label: 'PHP lines'},
     js: {file: 'javascript', color: '#f7df1e', label: 'JavaScript statements'},
@@ -19,17 +17,6 @@ const icons = {
 const escape = value => String(value).replace(/[&<>"']/g, character => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[character]);
-function replaceBadgeSection(readme, content) {
-    if (readme.split(START).length !== 2 || readme.split(END).length !== 2 || readme.indexOf(START) > readme.indexOf(END)) {
-        throw new Error('README must contain exactly one correctly ordered coverage badge marker pair');
-    }
-    return readme.slice(0, readme.indexOf(START) + START.length) + '\n' + content + '\n' + readme.slice(readme.indexOf(END));
-}
-function setBadgeSection(content) {
-    const result = replaceBadgeSection(fs.readFileSync('README.md', 'utf8'), content);
-    fs.writeFileSync('README.md.tmp', result);
-    fs.renameSync('README.md.tmp', 'README.md');
-}
 function renderBadge(type, value, color) {
     const icon = icons[type];
     if (!icon) throw new Error('Unknown badge icon');
@@ -62,4 +49,4 @@ function cypressBadge(results, runner = 'cypress') {
     return renderBadge(runner, `${percent}% (${results.totalPassed}/${results.totalTests}) - ${status}`,
         passed ? '#4c1' : failed ? '#e05d44' : '#a4a61d');
 }
-module.exports = {replaceBadgeSection, setBadgeSection, badge, cypressBadge};
+module.exports = {badge, cypressBadge};

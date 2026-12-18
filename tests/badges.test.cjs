@@ -1,27 +1,12 @@
-// SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {replaceBadgeSection, badge, cypressBadge} = require('../bin/badges.cjs');
-
-test('badge refresh preserves all README content outside the managed region', () => {
-    const start = '<!-- coverage-badges:start -->';
-    const end = '<!-- coverage-badges:end -->';
-    const before = '# Hand-written introduction\n\n';
-    const after = '\n\n## Installation\nKeep this exactly.\n';
-    assert.equal(replaceBadgeSection(`${before}${start}\nold result\n${end}${after}`, 'new result'),
-        `${before}${start}\nnew result\n${end}${after}`);
-});
-
-test('missing, duplicate and reversed markers fail without rewriting README', () => {
-    const start = '<!-- coverage-badges:start -->';
-    const end = '<!-- coverage-badges:end -->';
-    for (const input of ['', start, `${start}${start}${end}`, `${end}${start}`]) {
-        assert.throws(() => replaceBadgeSection(input, 'replacement'));
-    }
-});
+const {badge, cypressBadge} = require('../bin/badges.cjs');
 
 test('SVG values derive from the supplied report and invalid metrics are rejected', () => {
     assert.match(badge('php', 37.125), /37\.13%/);

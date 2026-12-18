@@ -1,13 +1,16 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const {defineConfig} = require('@playwright/test');
 const {specPatterns} = require('./bin/project.cjs');
 module.exports = defineConfig({
     testDir: '.',
-    testMatch: require('node:fs').existsSync('coverage/run.json') ? require('./coverage/run.json').specs || specPatterns('playwright') : specPatterns('playwright'),
-    testIgnore: ['**/node_modules/**', '**/.runtime/**'],
+    // Only an active collection should pin discovery to its prepared inventory.
+    testMatch: require('node:fs').existsSync('coverage/.active-run') ? require('./coverage/run.json').specs : specPatterns('playwright'),
+    testIgnore: ['**/node_modules/**', '**/.runtime/**', `${__dirname}/tests/**`],
     workers: 1,
     retries: 0,
     forbidOnly: true,

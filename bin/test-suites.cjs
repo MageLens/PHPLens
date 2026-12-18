@@ -1,13 +1,16 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Used for a runner whose key is missing from the tests section of coverage.config.json.
 const defaults = {
-    cypress: ['src/tests/e2e/cypress/**/*.cy.{js,ts}'],
-    playwright: ['src/tests/e2e/playwright/**/*.spec.{js,ts}']
+    cypress: ['src/tests/e2e/cypress/**/*.cy.{js,ts}', 'src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}'],
+    playwright: ['src/tests/e2e/playwright/**/*.spec.{js,ts}', 'src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}']
 };
 
 class NoBrowserTestsError extends Error {}
@@ -53,7 +56,7 @@ function resolve(runner, {root = process.cwd(), config = configuration(root)} = 
     const matches = new Set();
     const selected = patterns(runner, config);
     for (const pattern of selected) {
-        for (const file of fs.globSync(pattern, {cwd: root, exclude: ['**/node_modules/**', '.runtime/**']})) {
+        for (const file of fs.globSync(pattern, {cwd: root, exclude: ['**/node_modules/**', '.runtime/**', 'tests/**']})) {
             const absolute = path.resolve(root, file);
             const real = fs.realpathSync(absolute);
             if (!real.startsWith(base + path.sep) || real !== path.join(base, file)) {

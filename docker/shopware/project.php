@@ -21,7 +21,7 @@ $loader = require "$root/vendor/autoload.php";
 (new Dotenv())->bootEnv("$root/.env");
 $kernel = KernelFactory::create(environment: 'dev', debug: false, classLoader: $loader);
 $kernel->boot();
-$config = json_decode(file_get_contents('/coverage-config.json'), true, flags: JSON_THROW_ON_ERROR);
+$config = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
 $roots = [];
 $modules = [];
 foreach (['src', 'assets', 'templates'] as $path) if (is_dir("$root/$path")) $roots[] = $path;
