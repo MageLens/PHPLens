@@ -78,21 +78,32 @@ else
             fail 'Could not resolve the latest stable Shopware 6.7 release. Check access to Packagist or pass an exact --version.'
     fi
 fi
+
+stage=''
+stop_demo_db=0
+cleanup_install() {
+    local status=$?
+    if (( stop_demo_db )); then (dc stop db) || status=1; fi
+    if [[ -n "$stage" ]]; then rm -rf -- "$stage" || status=1; fi
+    rmdir "$ROOT/.runtime/workflow.lock" || status=1
+    exit "$status"
+}
+trap cleanup_install EXIT
+
 # Check restored databases too, even if the checkout has no installation marker.
 # Mount only the helper, before Compose can create application bind mounts.
-check_demo_database() (
+check_demo_database() {
     local volume running
     volume=$(project_database_volume)
     [[ -n "$volume" ]] || return 0
     running=$(dc ps --status running -q db)
     if [[ -z "$running" ]]; then
-        trap 'dc stop db' EXIT
+        stop_demo_db=1
         dc up -d --no-recreate --wait --wait-timeout 180 db
     fi
     docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" --user "$LOCAL_UID:$LOCAL_GID" \
         -v "$ROOT/docker/shopware:/tools:ro" "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/database.php demo
-    trap - EXIT
-)
+}
 if (( demo )); then check_demo_database; fi
 compose_settings
 touch .env
@@ -116,7 +127,6 @@ cli_version=$(docker run --rm --network none "$SHOPWARE_IMAGE" shopware-cli --ve
 
 if (( ! ${#source_files[@]} )); then
     stage=$(mktemp -d "$ROOT/.runtime/create.XXXXXX")
-    trap 'rm -rf -- "$stage"; rmdir "$ROOT/.runtime/workflow.lock"' EXIT
     say "Creating Shopware $version"
     docker run --rm --user "$LOCAL_UID:$LOCAL_GID" -e HOME=/tmp -e COMPOSER_HOME=/cache \
         -e DATABASE_URL=mysql://shopware:shopware@db:3306/shopware -e APP_URL="$SHOPWARE_ORIGIN" \
@@ -128,12 +138,14 @@ if (( ! ${#source_files[@]} )); then
     [[ ! -d src ]] || rmdir src
     mv "$stage/shopware" src
     rmdir "$stage"
-    trap 'rmdir "$ROOT/.runtime/workflow.lock"' EXIT
+    stage=''
 fi
 
 say "Preparing local Shopware $version"
 dc stop app
 dc up -d --wait --wait-timeout 180 db
+# Normal installation now owns the database started for the demo check.
+stop_demo_db=0
 run_app() { dc run --rm -T --no-deps app "$@"; }
 run_composer() {
     dc run --rm -T --no-deps ${auth[@]+"${auth[@]}"} \

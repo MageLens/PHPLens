@@ -33,6 +33,7 @@ case "$1" in
     compose)
         if [[ "$2" == version ]]; then echo 2.24.4
         elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
+        elif [[ "\${*: -5}" == 'ps --status running -q db' ]]; then echo "\${RUNNING_DB:-}"
         elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
     run)
         if [[ "$*" == *" node bin/install-demo.cjs "* ]]; then
@@ -67,6 +68,32 @@ esac
     });
     return {root, run, exists: file => fs.existsSync(path.join(root, file))};
 }
+
+test('fresh and restored acceptance fixtures omit tracked application source but keep the bundled plugin', t => {
+    const {root} = workspace(t);
+    const options = {cwd: root, encoding: 'utf8'};
+    fs.mkdirSync(path.join(root, 'tests/shopware'), {recursive: true});
+    fs.copyFileSync(path.join(__dirname, 'e2e.sh'), path.join(root, 'tests/shopware/e2e.sh'));
+    fs.mkdirSync(path.join(root, 'src/custom/plugins/Local'), {recursive: true});
+    fs.writeFileSync(path.join(root, 'src/custom/plugins/Local/plugin.php'), '<?php');
+    // Inspect both exports at the first installer call, before starting any services.
+    fs.writeFileSync(path.join(root, 'bin/application-compose'), '#!/bin/sh\nexit 0\n');
+    fs.writeFileSync(path.join(root, 'install.sh'), `#!/usr/bin/env bash
+for shop in ../fresh ../restored; do
+    [[ ! -e "$shop/src" && -f "$shop/examples/shopware/CoverageProbe/src/CoverageProbe.php" ]] || exit 1
+done
+echo 'Both exports isolated'
+exit 42
+`);
+    for (const args of [['init', '-q'], ['add', '-f', 'src', 'examples', 'bin/application-compose', 'install.sh'],
+        ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--no-gpg-sign', '-qm', 'Fixture']]) {
+        const git = spawnSync('git', args, options);
+        assert.equal(git.status, 0, git.stderr);
+    }
+    const result = spawnSync('bash', ['tests/shopware/e2e.sh'], {...options, env: {...process.env, SHOPWARE_COVERAGE_ACCEPTANCE: '0'}});
+    assert.equal(result.status, 42, result.stderr);
+    assert.match(result.stdout, /Both exports isolated/);
+});
 
 test('foreign source fails before project settings or volumes are created', t => {
     const f = workspace(t);
@@ -236,6 +263,7 @@ for (const runner of ['cypress', 'playwright']) {
         assert.ok(f.exists(plugin + '/tests/coverage/hooks.php'));
         assert.ok(!f.exists('src/tests/e2e/' + (runner === 'playwright' ? 'cypress' : 'playwright')));
         assert.match(f.read('docker-calls'), /plugin:refresh.*plugin:install --activate CoverageProbe.*project storefront-build.*project admin-build/s);
+        assert.doesNotMatch(f.read('docker-calls'), /stop db/);
         fs.unlinkSync(f.file(spec));
         const repeat = f.install(['--demo'], {COVERAGE_STATUS: '23'});
         assert.equal(repeat.status, 23, repeat.stderr);
@@ -257,6 +285,29 @@ for (const runner of ['cypress', 'playwright']) {
         assert.equal(f.read('coverage-calls'), runner + '\n' + runner + '\n');
     });
 }
+
+test('invalid demo domain restores the database state after a successful login check', t => {
+    for (const running of [false, true]) {
+        const f = demoWorkspace(t);
+        const result = f.install(['--demo', 'invalid'], {RUNNING_DB: running ? 'db-id' : ''});
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /Enter a domain name/);
+        const calls = f.read('docker-calls');
+        assert.match(calls, /database.php demo/);
+        if (running) assert.doesNotMatch(calls, /up .* db|stop db/);
+        else assert.match(calls, /up .* db.*database.php demo.*stop db/s);
+        assert.ok(!f.exists('.runtime/workflow.lock') && !f.exists('.runtime/demo-enabled'));
+    }
+});
+
+test('interrupted demo scaffolding cleans up both the staging directory and temporary database startup', t => {
+    const f = workspace(t);
+    const result = f.run(['--demo', 'shop.test'], {DATABASE_STATE: 'installed'});
+    assert.equal(result.status, 130, result.stderr);
+    assert.match(fs.readFileSync(path.join(f.root, 'docker-calls'), 'utf8'), /database.php demo.*project create.*stop db/s);
+    assert.ok(!f.exists('.runtime/workflow.lock') && !f.exists('src'));
+    assert.ok(!fs.readdirSync(path.join(f.root, '.runtime')).some(name => name.startsWith('create.')));
+});
 
 test('incompatible demo login preserves the installed shop, saved selection and stopped database', t => {
     const f = demoWorkspace(t);

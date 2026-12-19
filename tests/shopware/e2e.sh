@@ -20,9 +20,9 @@ cleanup() {
 trap cleanup EXIT
 for shop in fresh restored; do
     mkdir "$work/$shop"
-    # Exercise the same export as bootstrap, without repository tooling.
-    git -C "$root" archive HEAD | (umask 077; tar -xf - -C "$work/$shop")
-    [[ ! -e "$work/$shop/tests" ]]
+    # Each fixture supplies its own application. Keep nested plugin source in the demo.
+    git -C "$root" archive HEAD -- . ':(top,exclude)src' | (umask 077; tar -xf - -C "$work/$shop")
+    [[ ! -e "$work/$shop/tests" && ! -e "$work/$shop/src" ]]
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
 
