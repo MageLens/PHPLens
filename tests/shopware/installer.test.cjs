@@ -69,23 +69,35 @@ esac
     return {root, run, exists: file => fs.existsSync(path.join(root, file))};
 }
 
-test('fresh and restored acceptance fixtures omit tracked application source but keep the bundled plugin', t => {
+test('acceptance exports omit tracked application source and external suites but keep the demo', t => {
     const {root} = workspace(t);
     const options = {cwd: root, encoding: 'utf8'};
+    for (const file of ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
+        'compose.yaml', 'compose.coverage.yaml', 'coverage.config.json', 'package.json', 'package-lock.json', '.dockerignore']) {
+        fs.cpSync(path.resolve(__dirname, '../..', file), path.join(root, file), {recursive: true});
+    }
     fs.mkdirSync(path.join(root, 'tests/shopware'), {recursive: true});
     fs.copyFileSync(path.join(__dirname, 'e2e.sh'), path.join(root, 'tests/shopware/e2e.sh'));
     fs.mkdirSync(path.join(root, 'src/custom/plugins/Local'), {recursive: true});
     fs.writeFileSync(path.join(root, 'src/custom/plugins/Local/plugin.php'), '<?php');
+    for (const runner of ['cypress', 'playwright']) {
+        const directory = path.join(root, 'qa/e2e', runner);
+        fs.mkdirSync(directory, {recursive: true});
+        fs.writeFileSync(path.join(directory, 'local.js'), 'throw new Error("external scenario")');
+    }
     // Inspect both exports at the first installer call, before starting any services.
     fs.writeFileSync(path.join(root, 'bin/application-compose'), '#!/bin/sh\nexit 0\n');
     fs.writeFileSync(path.join(root, 'install.sh'), `#!/usr/bin/env bash
 for shop in ../fresh ../restored; do
     [[ ! -e "$shop/src" && -f "$shop/examples/shopware/CoverageProbe/src/CoverageProbe.php" ]] || exit 1
+    for runner in cypress playwright; do
+        [[ ! -e "$shop/qa/e2e/$runner/local.js" && -f "$shop/examples/shopware/e2e/$runner/shopware.js" ]] || exit 1
+    done
 done
 echo 'Both exports isolated'
 exit 42
 `);
-    for (const args of [['init', '-q'], ['add', '-f', 'src', 'examples', 'bin/application-compose', 'install.sh'],
+    for (const args of [['init', '-q'], ['add', '-f', '.'],
         ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--no-gpg-sign', '-qm', 'Fixture']]) {
         const git = spawnSync('git', args, options);
         assert.equal(git.status, 0, git.stderr);
@@ -285,6 +297,64 @@ for (const runner of ['cypress', 'playwright']) {
         assert.equal(f.read('coverage-calls'), runner + '\n' + runner + '\n');
     });
 }
+
+test('demo ownership survives restoring src alone and switching runners, while protecting local edits', t => {
+    const original = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    const marker = plugin + '/.magelens-demo';
+    assert.equal(original.install(['--demo']).status, 0);
+    const revision = original.read(marker);
+    assert.match(revision, /^[a-f0-9]{64}\n$/);
+    assert.match(original.read(marker + '.license'), /^Copyright \(c\)  PHPLens\n/);
+    const restored = demoWorkspace(t);
+    fs.cpSync(original.file('src'), restored.file('src'), {recursive: true});
+    fs.unlinkSync(restored.file(plugin + '/tests/coverage/hooks.php'));
+    const result = restored.install(['--playwright', '--demo']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(restored.read(marker), revision);
+    assert.equal(restored.read(plugin + '/tests/coverage/hooks.php'), original.read(plugin + '/tests/coverage/hooks.php'));
+    restored.write('examples/shopware/CoverageProbe/new.php', 'new revision');
+    assert.match(restored.install(['--demo']).stderr, /different demo revision/);
+    assert.ok(!restored.exists(plugin + '/new.php'));
+    fs.unlinkSync(restored.file('examples/shopware/CoverageProbe/new.php'));
+    restored.write(plugin + '/src/CoverageProbe.php', 'customized');
+    assert.match(restored.install(['--demo']).stderr, /differs from the demo/);
+    assert.equal(restored.read(plugin + '/src/CoverageProbe.php'), 'customized');
+});
+
+test('a stale runtime marker cannot authorize a replacement plugin or an incomplete unmarked copy', t => {
+    const f = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    f.write('.runtime/demo-enabled', '');
+    f.write(plugin + '/README.md', 'unrelated');
+    assert.match(f.install(['--demo']).stderr, /CoverageProbe already exists/);
+    assert.deepEqual(fs.readdirSync(f.file(plugin)), ['README.md']);
+    f.write(plugin + '/composer.json', f.read('examples/shopware/CoverageProbe/composer.json'));
+    assert.equal(f.install(['--demo']).status, 1);
+    assert.ok(!f.exists(plugin + '/src') && !f.exists('.env'));
+    assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});
+
+test('only an intact legacy demo is adopted and invalid or symlinked revisions are refused', t => {
+    const f = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    const marker = plugin + '/.magelens-demo';
+    fs.cpSync(f.file('examples/shopware/CoverageProbe'), f.file(plugin), {recursive: true});
+    assert.equal(f.install(['--demo'], {DEMO_LOGIN_STATUS: '1'}).status, 1);
+    assert.ok(!f.exists(marker), 'preflight must not write the marker');
+    const result = f.install(['--demo']);
+    assert.equal(result.status, 0, result.stderr);
+    const revision = f.read(marker);
+    f.write('docker-calls', '');
+    f.write(marker, '0'.repeat(64) + '\n');
+    assert.match(f.install(['--demo']).stderr, /revision/);
+    fs.unlinkSync(f.file(marker));
+    f.write('other', revision);
+    fs.symlinkSync(f.file('other'), f.file(marker));
+    assert.equal(f.install(['--demo']).status, 1);
+    assert.equal(f.read('other'), revision);
+    assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});
 
 test('invalid demo domain restores the database state after a successful login check', t => {
     for (const running of [false, true]) {

@@ -18,10 +18,17 @@ cleanup() {
     rm -rf -- "$work"
 }
 trap cleanup EXIT
+# Export only the installer, coverage tooling and demo. Checkout-relative test
+# patterns must not pick up a developer's application or external scenarios.
+tooling=(
+    install.sh bin docker assets examples/shopware/CoverageProbe examples/shopware/e2e
+    cypress/support cypress/warmup playwright/support.cjs playwright/reporter.cjs
+    cypress.config.cjs playwright.config.cjs coverage.config.json
+    compose.yaml compose.coverage.yaml dependencies.yaml package.json package-lock.json .dockerignore
+)
 for shop in fresh restored; do
     mkdir "$work/$shop"
-    # Each fixture supplies its own application. Keep nested plugin source in the demo.
-    git -C "$root" archive HEAD -- . ':(top,exclude)src' | (umask 077; tar -xf - -C "$work/$shop")
+    git -C "$root" archive HEAD -- "${tooling[@]}" | (umask 077; tar -xf - -C "$work/$shop")
     [[ ! -e "$work/$shop/tests" && ! -e "$work/$shop/src" ]]
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }

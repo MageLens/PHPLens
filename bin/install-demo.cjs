@@ -6,31 +6,42 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const {createHash} = require('node:crypto');
 const suites = require('./test-suites.cjs');
+
+const markerLicense = `Copyright (c)  PHPLens
+SPDX-License-Identifier: Elastic-2.0
+License: see LICENSE in the repository root.
+`;
 
 function installDemo(runner, checkOnly = false) {
     const source = 'examples/shopware';
     const plugin = 'src/custom/plugins/CoverageProbe';
-    const marker = '.runtime/demo-enabled';
+    const marker = plugin + '/.magelens-demo';
     const patterns = suites.patterns(runner);
     const missing = [];
     const stat = file => fs.lstatSync(file, {throwIfNoEntry: false});
 
     // Validate every destination before adding anything. Never follow a link or
     // replace an existing file, even when repairing an interrupted installation.
-    function plan(from, to) {
+    function plan(from, to, digest) {
         const input = fs.lstatSync(from);
         const existing = stat(to);
         if (input.isDirectory()) {
             if (existing && !existing.isDirectory()) throw new Error('Expected a directory at ' + to);
-            for (const name of fs.readdirSync(from)) plan(path.join(from, name), path.join(to, name));
+            for (const name of fs.readdirSync(from).sort()) plan(path.join(from, name), path.join(to, name), digest);
             return;
         }
         if (!input.isFile()) throw new Error('Invalid demo file: ' + from);
-        if (!existing) missing.push([from, to]);
-        else if (!existing.isFile() || !fs.readFileSync(from).equals(fs.readFileSync(to))) {
-            throw new Error(to + ' differs from the demo. Use a separate project for --demo.');
+        const content = fs.readFileSync(from);
+        if (digest) digest.update(from + '\0' + content.length + '\0').update(content);
+        if (existing?.isFile() && content.equals(fs.readFileSync(to))) return;
+        // An older, unmarked installation must match every bundled plugin file.
+        if (digest && installed && !owned) {
+            throw new Error('CoverageProbe already exists. Use a separate project for --demo.');
         }
+        if (existing) throw new Error(to + ' differs from the demo. Use a separate project for --demo.');
+        missing.push([from, to]);
     }
 
     const specs = 'src/tests/e2e/' + runner;
@@ -38,10 +49,21 @@ function installDemo(runner, checkOnly = false) {
         const existing = stat(directory);
         if (existing && !existing.isDirectory()) throw new Error('Expected a directory at ' + directory);
     }
+    const installed = stat(plugin);
+    if (installed && !installed.isDirectory()) throw new Error('Expected a directory at ' + plugin);
     const owned = stat(marker);
     if (owned && !owned.isFile()) throw new Error('Invalid demo installation marker.');
-    if (stat(plugin) && !owned) throw new Error('CoverageProbe already exists. Use a separate project for --demo.');
-    plan(source + '/CoverageProbe', plugin);
+    // Identify the bundled plugin independently of the selected runner and checkout.
+    const digest = createHash('sha256');
+    plan(source + '/CoverageProbe', plugin, digest);
+    const revision = digest.digest('hex') + '\n';
+    if (owned && fs.readFileSync(marker, 'utf8') !== revision) {
+        throw new Error('CoverageProbe belongs to a different demo revision. Use a separate project for --demo.');
+    }
+    const license = stat(marker + '.license');
+    if (license && (!license.isFile() || fs.readFileSync(marker + '.license', 'utf8') !== markerLicense)) {
+        throw new Error(marker + '.license differs from the demo. Use a separate project for --demo.');
+    }
     for (const name of ['shopware', 'twig-products']) {
         const spec = specs + '/' + name + (runner === 'playwright' ? '.spec.js' : '.cy.js');
         if (!patterns.some(pattern => path.matchesGlob(spec, pattern))) {
@@ -50,7 +72,11 @@ function installDemo(runner, checkOnly = false) {
         plan(source + '/e2e/' + runner + '/' + name + '.js', spec);
     }
     if (checkOnly) return;
-    if (!owned) fs.writeFileSync(marker, '', {flag: 'wx'});
+    if (!owned) {
+        fs.mkdirSync(plugin, {recursive: true});
+        fs.writeFileSync(marker, revision, {flag: 'wx'});
+    }
+    if (!license) fs.writeFileSync(marker + '.license', markerLicense, {flag: 'wx'});
     for (const [from, to] of missing) {
         fs.mkdirSync(path.dirname(to), {recursive: true});
         fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
