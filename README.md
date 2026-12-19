@@ -8,6 +8,10 @@ License: see LICENSE in the repository root.
 
 Docker with Compose 2.24.4 or newer, Bash, curl and tar are required. PHP, Shopware CLI, Composer and Node run in the application container.
 
+## Quick start
+
+### Docker Compose
+
 Run one of these commands in an empty directory. It downloads PHPLens and creates a Storefront and Administration using the latest stable Shopware 6.7 release. When it finishes, it shows the installed PHPLens version and the shop URLs.
 
 **Development** installs the latest code from `main`:
@@ -22,7 +26,29 @@ bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/b
 bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- shopware.test
 ```
 
-Both commands accept the `./install.sh` options below. Use `--version` to select the Shopware version. If the installer stops, fix the reported problem and rerun `./install.sh` in the same directory with the same domain and all original installer options, including `--version` and `--container-only` if used. Omit `--dev`, which only selects the PHPLens download.
+### Run the coverage demo
+
+To **install the demo** in an empty directory, add `--demo` to the development command.
+
+```bash
+bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- --dev --demo
+```
+
+From a checkout or an existing installation, run the following command in the directory containing `install.sh`.
+
+```bash
+./install.sh --demo
+```
+
+Use a disposable local shop with the default Shopware administrator login. The installer adds CoverageProbe, runs the sample tests and prints the coverage report URL. Cypress is the default. For Playwright, use `./install.sh --playwright --demo` or add `--playwright` before `--demo` in the bootstrap command.
+
+To rerun the demo, use `./bin/run-coverage` or `./bin/run-coverage --start` if services are stopped.
+
+Open the printed URL or `coverage/index.html`. Under **Coverage by report**, select **Twig lines** and open `probe-products.html.twig`. All three headings on lines 8, 10 and 12 should be covered. [See the Twig demo](docs/shopware-twig-coverage.md).
+
+### Installation options
+
+The bootstrap commands accept the `./install.sh` options below. Use `--version` to select the Shopware version. If the installer stops, fix the reported problem and rerun `./install.sh` in the same directory with the same domain and all original installer options, including `--version` and `--container-only` if used. Omit `--dev`, which only selects the PHPLens download.
 
 From an existing checkout, run the installer directly.
 
@@ -90,7 +116,7 @@ Pass a file path relative to `src/`. The command prints source units, block defi
 
 ## Run browser tests with coverage
 
-Installation provisions Cypress by default. Select Playwright with `./install.sh --runner=playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
+Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
 
 ```bash
 ./bin/run-coverage
@@ -116,7 +142,7 @@ Application tests default to:
 
 Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
 
-Create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
+For your own shop, create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
 
 ```json
 {

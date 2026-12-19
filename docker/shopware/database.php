@@ -1,6 +1,6 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
@@ -12,6 +12,19 @@ $db = new PDO('mysql:host=db;dbname=shopware;charset=utf8mb4', 'shopware', 'shop
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
 ]);
 $tables = $db->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+if ($argv[1] === 'demo') {
+    if ($tables) {
+        // Check the login used by both suites without starting a session or changing the account.
+        $hash = in_array('user', $tables, true)
+            ? $db->query("SELECT password FROM `user` WHERE username = 'admin' AND active = 1 AND admin = 1")->fetchColumn()
+            : false;
+        if (!$hash || !password_verify('shopware', $hash)) {
+            fwrite(STDERR, "The demo requires an active administrator with the default Shopware login. Use a fresh shop for --demo or reinstall without --demo.\n");
+            exit(1);
+        }
+    }
+    exit;
+}
 if ($argv[1] === 'state') {
     if (!$tables) {
         echo "empty\n";

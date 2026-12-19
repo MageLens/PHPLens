@@ -15,25 +15,36 @@ function workspace(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-install-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     const repo = path.resolve(__dirname, '../..');
-    for (const file of ['bin', 'install.sh', 'dependencies.yaml']) {
+    for (const file of ['bin', 'install.sh', 'dependencies.yaml', 'examples']) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
     fs.mkdirSync(path.join(root, 'commands'));
     fs.writeFileSync(path.join(root, 'commands/docker'), `#!/usr/bin/env bash
 set -eu
+printf '%s\\n' "$*" >> docker-calls
 case "$1" in
     info) exit 0 ;;
     ps) if [[ -n \${FOREIGN_CHECKOUT:-} ]]; then printf 'db\\t%s\\n' "$FOREIGN_CHECKOUT"; fi ;;
     volume)
         if [[ -n \${FOREIGN_VOLUME:-} ]]; then
             case "$2" in ls) echo shopware_dbdata ;; inspect) echo /other ;; esac
-        elif [[ "$2" == inspect ]]; then pwd -P; fi ;;
+        elif [[ "$2" == inspect ]]; then pwd -P
+        elif [[ "$2" == ls && \${DATABASE_STATE:-} == installed ]]; then echo "$COMPOSE_PROJECT_NAME"_dbdata; fi ;;
     compose)
         if [[ "$2" == version ]]; then echo 2.24.4
         elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
+        elif [[ "\${*: -5}" == 'ps --status running -q db' ]]; then echo "\${RUNNING_DB:-}"
         elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
     run)
+        if [[ "$*" == *" node bin/install-demo.cjs "* ]]; then
+            [[ -d .runtime/workflow.lock ]] || exit 81
+            while [[ "$1" != node ]]; do shift; done
+            exec "$@"
+        fi
         case "\${*: -1}" in
+            demo)
+                [[ "\${*: -2}" == '/tools/database.php demo' && -d .runtime/workflow.lock ]] || exit 81
+                exit "\${DEMO_LOGIN_STATUS:-0}" ;;
             --version) echo 'shopware-cli version 0.20.0' ;;
             /tools/latest-version.php)
                 [[ -z \${LATEST_VERSION_UNAVAILABLE:-} ]] || exit 74
@@ -51,12 +62,50 @@ esac
 `, {mode: 0o755});
     const run = (args, env = {}) => spawnSync('bash', ['install.sh', ...args], {
         cwd: root, encoding: 'utf8', env: {
-            ...process.env, COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
+            ...process.env, MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
             APPLICATION_HTTPS_PORT: '', PATH: path.join(root, 'commands') + ':' + process.env.PATH, ...env,
         },
     });
     return {root, run, exists: file => fs.existsSync(path.join(root, file))};
 }
+
+test('acceptance exports omit tracked application source and external suites but keep the demo', t => {
+    const {root} = workspace(t);
+    const options = {cwd: root, encoding: 'utf8'};
+    for (const file of ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
+        'compose.yaml', 'compose.coverage.yaml', 'coverage.config.json', 'package.json', 'package-lock.json', '.dockerignore']) {
+        fs.cpSync(path.resolve(__dirname, '../..', file), path.join(root, file), {recursive: true});
+    }
+    fs.mkdirSync(path.join(root, 'tests/shopware'), {recursive: true});
+    fs.copyFileSync(path.join(__dirname, 'e2e.sh'), path.join(root, 'tests/shopware/e2e.sh'));
+    fs.mkdirSync(path.join(root, 'src/custom/plugins/Local'), {recursive: true});
+    fs.writeFileSync(path.join(root, 'src/custom/plugins/Local/plugin.php'), '<?php');
+    for (const runner of ['cypress', 'playwright']) {
+        const directory = path.join(root, 'qa/e2e', runner);
+        fs.mkdirSync(directory, {recursive: true});
+        fs.writeFileSync(path.join(directory, 'local.js'), 'throw new Error("external scenario")');
+    }
+    // Inspect both exports at the first installer call, before starting any services.
+    fs.writeFileSync(path.join(root, 'bin/application-compose'), '#!/bin/sh\nexit 0\n');
+    fs.writeFileSync(path.join(root, 'install.sh'), `#!/usr/bin/env bash
+for shop in ../fresh ../restored; do
+    [[ ! -e "$shop/src" && -f "$shop/examples/shopware/CoverageProbe/src/CoverageProbe.php" ]] || exit 1
+    for runner in cypress playwright; do
+        [[ ! -e "$shop/qa/e2e/$runner/local.js" && -f "$shop/examples/shopware/e2e/$runner/shopware.js" ]] || exit 1
+    done
+done
+echo 'Both exports isolated'
+exit 42
+`);
+    for (const args of [['init', '-q'], ['add', '-f', '.'],
+        ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--no-gpg-sign', '-qm', 'Fixture']]) {
+        const git = spawnSync('git', args, options);
+        assert.equal(git.status, 0, git.stderr);
+    }
+    const result = spawnSync('bash', ['tests/shopware/e2e.sh'], {...options, env: {...process.env, SHOPWARE_COVERAGE_ACCEPTANCE: '0'}});
+    assert.equal(result.status, 42, result.stderr);
+    assert.match(result.stdout, /Both exports isolated/);
+});
 
 test('foreign source fails before project settings or volumes are created', t => {
     const f = workspace(t);
@@ -192,3 +241,197 @@ for (const version of ['main (eeeb94118572b0675cbcf4a425c5513d8860125a)', undefi
         assert.equal(/PHPLens  /.test(result.stdout), Boolean(version));
     });
 }
+
+function demoWorkspace(t) {
+    const f = workspace(t);
+    const file = name => path.join(f.root, name);
+    const write = (name, value) => {
+        fs.mkdirSync(path.dirname(file(name)), {recursive: true});
+        fs.writeFileSync(file(name), value);
+    };
+    for (const name of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) write('src/' + name, '');
+    write('bin/install-coverage', '#!/usr/bin/env bash\n');
+    write('bin/run-coverage', `#!/usr/bin/env bash
+set -eu
+[[ -f .runtime/installed && ! -d .runtime/workflow.lock ]] || exit 82
+echo "$MAGELENS_RUNNER" >> coverage-calls
+exit "\${COVERAGE_STATUS:-0}"
+`);
+    return {...f, file, write, read: name => fs.readFileSync(file(name), 'utf8'),
+        install: (args, env = {}) => f.run(['--container-only', ...args], {DATABASE_STATE: 'installed', ...env})};
+}
+
+for (const runner of ['cypress', 'playwright']) {
+    test(runner + ': demo installs only its suite, hands off to coverage and safely repairs missing files', t => {
+        const f = demoWorkspace(t);
+        const args = runner === 'playwright' ? ['--playwright', '--demo'] : ['--demo'];
+        const spec = 'src/tests/e2e/' + runner + '/twig-products.' + (runner === 'playwright' ? 'spec' : 'cy') + '.js';
+        const plugin = 'src/custom/plugins/CoverageProbe';
+        f.write('src/tests/coverage/hooks.php', 'custom hook');
+        f.write('src/tests/e2e/' + runner + '/local.js', 'custom file');
+        const result = f.install(args);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(f.read(spec), f.read('examples/shopware/e2e/' + runner + '/twig-products.js'));
+        assert.ok(f.exists(plugin + '/tests/coverage/hooks.php'));
+        assert.ok(!f.exists('src/tests/e2e/' + (runner === 'playwright' ? 'cypress' : 'playwright')));
+        assert.match(f.read('docker-calls'), /plugin:refresh.*plugin:install --activate CoverageProbe.*project storefront-build.*project admin-build/s);
+        assert.doesNotMatch(f.read('docker-calls'), /stop db/);
+        fs.unlinkSync(f.file(spec));
+        const repeat = f.install(['--demo'], {COVERAGE_STATUS: '23'});
+        assert.equal(repeat.status, 23, repeat.stderr);
+        assert.ok(f.exists(spec));
+        assert.equal(f.read('coverage-calls'), runner + '\n' + runner + '\n');
+        assert.equal(f.read('src/tests/coverage/hooks.php'), 'custom hook');
+        assert.equal(f.read('src/tests/e2e/' + runner + '/local.js'), 'custom file');
+        f.write(spec, 'local customization');
+        const conflict = f.install(['--demo']);
+        assert.equal(conflict.status, 1);
+        assert.match(conflict.stderr, /differs from the demo/);
+        assert.equal(f.read(spec), 'local customization');
+        assert.ok(f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
+        f.write('docker-calls', '');
+        const plain = f.install([]);
+        assert.equal(plain.status, 0, plain.stderr);
+        assert.doesNotMatch(f.read('docker-calls'), /install-demo|database.php demo|plugin:install|project (admin|storefront)-build/);
+        assert.equal(f.read('.runtime/runner').trim(), runner);
+        assert.equal(f.read('coverage-calls'), runner + '\n' + runner + '\n');
+    });
+}
+
+test('demo installation ignores .DS_Store when copying files and checking the plugin revision', t => {
+    const f = demoWorkspace(t);
+    const source = 'examples/shopware/CoverageProbe';
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    f.write(source + '/.DS_Store', 'Finder metadata');
+    const initial = f.install(['--demo']);
+    assert.equal(initial.status, 0, initial.stderr);
+    assert.ok(!f.exists(plugin + '/.DS_Store'));
+    const revision = f.read(plugin + '/.magelens-demo');
+
+    fs.unlinkSync(f.file(source + '/.DS_Store'));
+    f.write(source + '/src/.DS_Store', 'new Finder metadata');
+    f.write(plugin + '/.DS_Store', 'local Finder metadata');
+    const repeat = f.install(['--playwright', '--demo']);
+    assert.equal(repeat.status, 0, repeat.stderr);
+    assert.equal(f.read(plugin + '/.magelens-demo'), revision);
+    assert.equal(f.read(plugin + '/.DS_Store'), 'local Finder metadata');
+    assert.ok(!f.exists(plugin + '/src/.DS_Store'));
+});
+
+test('demo ownership survives restoring src alone and switching runners, while protecting local edits', t => {
+    const original = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    const marker = plugin + '/.magelens-demo';
+    assert.equal(original.install(['--demo']).status, 0);
+    const revision = original.read(marker);
+    assert.match(revision, /^[a-f0-9]{64}\n$/);
+    assert.match(original.read(marker + '.license'), /^Copyright \(c\)  PHPLens\n/);
+    const restored = demoWorkspace(t);
+    fs.cpSync(original.file('src'), restored.file('src'), {recursive: true});
+    fs.unlinkSync(restored.file(plugin + '/tests/coverage/hooks.php'));
+    const result = restored.install(['--playwright', '--demo']);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(restored.read(marker), revision);
+    assert.equal(restored.read(plugin + '/tests/coverage/hooks.php'), original.read(plugin + '/tests/coverage/hooks.php'));
+    restored.write('examples/shopware/CoverageProbe/new.php', 'new revision');
+    assert.match(restored.install(['--demo']).stderr, /different demo revision/);
+    assert.ok(!restored.exists(plugin + '/new.php'));
+    fs.unlinkSync(restored.file('examples/shopware/CoverageProbe/new.php'));
+    restored.write(plugin + '/src/CoverageProbe.php', 'customized');
+    assert.match(restored.install(['--demo']).stderr, /differs from the demo/);
+    assert.equal(restored.read(plugin + '/src/CoverageProbe.php'), 'customized');
+});
+
+test('a stale runtime marker cannot authorize a replacement plugin or an incomplete unmarked copy', t => {
+    const f = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    f.write('.runtime/demo-enabled', '');
+    f.write(plugin + '/README.md', 'unrelated');
+    assert.match(f.install(['--demo']).stderr, /CoverageProbe already exists/);
+    assert.deepEqual(fs.readdirSync(f.file(plugin)), ['README.md']);
+    f.write(plugin + '/composer.json', f.read('examples/shopware/CoverageProbe/composer.json'));
+    assert.equal(f.install(['--demo']).status, 1);
+    assert.ok(!f.exists(plugin + '/src') && !f.exists('.env'));
+    assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});
+
+test('only an intact legacy demo is adopted and invalid or symlinked revisions are refused', t => {
+    const f = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    const marker = plugin + '/.magelens-demo';
+    fs.cpSync(f.file('examples/shopware/CoverageProbe'), f.file(plugin), {recursive: true});
+    assert.equal(f.install(['--demo'], {DEMO_LOGIN_STATUS: '1'}).status, 1);
+    assert.ok(!f.exists(marker), 'preflight must not write the marker');
+    const result = f.install(['--demo']);
+    assert.equal(result.status, 0, result.stderr);
+    const revision = f.read(marker);
+    f.write('docker-calls', '');
+    f.write(marker, '0'.repeat(64) + '\n');
+    assert.match(f.install(['--demo']).stderr, /revision/);
+    fs.unlinkSync(f.file(marker));
+    f.write('other', revision);
+    fs.symlinkSync(f.file('other'), f.file(marker));
+    assert.equal(f.install(['--demo']).status, 1);
+    assert.equal(f.read('other'), revision);
+    assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});
+
+test('invalid demo domain restores the database state after a successful login check', t => {
+    for (const running of [false, true]) {
+        const f = demoWorkspace(t);
+        const result = f.install(['--demo', 'invalid'], {RUNNING_DB: running ? 'db-id' : ''});
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /Enter a domain name/);
+        const calls = f.read('docker-calls');
+        assert.match(calls, /database.php demo/);
+        if (running) assert.doesNotMatch(calls, /up .* db|stop db/);
+        else assert.match(calls, /up .* db.*database.php demo.*stop db/s);
+        assert.ok(!f.exists('.runtime/workflow.lock') && !f.exists('.runtime/demo-enabled'));
+    }
+});
+
+test('interrupted demo scaffolding cleans up both the staging directory and temporary database startup', t => {
+    const f = workspace(t);
+    const result = f.run(['--demo', 'shop.test'], {DATABASE_STATE: 'installed'});
+    assert.equal(result.status, 130, result.stderr);
+    assert.match(fs.readFileSync(path.join(f.root, 'docker-calls'), 'utf8'), /database.php demo.*project create.*stop db/s);
+    assert.ok(!f.exists('.runtime/workflow.lock') && !f.exists('src'));
+    assert.ok(!fs.readdirSync(path.join(f.root, '.runtime')).some(name => name.startsWith('create.')));
+});
+
+test('incompatible demo login preserves the installed shop, saved selection and stopped database', t => {
+    const f = demoWorkspace(t);
+    const files = {
+        '.env': 'COMPOSE_PROJECT_NAME=existing-shop\n',
+        '.runtime/installed': '6.7.16.1\n',
+        '.runtime/runner': 'cypress\n',
+        'src/tests/e2e/cypress/app.cy.js': 'local test',
+        'src/composer.lock': 'original lock'
+    };
+    for (const [file, value] of Object.entries(files)) f.write(file, value);
+    const result = f.install(['--playwright', '--demo'], {DEMO_LOGIN_STATUS: '1'});
+    assert.equal(result.status, 1, result.stderr);
+    const calls = f.read('docker-calls');
+    assert.match(calls, /--network existing-shop_default .*\/tools\/database.php demo.*stop db/s);
+    assert.doesNotMatch(calls, /stop app|composer install|database.php domains|plugin:|system:install/);
+    for (const [file, value] of Object.entries(files)) assert.equal(f.read(file), value);
+    for (const file of ['.runtime/workflow.lock', '.runtime/demo-enabled', 'src/custom', 'src/tests/e2e/playwright', 'coverage-calls']) {
+        assert.ok(!f.exists(file), file);
+    }
+});
+
+test('demo rejects foreign plugins, symlinks and incompatible suites before changing an existing shop', t => {
+    const f = demoWorkspace(t);
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    f.write(plugin + '/composer.json', 'existing');
+    assert.match(f.install(['--demo']).stderr, /CoverageProbe already exists/);
+    assert.equal(f.read(plugin + '/composer.json'), 'existing');
+    fs.renameSync(f.file(plugin), f.file('other'));
+    fs.symlinkSync(f.file('other'), f.file('src/tests'), 'dir');
+    assert.match(f.install(['--demo']).stderr, /Expected a directory/);
+    fs.unlinkSync(f.file('src/tests'));
+    f.write('coverage.config.json', JSON.stringify({tests: {cypress: ['custom/*.cy.js']}}));
+    assert.match(f.install(['--demo']).stderr, /excludes/);
+    assert.ok(!f.exists(plugin) && !f.exists('.env') && !f.exists('other/e2e'));
+    assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});

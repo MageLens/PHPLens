@@ -204,3 +204,16 @@ test('a failed installation keeps its exit status and files for a retry', t => {
     assert.ok(fs.existsSync(path.join(f.destination, 'install.sh')));
     assert.equal(f.read('.runtime/phplens-version'), 'v1.2.0\n');
 });
+
+test('the README demo command forwards the selected runner without a checkout', t => {
+    const demo = readmeCommands.find(line => line.endsWith(' --dev --demo'));
+    assert.ok(demo);
+    for (const flags of ['--demo', '--playwright --demo']) {
+        const f = workspace(t, {...development, [bootstrapUrl]: {body: fs.readFileSync(bootstrap, 'utf8')}});
+        const result = f.run([], demo.replace('--demo', flags), 'shopware.test\n');
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(f.read('arguments'), flags.split(' ').join('\n') + '\n');
+        assert.equal(f.read('answer'), 'shopware.test\n');
+        assert.deepEqual(f.requests(), [bootstrapUrl, mainUrl, commitUrl]);
+    }
+});
