@@ -29,7 +29,10 @@ function installDemo(runner, checkOnly = false) {
         const existing = stat(to);
         if (input.isDirectory()) {
             if (existing && !existing.isDirectory()) throw new Error('Expected a directory at ' + to);
-            for (const name of fs.readdirSync(from).sort()) plan(path.join(from, name), path.join(to, name), digest);
+            for (const name of fs.readdirSync(from).sort()) {
+                if (name === '.DS_Store') continue;
+                plan(path.join(from, name), path.join(to, name), digest);
+            }
             return;
         }
         if (!input.isFile()) throw new Error('Invalid demo file: ' + from);

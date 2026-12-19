@@ -298,6 +298,26 @@ for (const runner of ['cypress', 'playwright']) {
     });
 }
 
+test('demo installation ignores .DS_Store when copying files and checking the plugin revision', t => {
+    const f = demoWorkspace(t);
+    const source = 'examples/shopware/CoverageProbe';
+    const plugin = 'src/custom/plugins/CoverageProbe';
+    f.write(source + '/.DS_Store', 'Finder metadata');
+    const initial = f.install(['--demo']);
+    assert.equal(initial.status, 0, initial.stderr);
+    assert.ok(!f.exists(plugin + '/.DS_Store'));
+    const revision = f.read(plugin + '/.magelens-demo');
+
+    fs.unlinkSync(f.file(source + '/.DS_Store'));
+    f.write(source + '/src/.DS_Store', 'new Finder metadata');
+    f.write(plugin + '/.DS_Store', 'local Finder metadata');
+    const repeat = f.install(['--playwright', '--demo']);
+    assert.equal(repeat.status, 0, repeat.stderr);
+    assert.equal(f.read(plugin + '/.magelens-demo'), revision);
+    assert.equal(f.read(plugin + '/.DS_Store'), 'local Finder metadata');
+    assert.ok(!f.exists(plugin + '/src/.DS_Store'));
+});
+
 test('demo ownership survives restoring src alone and switching runners, while protecting local edits', t => {
     const original = demoWorkspace(t);
     const plugin = 'src/custom/plugins/CoverageProbe';
