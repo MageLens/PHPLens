@@ -226,10 +226,43 @@ test('an existing project uses its locked version and rejects a conflicting sele
     }
 });
 
+test('adoption rejects linked cache paths before deleting or creating anything outside src', t => {
+    for (const relative of ['var', 'var/cache', 'config', 'config/packages/dev']) {
+        const f = workspace(t);
+        adoptProject(f);
+        const outside = path.join(f.root, 'outside');
+        const link = path.join(f.root, 'src', relative);
+        fs.mkdirSync(path.dirname(link), {recursive: true});
+        fs.mkdirSync(outside);
+        fs.symlinkSync(outside, link, 'dir');
+        const data = path.join(f.root, 'src/var/cache/dev_h0123');
+        fs.mkdirSync(data, {recursive: true});
+        fs.writeFileSync(path.join(data, 'keep'), 'saved');
+        const result = f.run(['--container-only'], {REDIS_UNAVAILABLE: 'yes'});
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /Expected a directory inside src/);
+        assert.ok(f.exists('src/var/cache/dev_h0123/keep'));
+        assert.ok(!f.exists('src/config/packages/dev/zz-phplens'));
+        assert.ok(!f.exists('.env') && !f.exists('.runtime/workflow.lock'));
+    }
+});
+
+test('adoption refuses to hide existing project configuration behind the Redis mount', t => {
+    const f = workspace(t);
+    adoptProject(f);
+    const mount = 'src/config/packages/dev/zz-phplens';
+    fs.mkdirSync(path.join(f.root, mount), {recursive: true});
+    fs.writeFileSync(path.join(f.root, mount, 'project.yaml'), 'framework: {}');
+    const result = f.run(['shopware.test']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /zz-phplens must be empty/);
+    assert.ok(f.exists(mount + '/project.yaml') && !f.exists('.env'));
+});
+
 test('an unavailable Redis stops setup before Shopware commands run', t => {
     const f = workspace(t);
     adoptProject(f);
-    for (const cache of ['dev_h0123', 'prod_h0123']) fs.mkdirSync(path.join(f.root, 'src/var/cache', cache), {recursive: true});
+    for (const cache of ['dev_h0123', 'prod_h0123', 'dev_other']) fs.mkdirSync(path.join(f.root, 'src/var/cache', cache), {recursive: true});
     const result = f.run(['--container-only', 'shopware.test'], {REDIS_UNAVAILABLE: 'yes'});
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /Redis did not become ready/);
@@ -238,7 +271,7 @@ test('an unavailable Redis stops setup before Shopware commands run', t => {
     assert.doesNotMatch(calls, / (?:run|exec) /);
     assert.ok(f.exists('src/config/packages/dev/zz-phplens'));
     // A container compiled elsewhere would keep using the cache server it was built with.
-    assert.ok(!f.exists('src/var/cache/dev_h0123') && f.exists('src/var/cache/prod_h0123'));
+    assert.ok(!f.exists('src/var/cache/dev_h0123') && f.exists('src/var/cache/prod_h0123') && f.exists('src/var/cache/dev_other'));
     assert.ok(!f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
 });
 

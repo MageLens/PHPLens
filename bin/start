@@ -5,6 +5,7 @@
 
 source "$(dirname "$0")/common"
 [[ -f src/bin/console ]] || fail 'Run ./install.sh before ./bin/start.'
+check_cache_paths src
 # Docker would create a missing mount point as root.
 mkdir -p src/config/packages/dev/zz-phplens
 if [[ -f .runtime/coverage-profile ]]; then

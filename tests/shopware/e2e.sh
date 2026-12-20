@@ -33,7 +33,7 @@ for shop in fresh restored; do
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
 
-verify_cache() { ./bin/application-compose exec -T app php -d display_errors=stderr /tools/cache.php; }
+verify_cache() { ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/cache-pools.php"; }
 redis_keys() { ./bin/application-compose exec -T redis redis-cli -e -n "$1" --scan | sort; }
 
 configure_asset_specs() {
@@ -274,6 +274,8 @@ framework:
         pools:
             cache.object: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
             cache.http: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.double_submit: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.app_url_verification: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
             # Setup must not clear a project's own pool on its server.
             fixture.custom: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
 EOF

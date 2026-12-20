@@ -66,6 +66,10 @@ esac
     fs.writeFileSync(path.join(root, 'src/bin/console'), '');
     const started = start();
     assert.equal(started.status, 0, started.stderr);
+    fs.writeFileSync(path.join(root, 'src', mountDirectory, 'local.yaml'), 'framework: {}');
+    const conflict = start();
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /zz-phplens must be empty/);
 });
 
 test('other Redis servers are reported by location without their addresses or passwords', t => {
