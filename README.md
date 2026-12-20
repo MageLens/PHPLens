@@ -142,6 +142,10 @@ Application tests default to:
 
 Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
 
+Coverage excludes the specs discovered for both runners. Narrowing a glob from `src/**/*.e2e.js` to `src/assets/**/*.e2e.js` leaves neighboring application files in scope.
+
+Keep helpers and fixtures in `tests/` or a dedicated test folder. Folders named `__tests__`, `cypress`, `playwright`, `e2e`, `scenarios`, `specs`, `acceptance`, `fixtures` or `*-fixtures` within a source root are treated as test-only when they contain a matching spec. You can list helpers under `javascript.exclude` to document the reason for an exclusion. The configured files must exist within the selected JavaScript roots.
+
 For your own shop, create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
 
 ```json
@@ -157,7 +161,9 @@ For your own shop, create at least one application spec before running coverage.
 
 In this example Playwright uses the configured paths and Cypress keeps its defaults. Playwright scenarios import `test` and `expect` from the checkout's `playwright/support.cjs`, for example `../../../../playwright/support.cjs` from `src/tests/e2e/playwright/` and `../../../../../../../playwright/support.cjs` from `src/custom/plugins/<Plugin>/tests/e2e/playwright/`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
 
-Coverage includes project PHP and active local extensions; third-party source requires `vendorRoots`. Twig also includes application views, enabled local plugins and apps, and themes used or inherited by active storefronts. A parent or partial outside that scope can still render. JavaScript instrumentation covers standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the existing `javascript` settings in `coverage.config.json`.
+Coverage includes project PHP and active local extensions. Third-party source requires `vendorRoots`. Twig also includes application views, enabled local plugins and apps, and themes used or inherited by active storefronts. A parent or partial outside that scope can still render.
+
+JavaScript and TypeScript coverage includes standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. This includes files in `Setup/` and `tailwind/` subdirectories. Tests and generated assets are excluded. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the `javascript` settings in `coverage.config.json`.
 
 Open `https://<domain>:6080/` to watch the browser; set `RUNNER_VIEW_PORT` to choose a different free port. Reports are available at `https://<domain>/coverage/index.html` after successful collection, source verification and cleanup, and locally in `coverage/`. Nondefault HTTPS ports are included in the printed URL. Failed, skipped or interrupted suites do not publish a success report.
 
