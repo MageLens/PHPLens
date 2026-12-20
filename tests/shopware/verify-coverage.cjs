@@ -11,6 +11,10 @@ const assert = require('node:assert/strict');
 const directory = process.argv[2] || 'coverage';
 const read = file => JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
 const run = read('run.json');
+const results = read(run.runner + '-results.json');
+assert.equal(results.totalPassed, 8);
+assert.equal(results.totalTests, 8);
+assert.equal(new Set(results.tests.map(test => test.title)).size, 8, 'Each demo scenario must run exactly once');
 const summary = read('summary.json');
 assert.equal(summary.run, run.id);
 assert.equal(fs.readFileSync(path.join(directory, '.published'), 'utf8').trim(), run.id);
@@ -36,11 +40,38 @@ const lookup = suffix => {
     assert.ok(entry, `Missing original source: ${suffix}`);
     return entry[1];
 };
+if (['adopted', 'restored'].includes(process.argv[3])) {
+    const specs = runner => [
+        `src/assets/Setup/e2e/shopware.${runner}.e2e.js`,
+        `src/assets/tailwind/__tests__/twig-products.${runner}.e2e.js`
+    ];
+    assert.deepEqual(run.specs, specs(run.runner));
+    assert.deepEqual(run.testFiles, [...specs('cypress'), ...specs('playwright')].sort());
+    assert.ok(!Object.keys(js).some(file => file.endsWith('.e2e.js')), 'Browser specs entered application coverage');
+    const testOnly = file => /\/assets\/(?:Setup\/e2e|tailwind\/__tests__)\//.test(file);
+    assert.ok(!Object.keys(run.sources).some(testOnly), 'Test assets entered application fingerprints');
+    assert.ok(!Object.keys(js).some(testOnly), 'Test helpers entered JavaScript coverage');
+    assert.ok(read('javascript-summary.json').excluded.some(entry =>
+        entry.path === 'assets/Setup/e2e/helper.ts' && entry.reason === 'Browser helper'));
+    for (const file of ['/assets/Setup/unvisited.js', '/assets/tailwind/unvisited.ts']) {
+        const hits = Object.values(lookup(file).s);
+        assert.ok(hits.length > 0 && hits.every(hit => hit === 0), `Expected zero hits in ${file}`);
+    }
+}
 for (const suffix of ['/storefront/src/main.js', '/storefront/src/lazy.ts', '/administration/src/main.js']) {
     assert.ok(Object.values(lookup(suffix).s).some(hit => hit > 0), `No browser execution for ${suffix}`);
 }
 assert.ok(Object.values(lookup('/storefront/src/lazy.ts').s).some(hit => hit === 0));
 assert.ok(Object.values(lookup('/storefront/src/unvisited.js').s).every(hit => hit === 0));
+// The repeated run adds these modules to the shop that is later copied and restored.
+if (['fresh', 'adopted', 'restored'].includes(process.argv[3])) {
+    for (const folder of ['Setup', 'tailwind']) {
+        const prefix = '/storefront/src/' + folder + '/';
+        assert.ok(Object.values(lookup(prefix + 'feature.ts').s).some(hit => hit > 0), 'No browser execution in ' + folder);
+        const hits = Object.values(lookup(prefix + 'unvisited.js').s);
+        assert.ok(hits.length > 0 && hits.every(hit => hit === 0), 'Expected unvisited JavaScript in ' + folder);
+    }
+}
 assert.ok(Object.values(lookup('/storefront/src/warmup-only.js').s).every(hit => hit === 0), 'Warm-up JavaScript leaked into collection');
 const warmup = read(run.runner === 'cypress' ? 'warmup-diagnostics.json' : 'warmup-results.json');
 assert.ok(warmup.pages.some(page => page.javascriptFiles.some(file => file.endsWith('/storefront/src/warmup-only.js'))), 'The warm-up-only module did not execute during warm-up');

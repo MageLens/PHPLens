@@ -28,19 +28,16 @@
     "minimatch@>=7.0.0 <11.0.1": "11.0.5"
   },
   "nyc": {
+    "extension": [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"],
     "include": [
       "src/**/*.{js,mjs,cjs,ts,mts,cts}"
     ],
     "exclude": [
-      "**/*.cy.*",
-      "**/*.spec.*",
-      "**/tests/**",
-      "**/test/**",
-      "**/Test/**",
-      "**/Setup/**",
-      "**/node_modules/**",
-      "**/cypress/**",
-      "**/playwright/**"
+      "**/*.{cy,spec,test}.{js,mjs,cjs,ts,mts,cts}",
+      "**/*.d.{ts,mts,cts}",
+      "**/{test,tests,Test,Tests,node_modules,cypress,playwright}/**",
+      "**/{.git,dist,build,coverage,var}/**",
+      "**/Resources/public/{administration,storefront}/**"
     ],
     "report-dir": "coverage/js",
     "reporter": [

@@ -8,6 +8,10 @@ License: see LICENSE in the repository root.
 
 Docker with Compose 2.24.4 or newer, Bash, curl and tar are required. PHP, Shopware CLI, Composer and Node run in the application container.
 
+## Quick start
+
+### Docker Compose
+
 Run one of these commands in an empty directory. It downloads PHPLens and creates a Storefront and Administration using the latest stable Shopware 6.7 release. When it finishes, it shows the installed PHPLens version and the shop URLs.
 
 **Development** installs the latest code from `main`:
@@ -22,7 +26,29 @@ bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/b
 bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- shopware.test
 ```
 
-Both commands accept the `./install.sh` options below. Use `--version` to select the Shopware version. If the installer stops, fix the reported problem and rerun `./install.sh` in the same directory with the same domain and all original installer options, including `--version` and `--container-only` if used. Omit `--dev`, which only selects the PHPLens download.
+### Run the coverage demo
+
+To **install the demo** in an empty directory, add `--demo` to the development command.
+
+```bash
+bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- --dev --demo
+```
+
+From a checkout or an existing installation, run the following command in the directory containing `install.sh`.
+
+```bash
+./install.sh --demo
+```
+
+Use a disposable local shop with the default Shopware administrator login. The installer adds CoverageProbe, runs the sample tests and prints the coverage report URL. Cypress is the default. For Playwright, use `./install.sh --playwright --demo` or add `--playwright` before `--demo` in the bootstrap command.
+
+To rerun the demo, use `./bin/run-coverage` or `./bin/run-coverage --start` if services are stopped.
+
+Open the printed URL or `coverage/index.html`. Under **Coverage by report**, select **Twig lines** and open `probe-products.html.twig`. All three headings on lines 8, 10 and 12 should be covered. [See the Twig demo](docs/shopware-twig-coverage.md).
+
+### Installation options
+
+The bootstrap commands accept the `./install.sh` options below. Use `--version` to select the Shopware version. If the installer stops, fix the reported problem and rerun `./install.sh` in the same directory with the same domain and all original installer options, including `--version` and `--container-only` if used. Omit `--dev`, which only selects the PHPLens download.
 
 From an existing checkout, run the installer directly.
 
@@ -96,7 +122,7 @@ Pass a file path relative to `src/`. The command prints source units, block defi
 
 ## Run browser tests with coverage
 
-Installation provisions Cypress by default. Select Playwright with `./install.sh --runner=playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
+Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
 
 ```bash
 ./bin/run-coverage
@@ -111,25 +137,39 @@ The Twig report links each eligible template to its original source, with line a
 
 See the [Twig coverage demo](docs/shopware-twig-coverage.md) for the code, browser checks, and recorded line and block hits for each case.
 
-Application tests default to `src/tests/e2e/cypress/**/*.cy.{js,ts}` and `src/tests/e2e/playwright/**/*.spec.{js,ts}`. Repository `tests/` contains PHPLens tooling checks. Configure alternative project or extension suites in `coverage.config.json`; each runner entry replaces its default. Paths are relative to this checkout and must remain inside it.
+Application tests default to:
 
-Create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
+| Runner | Default locations |
+| --- | --- |
+| Cypress | `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
+| Playwright | `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
+
+`./bin/run-coverage` and both browser configurations use these defaults when `coverage.config.json`, its `tests` section or the selected runner's entry is missing. A runner's entry replaces its defaults. The root `tests/` directory is reserved for PHPLens tooling and is excluded from discovery.
+
+Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
+
+Coverage excludes the specs discovered for both runners. Narrowing a glob from `src/**/*.e2e.js` to `src/assets/**/*.e2e.js` leaves neighboring application files in scope.
+
+Keep helpers and fixtures in `tests/` or a dedicated test folder. Folders named `__tests__`, `cypress`, `playwright`, `e2e`, `scenarios`, `specs`, `acceptance`, `fixtures` or `*-fixtures` within a source root are treated as test-only when they contain a matching spec. You can list helpers under `javascript.exclude` to document the reason for an exclusion. The configured files must exist within the selected JavaScript roots.
+
+For your own shop, create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
 
 ```json
 {
   "tests": {
-    "cypress": ["src/tests/e2e/cypress/**/*.cy.{js,ts}"],
     "playwright": [
-      "src/tests/e2e/playwright/**/*.spec.{js,ts}",
-      "src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}"
+      "src/tests/acceptance/**/*.spec.{js,ts}",
+      "src/custom/plugins/*/tests/acceptance/**/*.spec.{js,ts}"
     ]
   }
 }
 ```
 
-Playwright scenarios under the default directory import `test` and `expect` from `../../../../playwright/support.cjs`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
+In this example Playwright uses the configured paths and Cypress keeps its defaults. Playwright scenarios import `test` and `expect` from the checkout's `playwright/support.cjs`, for example `../../../../playwright/support.cjs` from `src/tests/e2e/playwright/` and `../../../../../../../playwright/support.cjs` from `src/custom/plugins/<Plugin>/tests/e2e/playwright/`. Existing custom test fixtures can be wrapped with the exported `withCoverage(baseTest)`. Cypress scenarios use the configured root support file automatically. Retain application-specific helpers when integrating an existing suite.
 
-Coverage includes project PHP and active local extensions; third-party source requires `vendorRoots`. Twig also includes application views, enabled local plugins and apps, and themes used or inherited by active storefronts. A parent or partial outside that scope can still render. JavaScript instrumentation covers standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the existing `javascript` settings in `coverage.config.json`.
+Coverage includes project PHP and active local extensions. Third-party source requires `vendorRoots`. Twig also includes application views, enabled local plugins and apps, and themes used or inherited by active storefronts. A parent or partial outside that scope can still render.
+
+JavaScript and TypeScript coverage includes standalone source files under extension `Resources/app/storefront/src` and `Resources/app/administration/src`, plus project `assets/`. This includes files in `Setup/` and `tailwind/` subdirectories. Tests and generated assets are excluded. Eligible files that never execute remain uncovered. Configure exclusions and required JavaScript execution through the `javascript` settings in `coverage.config.json`.
 
 Open `https://<domain>:6080/` to watch the browser; set `RUNNER_VIEW_PORT` to choose a different free port. Reports are available at `https://<domain>/coverage/index.html` after successful collection, source verification and cleanup, and locally in `coverage/`. Nondefault HTTPS ports are included in the printed URL. Failed, skipped or interrupted suites do not publish a success report.
 

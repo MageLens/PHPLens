@@ -1,13 +1,20 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Checkout-relative so application and plugin tests under src/ stay eligible.
+const repositoryExcludes = ['tests/**', 'examples/shopware/**'];
+const exclude = ['**/node_modules/**', '.runtime/**', ...repositoryExcludes];
+
+// Used for a runner whose key is missing from the tests section of coverage.config.json.
 const defaults = {
-    cypress: ['src/tests/e2e/cypress/**/*.cy.{js,ts}'],
-    playwright: ['src/tests/e2e/playwright/**/*.spec.{js,ts}']
+    cypress: ['src/tests/e2e/cypress/**/*.cy.{js,ts}', 'src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}'],
+    playwright: ['src/tests/e2e/playwright/**/*.spec.{js,ts}', 'src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}']
 };
 
 class NoBrowserTestsError extends Error {}
@@ -48,12 +55,12 @@ function patterns(runner, config = configuration()) {
     return [...new Set(selected)];
 }
 
-function resolve(runner, {root = process.cwd(), config = configuration(root)} = {}) {
+function resolve(runner, {root = process.cwd(), config = configuration(root), allowEmpty = false} = {}) {
     const base = fs.realpathSync(root);
     const matches = new Set();
     const selected = patterns(runner, config);
     for (const pattern of selected) {
-        for (const file of fs.globSync(pattern, {cwd: root, exclude: ['**/node_modules/**', '.runtime/**']})) {
+        for (const file of fs.globSync(pattern, {cwd: root, exclude})) {
             const absolute = path.resolve(root, file);
             const real = fs.realpathSync(absolute);
             if (!real.startsWith(base + path.sep) || real !== path.join(base, file)) {
@@ -65,27 +72,31 @@ function resolve(runner, {root = process.cwd(), config = configuration(root)} = 
             matches.add(file.replaceAll(path.sep, '/'));
         }
     }
-    if (!matches.size) {
+    if (!matches.size && !allowEmpty) {
         throw new NoBrowserTestsError(`No ${runner} browser tests found. Searched: ${selected.join(', ')}\nAdd a spec at a matching path or update tests.${runner} in coverage.config.json.`);
     }
     return [...matches].sort();
 }
 
-function directories(config = configuration(), root = process.cwd()) {
-    const result = new Set();
-    for (const runner of Object.keys(defaults)) {
-        for (const pattern of patterns(runner, config)) {
-            const parts = pattern.split('/');
-            const recursive = parts.indexOf('**');
-            const directory = parts.slice(0, recursive < 0 ? -1 : recursive).join('/');
-            // A broad src/**/*.spec pattern must not exclude all application source.
-            if (!directory || directory === 'src') continue;
-            for (const file of fs.globSync(directory, {cwd: root})) {
-                if (fs.statSync(path.join(root, file)).isDirectory()) result.add(file.replaceAll(path.sep, '/'));
+function discover(runner, config = configuration()) {
+    const specs = resolve(runner, {config});
+    const testFiles = new Set(specs);
+    for (const other of Object.keys(defaults)) {
+        if (other === runner) continue;
+        for (const file of resolve(other, {config, allowEmpty: true})) testFiles.add(file);
+    }
+    // A glob's search prefix can be an application root. Only dedicated folders
+    // containing a spec exclude their entire subtree of helpers and fixtures.
+    const testDirectories = new Set();
+    for (const file of testFiles) {
+        for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) {
+            const name = path.posix.basename(dir);
+            if (Object.hasOwn(defaults, name) || /^(?:__tests__|e2e|scenarios|specs|acceptance|(?:.+-)?fixtures)$/.test(name)) {
+                testDirectories.add(dir);
             }
         }
     }
-    return [...result].sort();
+    return {specs, testFiles: [...testFiles].sort(), testDirectories};
 }
 
-module.exports = {configuration, patterns, resolve, directories, NoBrowserTestsError};
+module.exports = {configuration, patterns, resolve, discover, repositoryExcludes, NoBrowserTestsError};

@@ -25,15 +25,16 @@ test('warm-up rejects malformed lists and paths outside the application origin',
     }
 });
 
-test('coverage exclusions match whole directory names across file types and path separators', () => {
-    for (const file of ['Test/fixture.php', 'Setup/Patch/Data/Example.php',
-        'plugins/Acme/Blog/Test/Unit/example.js', 'plugins/Acme/Blog/Setup/example.html',
+test('Shopware coverage exclusions match whole directory names across file types and path separators', () => {
+    for (const file of ['Test/fixture.php', 'tests/fixture.php', 'Tests/fixture.js', 'test/helper.ts',
+        'plugins/Acme/Blog/Test/Unit/example.js', 'plugins/Acme/Blog/dist/example.js',
         'themes/Acme/Shop/Test/example.twig', 'plugins/Acme/Blog/node_modules/package/index.js',
-        'themes/Acme/Shop/tailwind/config.js', 'C:\\project\\src\\plugins\\Acme\\Blog\\Test\\fixture.php']) {
+        'assets/build/config.js', 'C:\\project\\src\\plugins\\Acme\\Blog\\Test\\fixture.php']) {
         assert.equal(isCoverageExcluded(file), true, file);
     }
     for (const file of ['plugins/Acme/Blog/Test.php', 'plugins/Acme/Blog/Setup.php',
-        'plugins/Acme/Blog/TestHelper/example.js', 'plugins/Acme/Blog/SetupTools/example.html']) {
+        'plugins/Acme/Blog/TestHelper/example.js', 'plugins/Acme/Blog/SetupTools/example.html',
+        'assets/Setup/feature.ts', 'assets/tailwind/feature.js', 'assets\\Setup\\feature.ts']) {
         assert.equal(isCoverageExcluded(file), false, file);
     }
 });

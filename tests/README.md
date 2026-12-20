@@ -22,7 +22,7 @@ All workflows run on a pull request when a maintainer applies the `run-ci` label
 
 | Workflow | Checks |
 | --- | --- |
-| **Checks** | Static syntax of every tracked script and actionlint; `npm run test:integration` with zero failed, cancelled, skipped and todo tests; PHP unit checks (`report-url.test.php`, `collection.test.php`); Compose project isolation; copyright and license notices |
+| **Checks** | Static syntax of every tracked script and actionlint; `npm run test:integration` with zero failed, cancelled, skipped and todo tests; PHP unit checks (`collection.test.php`); Compose project isolation; copyright and license notices |
 | **Shopware installer** | Fresh, adopted and restored shops, Storefront and authenticated Administration through Chrome for Testing, persistence after restart |
 | **Shopware coverage** | Both runners, coverage reports and their comparison, PHP report rules in the coverage image, runner recovery and the Cypress runner regressions |
 

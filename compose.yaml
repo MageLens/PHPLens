@@ -48,7 +48,6 @@ services:
       # Loaded after the project's own cache configuration.
       - ./docker/shopware/config:/var/www/html/config/packages/dev/zz-phplens:ro
       - ./docker/shopware:/tools:ro
-      - ./coverage.config.json:/coverage-config.json:ro
       - ./.runtime/caddy:/state
       - ./.runtime/composer:/cache
       - ./coverage:/reports:ro

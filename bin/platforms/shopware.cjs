@@ -7,9 +7,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const excluded = /(?:^|\/)(?:tests?|Test|Tests|node_modules|\.git|dist|build|coverage|var)\//;
-function excludedSource(file) {
-    return excluded.test(file) || /(?:^|\/)Resources\/public\/(?:administration|storefront)(?:\/|$)/.test(file)
+function testSource(file) {
+    return /(?:^|\/)(?:tests?|Test|Tests)\//.test(file);
+}
+
+function excludedSource(file, {includeTests = false} = {}) {
+    return (!includeTests && testSource(file)) || /(?:^|\/)(?:node_modules|\.git|dist|build|coverage|var)\//.test(file)
+        || /(?:^|\/)Resources\/public\/(?:administration|storefront)(?:\/|$)/.test(file)
         || /\.(?:cy|spec|test)\.[cm]?[jt]sx?$/.test(file);
 }
 
@@ -37,9 +41,9 @@ function project(metadata, source = 'src') {
     return {...metadata, roots, twigRoots};
 }
 
-function javascript(file) {
-    return !excludedSource(file) && !/\.d\.[cm]?ts$/.test(file) && /\.[cm]?[jt]s$/.test(file)
+function javascript(file, options) {
+    return !excludedSource(file, options) && !/\.d\.[cm]?ts$/.test(file) && /\.[cm]?[jt]s$/.test(file)
         && (file.startsWith('assets/') || /\/Resources\/app\/(?:storefront|administration)\/src\//.test('/' + file));
 }
 
-module.exports = {project, excludedSource, javascript};
+module.exports = {project, testSource, excludedSource, javascript};

@@ -33,7 +33,7 @@ HELP
         *) fail "Unknown option: $option. Use --help." ;;
     esac
 done
-[[ "$runner" == "$MAGELENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh --runner=NAME.'
+[[ "$runner" == "$MAGELENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.'
 preflight
 [[ -f .runtime/installed && -f .runtime/coverage-profile ]] || fail 'Run ./install.sh to install the coverage runtime and browser runner.'
 read -r schema selected fingerprint < .runtime/coverage-profile
@@ -115,8 +115,9 @@ if [[ -f .runtime/coverage-override-active || -f .runtime/hooks-active ]]; then
     override_active=0
 fi
 say 'Discovering active Shopware sources and preparing browser suites'
-dc exec -T app php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 /tools/project.php > .runtime/shopware-project.json
-# Native project metadata needs read-only access to the runner configuration.
+# A bind mount would create a directory when the optional configuration is absent.
+if [[ -e coverage.config.json ]]; then cat coverage.config.json; else printf '{}'; fi |
+    dc exec -T app php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 /tools/project.php > .runtime/shopware-project.json
 viewer_env=()
 [[ -z ${APPLICATION_DOMAIN:-} ]] || viewer_env+=(-e "APPLICATION_DOMAIN=$APPLICATION_DOMAIN")
 [[ -z ${RUNNER_VIEW_PORT:-} ]] || viewer_env+=(-e "RUNNER_VIEW_PORT=$RUNNER_VIEW_PORT")

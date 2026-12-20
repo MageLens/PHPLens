@@ -12,18 +12,28 @@ const suites = require('../test-suites.cjs');
 const adapter = require('../platforms/shopware.cjs');
 const {createJavascriptScope} = require('../javascript-scope.cjs');
 
-function inventory(roots, source = 'src', twigOnly = false) {
+function inventory(roots, {testDirectories, testAssets, exclude, twigOnly = false, source = 'src'}) {
     const output = {};
-    const testDirectories = suites.directories();
-    function visit(relative) {
-        if (adapter.excludedSource(relative + '/') || (twigOnly && (relative + '/').includes('/Resources/app/'))) return;
-        if (testDirectories.some(directory => `src/${relative}` === directory || `src/${relative}`.startsWith(directory + '/'))) return;
+    function visit(relative, testOnly = false) {
+        if (twigOnly && (testOnly || (relative + '/').includes('/Resources/app/'))) return;
+        // Only descend into normally ignored test trees along configured helper paths.
+        const includeTests = testOnly && exclude?.some(entry =>
+            typeof entry.path === 'string' && (entry.path === relative || entry.path.startsWith(relative + '/')));
+        if (adapter.excludedSource(relative + '/', {includeTests})) return;
         const file = path.join(source, relative);
         const stat = fs.lstatSync(file);
         if (stat.isSymbolicLink()) throw new Error(`Symlinked source is unsupported: ${file}`);
         if (stat.isDirectory()) {
-            for (const entry of fs.readdirSync(file).sort()) visit(`${relative}/${entry}`);
-        } else if (stat.isFile() && (!twigOnly || relative.endsWith('.twig'))) output[`src/${relative}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+            for (const entry of fs.readdirSync(file).sort()) {
+                const child = `${relative}/${entry}`;
+                visit(child, testOnly || testDirectories.has('src/' + child) || adapter.testSource(entry + '/'));
+            }
+        } else if (stat.isFile() && testOnly) {
+            // Validate helper exclusions without adding tests to the application fingerprints.
+            if (adapter.javascript(relative, {includeTests})) testAssets?.push('src/' + relative);
+        } else if (stat.isFile() && (!twigOnly || relative.endsWith('.twig'))) {
+            output[`src/${relative}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+        }
     }
     for (const root of roots) visit(root);
     return output;
@@ -64,11 +74,12 @@ function deploymentSources(source = 'src') {
 
 function prepare() {
     const runner = process.env.MAGELENS_RUNNER || 'cypress';
-    const specs = suites.resolve(runner);
     const config = suites.configuration();
+    const {specs, testFiles, testDirectories} = suites.discover(runner, config);
     const metadata = adapter.project(JSON.parse(fs.readFileSync('.runtime/shopware-project.json')));
-    const generalSources = inventory(metadata.roots);
-    const twigFiles = inventory(metadata.twigRoots, 'src', true);
+    const testAssets = [];
+    const generalSources = inventory(metadata.roots, {testDirectories, testAssets, exclude: config.javascript?.exclude});
+    const twigFiles = inventory(metadata.twigRoots, {testDirectories, twigOnly: true});
     const sources = {...generalSources, ...twigFiles};
     if (!Object.keys(sources).some(file => file.endsWith('.php'))) {
         throw new Error('No eligible PHP application source. Add local application code or configure vendorRoots in coverage.config.json.');
@@ -76,7 +87,7 @@ function prepare() {
     // Scope and source validation must finish before replacing previous evidence.
     const twigSources = Object.keys(twigFiles).sort().map(file => file.slice(4));
     const browserFiles = Object.keys(generalSources).filter(file => adapter.javascript(file.slice(4)));
-    const scope = createJavascriptScope(browserFiles, config.javascript || {});
+    const scope = createJavascriptScope([...browserFiles, ...testAssets], config.javascript || {}, [...testFiles, ...testAssets]);
     mirror('src', '.runtime/coverage-app');
     if (twigSources.length) {
         const packages = '.runtime/coverage-app/config/packages';
@@ -99,7 +110,7 @@ function prepare() {
         .map(file => ({path: file.slice(4), reason: 'Component/JSX source instrumentation is not supported; compiled template code is not measured.'}));
     for (const directory of ['coverage', '.nyc_output', 'cypress/screenshots', 'cypress/videos']) fs.rmSync(directory, {recursive: true, force: true});
     const run = {id: randomBytes(16).toString('hex'), platform: 'shopware', runner, startedAt: new Date().toISOString(),
-        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, specs, twigSources,
+        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, specs, testFiles, twigSources,
         deploymentSources: deploymentSources(),
         configHash: createHash('sha256').update(JSON.stringify(config)).digest('hex'),
         browser: {name: 'chrome-for-testing', version: process.env.CHROME_VERSION}};

@@ -4,11 +4,18 @@
 # License: see LICENSE in the repository root.
 
 source "$(dirname "$0")/common"
-usage='Usage: ./install.sh [--version 6.7.x.y] [--runner=cypress|playwright] [--container-only] [--project-name NAME] [--domain-id ID] [domain]'
+usage='Usage: ./install.sh [--version 6.7.x.y] [--playwright] [--demo] [--container-only] [--project-name NAME] [--domain-id ID] [domain]'
+demo=0
 requested_domain='' requested_project='' requested_version='' domain_id='' container_only=0
 while (( $# )); do
     case "$1" in
-        --help|-h) echo "$usage"; exit 0 ;;
+        --help|-h)
+            echo "$usage"
+            echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
+            echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
+            exit 0 ;;
+        --demo) demo=1 ;;
+        --playwright) MAGELENS_RUNNER=playwright ;;
         --container-only) container_only=1 ;;
         --runner=cypress|--runner=playwright) MAGELENS_RUNNER=${1#*=}; export MAGELENS_RUNNER ;;
         --project-name|--domain-id|--version)
@@ -44,12 +51,18 @@ lock_workflow
 resolve_compose_project "$requested_project"
 source_files=(src/*)
 
+demo_files() {
+    docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
+        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$MAGELENS_RUNNER" "$@"
+}
+if (( demo )); then demo_files --check; fi
+
 # The development image silences PHP errors by default. Send helper diagnostics
 # to stderr so state/version reads stay machine-readable.
 setup_php=(php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0)
 # The source preflight needs PHP but no host runtime, application services or network.
 validate_source() {
-    docker run --rm --network none -v "$1:/source:ro" -v "$ROOT/docker/shopware:/tools:ro" \
+    docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$1:/source:ro" -v "$ROOT/docker/shopware:/tools:ro" \
         "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/check-source.php /source
 }
 if (( ${#source_files[@]} )); then
@@ -60,11 +73,38 @@ else
     version=$requested_version
     if [[ -z "$version" ]]; then
         say 'Resolving the latest stable Shopware 6.7 release'
-        version=$(docker run --rm -v "$ROOT/docker/shopware:/tools:ro" \
+        version=$(docker run --rm --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT/docker/shopware:/tools:ro" \
             "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/latest-version.php) ||
             fail 'Could not resolve the latest stable Shopware 6.7 release. Check access to Packagist or pass an exact --version.'
     fi
 fi
+
+stage=''
+stop_demo_db=0
+cleanup_install() {
+    local status=$?
+    if (( stop_demo_db )); then (dc stop db) || status=1; fi
+    if [[ -n "$stage" ]]; then rm -rf -- "$stage" || status=1; fi
+    rmdir "$ROOT/.runtime/workflow.lock" || status=1
+    exit "$status"
+}
+trap cleanup_install EXIT
+
+# Check restored databases too, even if the checkout has no installation marker.
+# Mount only the helper, before Compose can create application bind mounts.
+check_demo_database() {
+    local volume running
+    volume=$(project_database_volume)
+    [[ -n "$volume" ]] || return 0
+    running=$(dc ps --status running -q db)
+    if [[ -z "$running" ]]; then
+        stop_demo_db=1
+        dc up -d --no-recreate --wait --wait-timeout 180 db
+    fi
+    docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" --user "$LOCAL_UID:$LOCAL_GID" \
+        -v "$ROOT/docker/shopware:/tools:ro" "$SHOPWARE_IMAGE" "${setup_php[@]}" /tools/database.php demo
+}
+if (( demo )); then check_demo_database; fi
 compose_settings
 touch .env
 source "$ROOT/bin/application-domain"
@@ -87,7 +127,6 @@ cli_version=$(docker run --rm --network none "$SHOPWARE_IMAGE" shopware-cli --ve
 
 if (( ! ${#source_files[@]} )); then
     stage=$(mktemp -d "$ROOT/.runtime/create.XXXXXX")
-    trap 'rm -rf -- "$stage"; rmdir "$ROOT/.runtime/workflow.lock"' EXIT
     say "Creating Shopware $version"
     docker run --rm --user "$LOCAL_UID:$LOCAL_GID" -e HOME=/tmp -e COMPOSER_HOME=/cache \
         -e DATABASE_URL=mysql://shopware:shopware@db:3306/shopware -e APP_URL="$SHOPWARE_ORIGIN" \
@@ -98,6 +137,8 @@ if (( ! ${#source_files[@]} )); then
     [[ "$scaffold_version" == "$version" ]] || fail "Requested Shopware $version, but the scaffold locked $scaffold_version."
     [[ ! -d src ]] || rmdir src
     mv "$stage/shopware" src
+    rmdir "$stage"
+    stage=''
 fi
 
 say "Preparing local Shopware $version"
@@ -113,6 +154,8 @@ dc stop app redis
 # Without debug mode Shopware keeps a compiled container when its configuration changes.
 rm -rf -- src/var/cache/dev_*
 dc up -d --wait --wait-timeout 180 db
+# Normal installation now owns the database started for the demo check.
+stop_demo_db=0
 dc up -d --wait --wait-timeout 60 redis || fail 'Redis did not become ready. Inspect ./bin/application-compose logs redis.'
 run_app() { dc run --rm -T --no-deps app "$@"; }
 run_composer() {
@@ -136,6 +179,14 @@ case "$state" in
     *) fail 'Unexpected local database state.' ;;
 esac
 run_app "${setup_php[@]}" /tools/database.php domains "$(printf '%s' "$domain_id" | tr A-F a-f)"
+if (( demo )); then
+    say 'Installing the CoverageProbe demo'
+    demo_files
+    run_app php bin/console plugin:refresh --no-interaction
+    run_app php bin/console plugin:install --activate CoverageProbe --no-interaction
+    run_app shopware-cli project storefront-build --no-interaction
+    run_app shopware-cli project admin-build --no-interaction
+fi
 run_app php bin/console assets:install --no-interaction
 run_app php bin/console theme:compile --sync --no-interaction
 run_app php bin/console cache:clear --no-interaction
@@ -155,4 +206,10 @@ mv .runtime/installed.tmp .runtime/installed
 printf 'Storefront  %s/\nAdministration  %s/admin\n' "$SHOPWARE_ORIGIN" "$SHOPWARE_ORIGIN"
 if [[ $state == empty ]]; then
     printf 'Username  admin\nPassword  shopware\n'
+fi
+if (( demo )); then
+    # Hand off to the same locked workflow used for subsequent runs.
+    rmdir "$ROOT/.runtime/workflow.lock"
+    trap - EXIT
+    exec "$ROOT/bin/run-coverage"
 fi
