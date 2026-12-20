@@ -15,7 +15,7 @@ module.exports = defineConfig({
     viewportHeight: 900,
     defaultCommandTimeout: 15000,
     requestTimeout: 15000,
-    expose: {platform: process.env.PHPLENS_PLATFORM || 'shopware', hyvaCsp: process.env.MAGELENS_THEME === 'hyva', coverageRun: process.env.COVERAGE_RUN, codeCoverage: {expectFrontendCoverageOnly: true}},
+    expose: {platform: process.env.PHPLENS_PLATFORM || 'shopware', coverageRun: process.env.COVERAGE_RUN, codeCoverage: {expectFrontendCoverageOnly: true}},
     e2e: {
         baseUrl: process.env.CYPRESS_BASE_URL || 'https://shopware.test',
         specPattern: specPatterns(),

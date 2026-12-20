@@ -4,26 +4,27 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "55a84ed134282d04d19ef39d30fa3c04",
+    "content-hash": "e3b0d3d8a363e3dfde507f44d99a771e",
     "packages": [
         {
             "name": "magelens/twig-code-coverage",
-            "version": "dev-issue-11-template-references",
+            "version": "dev-main",
             "source": {
                 "type": "git",
                 "url": "https://github.com/MageLens/TwigCodeCoverage.git",
-                "reference": "8fabe12ebce204ed5e920fc34bd6d1e1ae23b9a4"
+                "reference": "b0d5a9e8fb97ddb42ab6e7dd48fa133e99b52cc2"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/MageLens/TwigCodeCoverage/zipball/8fabe12ebce204ed5e920fc34bd6d1e1ae23b9a4",
-                "reference": "8fabe12ebce204ed5e920fc34bd6d1e1ae23b9a4",
+                "url": "https://api.github.com/repos/MageLens/TwigCodeCoverage/zipball/b0d5a9e8fb97ddb42ab6e7dd48fa133e99b52cc2",
+                "reference": "b0d5a9e8fb97ddb42ab6e7dd48fa133e99b52cc2",
                 "shasum": ""
             },
             "require": {
                 "php": ">=8.2",
                 "twig/twig": "^3.28"
             },
+            "default-branch": true,
             "type": "library",
             "autoload": {
                 "psr-4": {
@@ -37,10 +38,10 @@
             },
             "description": "Source mapping for Twig template coverage",
             "support": {
-                "source": "https://github.com/MageLens/TwigCodeCoverage/tree/issue-11-template-references",
+                "source": "https://github.com/MageLens/TwigCodeCoverage/tree/main",
                 "issues": "https://github.com/MageLens/TwigCodeCoverage/issues"
             },
-            "time": "2026-12-02T20:12:23+00:00"
+            "time": "2026-12-02T20:18:46+00:00"
         },
         {
             "name": "symfony/deprecation-contracts",

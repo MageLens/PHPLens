@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -65,7 +65,12 @@ coverage_dc() {
 }
 
 coverage_fingerprint() {
-    cksum dependencies.yaml package.json package-lock.json compose.coverage.yaml docker/shopware/coverage.Dockerfile docker/shopware/coverage.ini docker/php/composer.json docker/php/composer.lock docker/runner/Dockerfile docker/runner/*.sh docker/runner/*.cjs docker/runner/cypress-source/* | cksum | awk '{print $1 "-" $2}'
+    cksum dependencies.yaml package.json package-lock.json compose.coverage.yaml \
+        docker/shopware/coverage.Dockerfile docker/shopware/coverage.ini \
+        docker/shopware/twig-parser/composer.json docker/shopware/twig-parser/composer.lock \
+        docker/php/composer.json docker/php/composer.lock \
+        docker/runner/Dockerfile docker/runner/*.sh docker/runner/*.cjs docker/runner/cypress-source/* \
+        | cksum | awk '{print $1 "-" $2}'
 }
 
 say() { printf '\n==> %s\n' "$*"; }
