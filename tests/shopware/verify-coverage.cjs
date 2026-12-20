@@ -35,18 +35,24 @@ for (const marker of ["return new Response('This endpoint must remain uncovered'
     assert.equal(controller[line], 0, `Unvisited/warm-up PHP leaked into line ${line}`);
 }
 const js = read('js/coverage-final.json');
-if (['adopted', 'restored'].includes(process.argv[3])) {
-    assert.deepEqual(run.specs, [
-        `src/assets/Setup/scenarios/shopware.${run.runner}.e2e.js`,
-        `src/assets/tailwind/scenarios/twig-products.${run.runner}.e2e.js`
-    ]);
-    assert.ok(!Object.keys(js).some(file => file.endsWith('.e2e.js')), 'Browser specs entered application coverage');
-}
 const lookup = suffix => {
     const entry = Object.entries(js).find(([file]) => file.endsWith(suffix));
     assert.ok(entry, `Missing original source: ${suffix}`);
     return entry[1];
 };
+if (['adopted', 'restored'].includes(process.argv[3])) {
+    const specs = runner => [
+        `src/assets/Setup/scenarios/shopware.${runner}.e2e.js`,
+        `src/assets/tailwind/scenarios/twig-products.${runner}.e2e.js`
+    ];
+    assert.deepEqual(run.specs, specs(run.runner));
+    assert.deepEqual(run.testFiles, [...specs('cypress'), ...specs('playwright')].sort());
+    assert.ok(!Object.keys(js).some(file => file.endsWith('.e2e.js')), 'Browser specs entered application coverage');
+    for (const file of ['/assets/Setup/unvisited.js', '/assets/tailwind/unvisited.ts']) {
+        const hits = Object.values(lookup(file).s);
+        assert.ok(hits.length > 0 && hits.every(hit => hit === 0), `Expected zero hits in ${file}`);
+    }
+}
 for (const suffix of ['/storefront/src/main.js', '/storefront/src/lazy.ts', '/administration/src/main.js']) {
     assert.ok(Object.values(lookup(suffix).s).some(hit => hit > 0), `No browser execution for ${suffix}`);
 }

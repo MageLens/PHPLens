@@ -361,6 +361,10 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     assert.deepEqual(twigSummary.blocks[twig][block], {name: '<probe>', line: 1, column: 1, covered: 1});
     const report = f.execute('bin/finalize.cjs');
     assert.equal(report.status, 0, report.stderr);
+    const inactiveSpec = runner === 'cypress' ? 'src/tests/e2e/playwright/added.spec.js' : 'src/tests/e2e/cypress/added.cy.js';
+    f.write(inactiveSpec, '');
+    assert.match(f.execute('bin/finalize.cjs').stderr, /Test exclusions changed during the run/);
+    fs.unlinkSync(path.join(f.root, inactiveSpec));
     assert.ok(fs.existsSync(path.join(f.root, 'coverage/php-code-coverage.LICENSE')));
     const publishedPage = (file, style) => {
         const html = fs.readFileSync(path.join(f.root, 'coverage', file), 'utf8');
@@ -453,6 +457,105 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: broad custom sp
     }
 });
 
+for (const runner of ['cypress', 'playwright']) {
+    const other = runner === 'cypress' ? 'playwright' : 'cypress';
+    const input = runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json';
+
+    test(`${runner}: equivalent spec globs preserve application inventories and hits`, t => {
+        const broad = name => [`src/**/*.${name}.e2e.js`];
+        const narrow = name => [`src/assets/**/*.${name}.e2e.js`];
+        const exact = name => [`src/assets/Setup/cart.${name}.e2e.js`, `src/assets/tailwind/shop.${name}.e2e.js`];
+        const overlap = name => [...broad(name), ...narrow(name), ...exact(name)];
+        const visited = ['Setup/feature.ts', 'tailwind/feature.js'];
+        const unvisited = ['Setup/unvisited.js', 'tailwind/unvisited.ts'];
+        const f = prepared(t, runner, fixture => {
+            fixture.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['assets', 'src'], twigRoots: ['assets']});
+            fixture.write('src/src/Probe.php', '<?php');
+            fixture.write('src/assets/Setup/Live.php', '<?php function live() {}');
+            fixture.write('src/assets/tailwind/live.twig', '{{ title }}');
+            fixture.write('src/assets/' + visited[0], 'function choose(active) { return active ? 1 : 0; } choose(true);');
+            fixture.write('src/assets/' + visited[1], 'globalThis.seen = true;');
+            for (const file of unvisited) fixture.write('src/assets/' + file, 'function unused(x) { return x ? 1 : 0; }');
+            for (const file of [...exact(runner), ...exact(other)]) fixture.write(file, 'runTest();');
+            fixture.write('coverage.config.json', {tests: {[runner]: broad(runner), [other]: broad(other)}});
+        });
+        const absolute = file => path.join(f.root, 'src/assets', file);
+        const paths = [...visited, ...unvisited].map(absolute).sort();
+        let reference;
+        for (const [active, inactive] of [[broad, broad], [narrow, narrow], [overlap, exact], [exact, broad], [broad, exact]]) {
+            const tests = {[runner]: active(runner), [other]: inactive(other)};
+            if (reference) {
+                f.write('coverage.config.json', {tests});
+                const preparation = f.execute('bin/coverage/prepare.cjs');
+                assert.equal(preparation.status, 0, preparation.stderr);
+            }
+            const run = f.read('coverage/run.json');
+            assert.deepEqual(run.specs, exact(runner));
+            assert.deepEqual(run.testFiles, [...exact(runner), ...exact(other)].sort());
+            const sandbox = {__coverage__: {}};
+            for (const file of visited) {
+                vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app/assets', file), 'utf8'), sandbox);
+            }
+            f.write(input, sandbox.__coverage__);
+            const report = f.execute('bin/report-browser.cjs');
+            assert.equal(report.status, 0, report.stderr);
+            const summary = f.read('coverage/js/coverage-summary.json');
+            const js = f.read('coverage/js/coverage-final.json');
+            const baseline = f.read('.runtime/js-baseline.json');
+            const label = JSON.stringify(tests);
+            for (const [metric, expected] of [['statements', [3, 5]], ['functions', [1, 3]], ['branches', [1, 6]]]) {
+                const {covered, total} = summary.total[metric];
+                assert.deepEqual([covered, total], expected, label);
+            }
+            assert.deepEqual(Object.keys(js).sort(), paths);
+            assert.deepEqual(Object.keys(baseline).sort(), paths);
+            assert.ok(Object.hasOwn(run.sources, 'src/assets/Setup/Live.php'));
+            assert.deepEqual(run.twigSources, ['assets/tailwind/live.twig']);
+            for (const file of visited) assert.ok(Object.values(js[absolute(file)].s).some(hit => hit > 0));
+            for (const file of unvisited) assert.deepEqual(js[absolute(file)].s, {'0': 0});
+            const outcome = {sources: run.sources, baseline, js, summary};
+            if (!reference) reference = outcome;
+            else assert.deepEqual(outcome, reference, label);
+        }
+        fs.symlinkSync('feature.ts', path.join(f.root, 'src/assets/Setup/linked.ts'));
+        assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Symlinked source is unsupported/);
+    });
+
+    test(`${runner}: stale counters for discovered specs outside application sources are discarded`, t => {
+        const directory = 'src/assets/Setup/scenarios';
+        const spec = name => `${directory}/cart.${name}.e2e.js`;
+        const f = prepared(t, runner, fixture => {
+            const roots = ['custom/plugins/Probe', 'assets'];
+            fixture.write('.runtime/shopware-project.json', {platform: 'shopware', roots, twigRoots: roots});
+            fixture.write('coverage.config.json', {tests: {[runner]: [`${directory}/*.${runner}.e2e.js`], [other]: [spec(other)]}});
+            for (const name of [runner, other]) fixture.write(spec(name), 'runTest();');
+            for (const file of ['helper.js', 'fixtures/seed.ts', 'Fixture.php', 'fixture.twig']) fixture.write(directory + '/' + file, '');
+        });
+        const run = f.read('coverage/run.json');
+        assert.deepEqual(run.specs, [spec(runner)]);
+        assert.deepEqual(run.testFiles, [spec(runner), spec(other)].sort());
+        assert.ok(!Object.keys(run.sources).some(file => file.startsWith(directory + '/')));
+        assert.ok(!run.twigSources.includes('assets/Setup/scenarios/fixture.twig'));
+        const {original, counters} = browserCounters(f);
+        const record = file => ({...counters[original], path: path.join(f.root, file)});
+        for (const name of [runner, other]) {
+            const stale = record(spec(name));
+            counters[stale.path] = stale;
+        }
+        f.write(input, counters);
+        const report = f.execute('bin/report-browser.cjs');
+        assert.equal(report.status, 0, report.stderr);
+        const js = f.read('coverage/js/coverage-final.json');
+        assert.deepEqual(Object.keys(js).sort(), Object.keys(f.read('.runtime/js-baseline.json')).sort());
+        assert.deepEqual(js[original].s, {...counters[original].s});
+        const unexpected = record(directory + '/unknown.e2e.js');
+        f.write(input, {...counters, [unexpected.path]: unexpected});
+        assert.match(f.execute('bin/report-browser.cjs').stderr, /Browser coverage outside the discovered scope/);
+        f.write(input, {...counters, [original]: {...counters[original], statementMap: {}}});
+        assert.match(f.execute('bin/report-browser.cjs').stderr, /instrumentation is stale/);
+    });
+}
+
 test('explicit exclusions for existing runner helpers are validated before filtering', t => {
     const exclude = ['assets/cypress/helpers.ts', 'assets/playwright/helpers.ts'].map(path => ({path, reason: 'Browser helpers'}));
     const f = prepared(t, 'cypress', fixture => {
@@ -463,6 +566,20 @@ test('explicit exclusions for existing runner helpers are validated before filte
     assert.deepEqual(f.read('coverage/javascript-scope.json').excluded, exclude);
     const baseline = f.read('.runtime/js-baseline.json');
     for (const entry of exclude) assert.ok(!Object.hasOwn(baseline, path.join(f.root, 'src', entry.path)));
+    const tests = {};
+    for (const runner of ['cypress', 'playwright']) {
+        const directory = 'src/assets/' + runner;
+        const spec = runner === 'cypress' ? 'shop.cy.js' : 'shop.spec.ts';
+        tests[runner] = [directory + '/' + spec];
+        f.write(directory + '/' + spec, '');
+        f.write(directory + '/fixtures/seed.php', '<?php');
+        f.write(directory + '/helper.twig', '');
+    }
+    f.write('coverage.config.json', {tests, javascript: {exclude}});
+    const result = f.execute('bin/coverage/prepare.cjs');
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(f.read('coverage/javascript-scope.json').excluded, exclude);
+    assert.ok(!Object.keys(f.read('coverage/run.json').sources).some(file => /(?:seed.php|helper.twig)$/.test(file)));
     fs.unlinkSync(path.join(f.root, 'src', exclude[0].path));
     assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Configured JS asset is missing from the selected scope: assets\/cypress\/helpers.ts/);
 });

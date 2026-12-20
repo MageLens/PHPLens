@@ -33,6 +33,15 @@ for shop in fresh restored; do
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
 
+configure_asset_specs() {
+    node -e '
+        const config = require("./coverage.config.json");
+        const root = process.argv[1];
+        config.tests = {cypress: [root + "/**/*.cypress.e2e.js"], playwright: [root + "/**/*.playwright.e2e.js"]};
+        require("node:fs").writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
+    ' "$1"
+}
+
 qualify_coverage() {
     local label=$1
     shift
@@ -260,15 +269,13 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/shopware-cli project admin-build --no-interaction
     # Both suites live alongside application assets. Each runner executes only its own specs.
     mkdir -p src/assets/{Setup,tailwind}/scenarios
+    cp "$storefront/unvisited.js" src/assets/Setup/unvisited.js
+    cp "$storefront/unvisited.js" src/assets/tailwind/unvisited.ts
     for suite in cypress playwright; do
         cp "examples/shopware/e2e/$suite/shopware.js" "src/assets/Setup/scenarios/shopware.$suite.e2e.js"
         cp "examples/shopware/e2e/$suite/twig-products.js" "src/assets/tailwind/scenarios/twig-products.$suite.e2e.js"
     done
-    node -e '
-        const config = require("./coverage.config.json");
-        config.tests = {cypress: ["src/**/*.cypress.e2e.js"], playwright: ["src/**/*.playwright.e2e.js"]};
-        require("node:fs").writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
-    '
+    configure_asset_specs src
     qualify_coverage adopted --refresh-assets
 fi
 ./bin/application-compose stop app
@@ -288,6 +295,7 @@ verify_twig_parser
 [[ $(sql -e "SELECT COUNT(*) FROM sales_channel_domain WHERE url IN ('https://ci-shop.test:18443','https://restore-shop.test:18444')") == 2 ]]
 SHOPWARE_ORIGIN=https://restore-shop.test:18444 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
+    configure_asset_specs src/assets
     qualify_coverage restored --refresh-assets
 else
     # Give the disposable fixture's other administrator the default username.

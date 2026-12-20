@@ -78,21 +78,25 @@ function resolve(runner, {root = process.cwd(), config = configuration(root), al
     return [...matches].sort();
 }
 
-function directories(config = configuration(), root = process.cwd()) {
-    const result = new Set();
-    for (const runner of Object.keys(defaults)) {
-        for (const pattern of patterns(runner, config)) {
-            const parts = pattern.split('/');
-            const recursive = parts.indexOf('**');
-            const directory = parts.slice(0, recursive < 0 ? -1 : recursive).join('/');
-            // A broad src/**/*.spec pattern must not exclude all application source.
-            if (!directory || directory === 'src') continue;
-            for (const file of fs.globSync(directory, {cwd: root, exclude})) {
-                if (fs.statSync(path.join(root, file)).isDirectory()) result.add(file.replaceAll(path.sep, '/'));
+function discover(runner, config = configuration()) {
+    const specs = resolve(runner, {config});
+    const testFiles = new Set(specs);
+    for (const other of Object.keys(defaults)) {
+        if (other === runner) continue;
+        for (const file of resolve(other, {config, allowEmpty: true})) testFiles.add(file);
+    }
+    // A glob's search prefix can be an application root. Only dedicated folders
+    // containing a spec exclude their entire subtree of helpers and fixtures.
+    const testDirectories = new Set();
+    for (const file of testFiles) {
+        for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) {
+            const name = path.posix.basename(dir);
+            if (Object.hasOwn(defaults, name) || /^(?:e2e|scenarios|specs|acceptance|(?:.+-)?fixtures)$/.test(name)) {
+                testDirectories.add(dir);
             }
         }
     }
-    return [...result].sort();
+    return {specs, testFiles: [...testFiles].sort(), testDirectories};
 }
 
-module.exports = {configuration, patterns, resolve, directories, repositoryExcludes, NoBrowserTestsError};
+module.exports = {configuration, patterns, resolve, discover, repositoryExcludes, NoBrowserTestsError};

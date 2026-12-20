@@ -10,20 +10,27 @@ const {createHash, randomBytes} = require('node:crypto');
 const {createInstrumenter} = require('istanbul-lib-instrument');
 const suites = require('../test-suites.cjs');
 const adapter = require('../platforms/shopware.cjs');
+const {isCoverageExcluded} = require('../project.cjs');
 const {createJavascriptScope} = require('../javascript-scope.cjs');
 
-function inventory(roots, source = 'src', twigOnly = false) {
+function inventory(roots, {testDirectories, twigOnly = false, source = 'src'}) {
     const output = {};
-    const testDirectories = suites.directories();
-    function visit(relative) {
+    function visit(relative, testOnly = false) {
+        if (testOnly && twigOnly) return;
         if (adapter.excludedSource(relative + '/') || (twigOnly && (relative + '/').includes('/Resources/app/'))) return;
-        if (testDirectories.some(directory => `src/${relative}` === directory || `src/${relative}`.startsWith(directory + '/'))) return;
         const file = path.join(source, relative);
         const stat = fs.lstatSync(file);
         if (stat.isSymbolicLink()) throw new Error(`Symlinked source is unsupported: ${file}`);
         if (stat.isDirectory()) {
-            for (const entry of fs.readdirSync(file).sort()) visit(`${relative}/${entry}`);
-        } else if (stat.isFile() && (!twigOnly || relative.endsWith('.twig'))) output[`src/${relative}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+            for (const entry of fs.readdirSync(file).sort()) {
+                const child = `${relative}/${entry}`;
+                visit(child, testOnly || testDirectories.has('src/' + child));
+            }
+        } else if (stat.isFile() && (!twigOnly || relative.endsWith('.twig'))) {
+            // Runner helpers need to reach javascript.exclude validation before filtering.
+            if (testOnly && !(adapter.javascript(relative) && isCoverageExcluded(relative))) return;
+            output[`src/${relative}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+        }
     }
     for (const root of roots) visit(root);
     return output;
@@ -65,16 +72,10 @@ function deploymentSources(source = 'src') {
 function prepare() {
     const runner = process.env.MAGELENS_RUNNER || 'cypress';
     const config = suites.configuration();
-    const specs = suites.resolve(runner, {config});
-    // Broad globs can place specs next to application files. Only the active suite must be nonempty.
-    const testFiles = new Set(specs);
-    for (const other of Object.keys(config.tests || {})) {
-        if (other === runner) continue;
-        for (const file of suites.resolve(other, {config, allowEmpty: true})) testFiles.add(file);
-    }
+    const {specs, testFiles, testDirectories} = suites.discover(runner, config);
     const metadata = adapter.project(JSON.parse(fs.readFileSync('.runtime/shopware-project.json')));
-    const generalSources = inventory(metadata.roots);
-    const twigFiles = inventory(metadata.twigRoots, 'src', true);
+    const generalSources = inventory(metadata.roots, {testDirectories});
+    const twigFiles = inventory(metadata.twigRoots, {testDirectories, twigOnly: true});
     const sources = {...generalSources, ...twigFiles};
     if (!Object.keys(sources).some(file => file.endsWith('.php'))) {
         throw new Error('No eligible PHP application source. Add local application code or configure vendorRoots in coverage.config.json.');
@@ -105,7 +106,7 @@ function prepare() {
         .map(file => ({path: file.slice(4), reason: 'Component/JSX source instrumentation is not supported; compiled template code is not measured.'}));
     for (const directory of ['coverage', '.nyc_output', 'cypress/screenshots', 'cypress/videos']) fs.rmSync(directory, {recursive: true, force: true});
     const run = {id: randomBytes(16).toString('hex'), platform: 'shopware', runner, startedAt: new Date().toISOString(),
-        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, specs, twigSources,
+        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, specs, testFiles, twigSources,
         deploymentSources: deploymentSources(),
         configHash: createHash('sha256').update(JSON.stringify(config)).digest('hex'),
         browser: {name: 'chrome-for-testing', version: process.env.CHROME_VERSION}};
