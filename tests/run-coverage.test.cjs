@@ -7,33 +7,28 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const {spawnSync} = require('node:child_process');
+const {workspace} = require('./compose-workspace.cjs');
 
-function workflow(t, {runner = 'cypress', failure = '', config, args = [], interrupted = false, profile = true} = {}) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-workflow-'));
-    t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-    for (const name of ['bin', '.runtime', '.runtime/pcov', 'coverage']) fs.mkdirSync(path.join(root, name));
-    fs.copyFileSync(path.join(__dirname, '../bin/run-coverage'), path.join(root, 'bin/run-coverage'));
-    fs.writeFileSync(path.join(root, '.runtime/installed'), '6.7.16.1\n');
-    if (config) fs.writeFileSync(path.join(root, 'coverage.config.json'), JSON.stringify(config));
-    if (profile) fs.writeFileSync(path.join(root, '.runtime/coverage-profile'), `1 ${runner} current\n`);
-    fs.writeFileSync(path.join(root, 'coverage/.published'), 'old');
-    if (interrupted) for (const file of ['hooks-active', 'coverage-override-active']) fs.writeFileSync(path.join(root, '.runtime', file), '');
-    if (interrupted) fs.writeFileSync(path.join(root, '.runtime/pcov/theme-state.json'), '[]');
-    fs.writeFileSync(path.join(root, 'bin/common'), `
-set -euo pipefail
-ROOT=$PWD
+function coverageWorkspace(t, {runner = 'cypress', config, interrupted = false} = {}) {
+    const f = workspace(t);
+    const {root, write} = f;
+    for (const name of ['.runtime/pcov', 'coverage']) fs.mkdirSync(path.join(root, name));
+    write('.runtime/installed', '6.7.16.1\n');
+    write('.runtime/runner', `${runner}\n`);
+    if (config) write('coverage.config.json', JSON.stringify(config));
+    write('coverage/.published', 'old');
+    write('coverage/index.html', '<html>previous report</html>');
+    if (interrupted) {
+        write('.runtime/hooks-active', '');
+        write('.runtime/coverage-override-active', '');
+        write('.runtime/pcov/theme-state.json', '[]');
+    }
+    // Keep the real fingerprint, saved runner selection, preflight and workflow lock.
+    fs.appendFileSync(path.join(root, 'bin/common'), `
 SHOPWARE_ORIGIN=https://custom.test:18443
 APPLICATION_DOMAIN=custom.test
 RUNNER_VIEW_PORT=16081
-MAGELENS_RUNNER=${runner}
-preflight() { :; }
-coverage_fingerprint() { echo current; }
-say() { printf '%s\\n' "$*"; }
-fail() { echo "$*" >&2; exit 1; }
-lock_workflow() { mkdir .runtime/workflow.lock; }
 dc() { execute normal "$@"; }
 coverage_dc() { execute coverage "$@"; }
 execute() {
@@ -66,9 +61,20 @@ execute() {
     return 0
 }
 `);
-    const result = spawnSync('bash', ['bin/run-coverage', ...args], {cwd: root, encoding: 'utf8', env: {...process.env, TEST_FAILURE: failure}});
-    const calls = fs.existsSync(path.join(root, 'calls')) ? fs.readFileSync(path.join(root, 'calls'), 'utf8') : '';
-    const exists = file => fs.existsSync(path.join(root, file));
+    const installCoverage = () => {
+        const result = f.run('bin/install-coverage');
+        assert.equal(result.status, 0, result.stderr);
+        write('calls', '');
+    };
+    const runCoverage = (args = [], failure = '') => f.run('bin/run-coverage', args, {TEST_FAILURE: failure});
+    return {...f, installCoverage, runCoverage};
+}
+
+function workflow(t, {failure, args, profile = true, ...options} = {}) {
+    const {root, installCoverage, runCoverage, exists, read} = coverageWorkspace(t, options);
+    if (profile) installCoverage();
+    const result = runCoverage(args, failure);
+    const calls = exists('calls') ? read('calls') : '';
     assert.equal(exists('.runtime/workflow.lock'), false);
     assert.equal(exists('coverage/.active-run'), false);
     if (result.status) {
@@ -89,6 +95,36 @@ test('Shopware metadata uses the current coverage configuration or an empty obje
 });
 
 for (const runner of ['cypress', 'playwright']) {
+    for (const file of ['docker/shopware/twig-parser/composer.json', 'docker/shopware/twig-parser/composer.lock']) {
+        test(`${runner}: changing ${file} requires reinstall before touching reports or services`, t => {
+            const f = coverageWorkspace(t, {runner});
+            const previous = f.coverageFingerprint();
+            f.installCoverage();
+            assert.equal(f.read('.runtime/coverage-profile'), `1 ${runner} ${previous}\n`);
+
+            f.write(file, f.read(file) + '\n');
+            const updated = f.coverageFingerprint();
+            assert.notEqual(updated, previous);
+            const args = ['--start', '--refresh-assets', '--restart-php'];
+            const rejected = f.runCoverage(args);
+            assert.equal(rejected.status, 1, rejected.stderr);
+            assert.match(rejected.stderr, /Coverage tooling changed\. Rerun \.\/install\.sh with your saved runner selection\./);
+            assert.equal(f.read('calls'), '', 'No service commands, fixture hooks or asset builds');
+            assert.deepEqual(f.calls(), [], 'No direct Docker service commands');
+            assert.equal(f.exists('.runtime/workflow.lock'), false);
+            assert.equal(f.read('.runtime/coverage-profile'), `1 ${runner} ${previous}\n`);
+            assert.equal(f.read('coverage/index.html'), '<html>previous report</html>');
+            assert.equal(f.read('coverage/.published'), 'old');
+
+            f.installCoverage();
+            assert.equal(f.read('.runtime/coverage-profile'), `1 ${runner} ${updated}\n`);
+            const resumed = f.runCoverage(args);
+            assert.equal(resumed.status, 0, resumed.stderr);
+            assert.match(f.read('calls'), runner === 'cypress' ? /node bin\/run-browser\.cjs\n/ : /node bin\/run-playwright\.cjs\n/);
+            assert.equal(f.read('coverage/index.html'), '<html>current</html>\n');
+            assert.equal(f.read('coverage/.published'), '0123456789abcdef0123456789abcdef\n');
+        });
+    }
     test(`${runner}: publishes only after fixture cleanup and normal application restoration`, t => {
         const r = workflow(t, {runner});
         assert.equal(r.status, 0, r.stderr);

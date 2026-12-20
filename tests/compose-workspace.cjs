@@ -21,7 +21,7 @@ function workspace(t, content = '') {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-project-')));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     for (const file of ['install.sh', 'dependencies.yaml', 'bin/install', 'bin/common', 'bin/dependencies', 'bin/compose-project',
-        'bin/application-domain', 'bin/application-compose', 'bin/start', 'bin/runner', 'bin/run-coverage', ...tooling]) {
+        'bin/application-domain', 'bin/application-compose', 'bin/start', 'bin/runner', 'bin/install-coverage', 'bin/run-coverage', ...tooling]) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
     fs.mkdirSync(path.join(root, '.runtime'));
@@ -63,6 +63,11 @@ process.exit(Number(process.env.TEST_DOCKER_EXIT || 0));
     ], env);
     const install = (args = [], env = {}) => run('install.sh', ['--container-only', ...args], env);
     const calls = () => exists('calls.jsonl') ? read('calls.jsonl').trim().split('\n').filter(Boolean).map(JSON.parse) : [];
+    const coverageFingerprint = () => {
+        const result = run('-c', ['source bin/common; coverage_fingerprint']);
+        assert.equal(result.status, 0, result.stderr);
+        return result.stdout.trim();
+    };
     const installed = () => {
         for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
             fs.mkdirSync(path.dirname(path.join(root, 'src', file)), {recursive: true});
@@ -70,11 +75,9 @@ process.exit(Number(process.env.TEST_DOCKER_EXIT || 0));
         }
         write('.runtime/installed', '6.7.16.1\n');
         write('.runtime/compose-project-name', 'client-shop\n');
-        const fingerprint = run('-c', ['source bin/common; coverage_fingerprint']);
-        assert.equal(fingerprint.status, 0, fingerprint.stderr);
-        write('.runtime/coverage-profile', `1 cypress ${fingerprint.stdout.trim()}\n`);
+        write('.runtime/coverage-profile', `1 cypress ${coverageFingerprint()}\n`);
     };
-    return {root, run, read, write, exists, resolve, install, calls, installed};
+    return {root, run, read, write, exists, resolve, install, calls, installed, coverageFingerprint};
 }
 
 module.exports = {workspace};
