@@ -7,6 +7,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Checkout-relative so application and plugin tests under src/ stay eligible.
+const repositoryExcludes = ['tests/**', 'examples/shopware/**'];
+const exclude = ['**/node_modules/**', '.runtime/**', ...repositoryExcludes];
+
 // Used for a runner whose key is missing from the tests section of coverage.config.json.
 const defaults = {
     cypress: ['src/tests/e2e/cypress/**/*.cy.{js,ts}', 'src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}'],
@@ -56,7 +60,7 @@ function resolve(runner, {root = process.cwd(), config = configuration(root)} = 
     const matches = new Set();
     const selected = patterns(runner, config);
     for (const pattern of selected) {
-        for (const file of fs.globSync(pattern, {cwd: root, exclude: ['**/node_modules/**', '.runtime/**', 'tests/**']})) {
+        for (const file of fs.globSync(pattern, {cwd: root, exclude})) {
             const absolute = path.resolve(root, file);
             const real = fs.realpathSync(absolute);
             if (!real.startsWith(base + path.sep) || real !== path.join(base, file)) {
@@ -83,7 +87,7 @@ function directories(config = configuration(), root = process.cwd()) {
             const directory = parts.slice(0, recursive < 0 ? -1 : recursive).join('/');
             // A broad src/**/*.spec pattern must not exclude all application source.
             if (!directory || directory === 'src') continue;
-            for (const file of fs.globSync(directory, {cwd: root})) {
+            for (const file of fs.globSync(directory, {cwd: root, exclude})) {
                 if (fs.statSync(path.join(root, file)).isDirectory()) result.add(file.replaceAll(path.sep, '/'));
             }
         }
@@ -91,4 +95,4 @@ function directories(config = configuration(), root = process.cwd()) {
     return [...result].sort();
 }
 
-module.exports = {configuration, patterns, resolve, directories, NoBrowserTestsError};
+module.exports = {configuration, patterns, resolve, directories, repositoryExcludes, NoBrowserTestsError};

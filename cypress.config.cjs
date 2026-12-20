@@ -6,6 +6,7 @@
 
 const {defineConfig} = require('cypress');
 const {specPatterns} = require('./bin/project.cjs');
+const {repositoryExcludes} = require('./bin/test-suites.cjs');
 module.exports = defineConfig({
     video: false,
     modifyObstructiveCode: false,
@@ -18,7 +19,7 @@ module.exports = defineConfig({
     e2e: {
         baseUrl: process.env.CYPRESS_BASE_URL || 'https://shopware.test',
         specPattern: specPatterns(),
-        excludeSpecPattern: ['*.hot-update.js', 'tests/**'],
+        excludeSpecPattern: ['*.hot-update.js', ...repositoryExcludes],
         supportFile: 'cypress/support/e2e.js',
         setupNodeEvents(on, config) {
             if (config.expose.warmup) {

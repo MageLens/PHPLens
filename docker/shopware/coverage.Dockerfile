@@ -1,4 +1,4 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -21,6 +21,6 @@ RUN curl -fsSL --retry 4 "https://codeload.github.com/VitaliyBoyko/pcov/tar.gz/r
 WORKDIR /opt/report
 COPY docker/php/composer.json docker/php/composer.lock ./
 RUN composer install --no-dev --prefer-dist --no-interaction --no-progress
-COPY docker/shopware/coverage.ini /usr/local/etc/php/conf.d/zz-coverage.ini
+COPY --chmod=0644 docker/shopware/coverage.ini /usr/local/etc/php/conf.d/zz-coverage.ini
 RUN printf '[www]\nphp_admin_value[auto_prepend_file] = /application/docker/php/collect.php\n' > /usr/local/etc/php-fpm.d/zz-coverage.conf
 WORKDIR /var/www/html
