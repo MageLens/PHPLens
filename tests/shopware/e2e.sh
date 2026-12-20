@@ -163,10 +163,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     [[ -n "$runner_image" ]]
     bash "$root/tests/runner-container.sh" "$runner_image"
     if [[ "$MAGELENS_RUNNER" == cypress ]]; then
-        mkdir -p tests/fixtures
-        cp "$root/tests/cypress-regressions.cjs" tests/
-        cp -R "$root/tests/fixtures/cypress-runner" tests/fixtures/
-        ./bin/runner node tests/cypress-regressions.cjs
+        ./bin/runner node /opt/magelens/regressions/run.cjs
         mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER"
         cp coverage/cypress-runner-results.json "$root/shopware-reports/$MAGELENS_RUNNER/"
     fi

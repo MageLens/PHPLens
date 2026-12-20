@@ -69,7 +69,7 @@ coverage_fingerprint() {
         docker/shopware/coverage.Dockerfile docker/shopware/coverage.ini \
         docker/shopware/twig-parser/composer.json docker/shopware/twig-parser/composer.lock \
         docker/php/composer.json docker/php/composer.lock \
-        docker/runner/Dockerfile docker/runner/*.sh docker/runner/*.cjs docker/runner/cypress-source/* \
+        docker/shopware/runner.Dockerfile \
         | cksum | awk '{print $1 "-" $2}'
 }
 

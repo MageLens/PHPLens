@@ -52,9 +52,10 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-shopware}-runner-${MAGELENS_RUNNER:-cypress}
     build:
       context: .
-      dockerfile: docker/runner/Dockerfile
+      dockerfile: .runtime/core/browser-runner/v1/Dockerfile
       target: ${MAGELENS_RUNNER:-cypress}
       args:
+        RUNNER_BRAND: PHPLens
         RUNNER_IMAGE: ${RUNNER_IMAGE}
         PLAYWRIGHT_RUNNER_IMAGE: ${PLAYWRIGHT_RUNNER_IMAGE}
         CHROME_VERSION: ${CHROME_VERSION}
