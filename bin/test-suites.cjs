@@ -55,7 +55,7 @@ function patterns(runner, config = configuration()) {
     return [...new Set(selected)];
 }
 
-function resolve(runner, {root = process.cwd(), config = configuration(root)} = {}) {
+function resolve(runner, {root = process.cwd(), config = configuration(root), allowEmpty = false} = {}) {
     const base = fs.realpathSync(root);
     const matches = new Set();
     const selected = patterns(runner, config);
@@ -72,7 +72,7 @@ function resolve(runner, {root = process.cwd(), config = configuration(root)} = 
             matches.add(file.replaceAll(path.sep, '/'));
         }
     }
-    if (!matches.size) {
+    if (!matches.size && !allowEmpty) {
         throw new NoBrowserTestsError(`No ${runner} browser tests found. Searched: ${selected.join(', ')}\nAdd a spec at a matching path or update tests.${runner} in coverage.config.json.`);
     }
     return [...matches].sort();

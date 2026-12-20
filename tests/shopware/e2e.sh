@@ -258,6 +258,17 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/console plugin:install --activate CoverageProbe --no-interaction
     ./bin/shopware-cli project storefront-build --no-interaction
     ./bin/shopware-cli project admin-build --no-interaction
+    # Both suites live alongside application assets. Each runner executes only its own specs.
+    mkdir -p src/assets/{Setup,tailwind}/scenarios
+    for suite in cypress playwright; do
+        cp "examples/shopware/e2e/$suite/shopware.js" "src/assets/Setup/scenarios/shopware.$suite.e2e.js"
+        cp "examples/shopware/e2e/$suite/twig-products.js" "src/assets/tailwind/scenarios/twig-products.$suite.e2e.js"
+    done
+    node -e '
+        const config = require("./coverage.config.json");
+        config.tests = {cypress: ["src/**/*.cypress.e2e.js"], playwright: ["src/**/*.playwright.e2e.js"]};
+        require("node:fs").writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
+    '
     qualify_coverage adopted --refresh-assets
 fi
 ./bin/application-compose stop app

@@ -64,8 +64,14 @@ function deploymentSources(source = 'src') {
 
 function prepare() {
     const runner = process.env.MAGELENS_RUNNER || 'cypress';
-    const specs = suites.resolve(runner);
     const config = suites.configuration();
+    const specs = suites.resolve(runner, {config});
+    // Broad globs can place specs next to application files. Only the active suite must be nonempty.
+    const testFiles = new Set(specs);
+    for (const other of Object.keys(config.tests || {})) {
+        if (other === runner) continue;
+        for (const file of suites.resolve(other, {config, allowEmpty: true})) testFiles.add(file);
+    }
     const metadata = adapter.project(JSON.parse(fs.readFileSync('.runtime/shopware-project.json')));
     const generalSources = inventory(metadata.roots);
     const twigFiles = inventory(metadata.twigRoots, 'src', true);
@@ -76,7 +82,7 @@ function prepare() {
     // Scope and source validation must finish before replacing previous evidence.
     const twigSources = Object.keys(twigFiles).sort().map(file => file.slice(4));
     const browserFiles = Object.keys(generalSources).filter(file => adapter.javascript(file.slice(4)));
-    const scope = createJavascriptScope(browserFiles, config.javascript || {});
+    const scope = createJavascriptScope(browserFiles, config.javascript || {}, testFiles);
     mirror('src', '.runtime/coverage-app');
     if (twigSources.length) {
         const packages = '.runtime/coverage-app/config/packages';

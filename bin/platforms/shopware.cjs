@@ -9,10 +9,8 @@ const path = require('node:path');
 
 const excluded = /(?:^|\/)(?:tests?|Test|Tests|node_modules|\.git|dist|build|coverage|var)\//;
 function excludedSource(file) {
-    file = file.replaceAll('\\', '/');
     return excluded.test(file) || /(?:^|\/)Resources\/public\/(?:administration|storefront)(?:\/|$)/.test(file)
-        || /\.(?:cy|spec|test)\.[cm]?[jt]sx?$/.test(file)
-        || /(?:^|\/)(?:cypress|playwright)\/.*\.[cm]?[jt]sx?$/.test(file);
+        || /\.(?:cy|spec|test)\.[cm]?[jt]sx?$/.test(file);
 }
 
 function validateRoots(roots, source, allowed, label) {

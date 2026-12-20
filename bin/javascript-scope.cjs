@@ -7,7 +7,7 @@
 const path = require('node:path');
 const {isCoverageExcluded, readCoverageConfig} = require('./project.cjs');
 
-function createJavascriptScope(sourceFiles, config = readCoverageConfig().javascript || {}) {
+function createJavascriptScope(sourceFiles, config = readCoverageConfig().javascript || {}, testFiles = new Set()) {
     if (config.metric !== undefined && config.metric !== 'statements') throw new Error('JavaScript reporting uses statements so minified lines do not distort coverage');
     if (config.inline !== undefined) throw new Error('Remove javascript.inline: JavaScript coverage measures standalone files.');
     const files = sourceFiles.filter(file => /\.[cm]?[jt]s$/.test(file) && !/\.d\.[cm]?ts$/.test(file)).map(file =>
@@ -23,8 +23,8 @@ function createJavascriptScope(sourceFiles, config = readCoverageConfig().javasc
     }
     const included = [], excluded = [];
     for (const file of files) {
-        if (isCoverageExcluded(file)) excluded.push({path: file, reason: 'Test or generated source.'});
-        else if (exclusions.has(file)) excluded.push(exclusions.get(file));
+        if (exclusions.has(file)) excluded.push(exclusions.get(file));
+        else if (testFiles.has('src/' + file) || isCoverageExcluded(file)) excluded.push({path: file, reason: 'Test or generated source.'});
         else included.push({path: file, coveragePath: path.resolve('src', file), kind: 'standalone', group: libraries.has(file) ? 'libraries' : 'application'});
     }
     const includedPaths = new Set(included.map(entry => entry.path));

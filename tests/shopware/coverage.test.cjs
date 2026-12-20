@@ -424,15 +424,60 @@ function browserCounters(f) {
     return {original, counters: sandbox.__coverage__};
 }
 
+for (const runner of ['cypress', 'playwright']) test(`${runner}: broad custom spec patterns keep tests out of application coverage`, t => {
+    const other = runner === 'cypress' ? 'playwright' : 'cypress';
+    const specs = ['assets/Setup/cart.e2e.ts', 'assets/tailwind/shop.e2e.ts'];
+    const tests = [...specs, 'assets/Setup/cart.journey.js', 'assets/tailwind/shop.journey.js'];
+    const source = 'assets/Setup/feature.ts';
+    const f = prepared(t, runner, fixture => {
+        fixture.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['assets', 'src'], twigRoots: []});
+        fixture.write('src/src/Probe.php', '<?php');
+        fixture.write('coverage.config.json', {tests: {[runner]: ['src/**/*.e2e.ts'], [other]: ['src/**/*.journey.js']}});
+        for (const file of tests) fixture.write('src/' + file, 'runTest();');
+        fixture.write('src/' + source, 'globalThis.feature = true;');
+    });
+    assert.deepEqual(f.read('coverage/run.json').specs, specs.map(file => 'src/' + file));
+    const original = path.join(f.root, 'src', source);
+    const sandbox = {};
+    vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', source), 'utf8'), sandbox);
+    const input = runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json';
+    f.write(input, sandbox.__coverage__);
+    const report = f.execute('bin/report-browser.cjs');
+    assert.equal(report.status, 0, report.stderr);
+    const summary = f.read('coverage/js/coverage-summary.json');
+    assert.equal(summary.total.statements.pct, 100);
+    assert.deepEqual(Object.keys(summary).sort(), [original, 'total'].sort());
+    assert.deepEqual(Object.keys(f.read('.runtime/js-baseline.json')), [original]);
+    for (const file of tests) {
+        assert.equal(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', file), 'utf8'), 'runTest();');
+    }
+});
+
+test('explicit exclusions for existing runner helpers are validated before filtering', t => {
+    const exclude = ['assets/cypress/helpers.ts', 'assets/playwright/helpers.ts'].map(path => ({path, reason: 'Browser helpers'}));
+    const f = prepared(t, 'cypress', fixture => {
+        fixture.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['custom/plugins/Probe', 'assets'], twigRoots: []});
+        fixture.write('coverage.config.json', {javascript: {exclude}});
+        for (const {path} of exclude) fixture.write('src/' + path, 'helper();');
+    });
+    assert.deepEqual(f.read('coverage/javascript-scope.json').excluded, exclude);
+    const baseline = f.read('.runtime/js-baseline.json');
+    for (const entry of exclude) assert.ok(!Object.hasOwn(baseline, path.join(f.root, 'src', entry.path)));
+    fs.unlinkSync(path.join(f.root, 'src', exclude[0].path));
+    assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Configured JS asset is missing from the selected scope: assets\/cypress\/helpers.ts/);
+});
+
 test('Cypress NYC filters agree with Shopware source exclusions', () => {
     const NYC = require('nyc');
     const nyc = new NYC(require('../../package.json').nyc);
     const shopware = require('../../bin/platforms/shopware.cjs');
+    const {createJavascriptScope} = require('../../bin/javascript-scope.cjs');
     for (const file of ['Setup/feature.ts', 'tailwind/feature.js', 'Setup/feature.mts', 'tailwind/feature.cts',
         'Setup/feature.test.ts', 'tailwind/tests/helper.js', 'Setup/dist/generated.js', 'tailwind/build/output.ts',
         'Setup/playwright/support.ts', 'tailwind/cypress/support.js', 'tailwind/types.d.ts']) {
         const source = 'custom/plugins/Probe/src/Resources/app/storefront/src/' + file;
-        assert.equal(nyc.exclude.shouldInstrument(path.resolve('src', source)), shopware.javascript(source), file);
+        const scope = createJavascriptScope(shopware.javascript(source) ? ['src/' + source] : [], {});
+        assert.equal(nyc.exclude.shouldInstrument(path.resolve('src', source)), scope.included.length === 1, file);
     }
 });
 
