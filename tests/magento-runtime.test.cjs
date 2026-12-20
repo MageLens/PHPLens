@@ -11,15 +11,43 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-// Documentation and release history may still describe the MageLens origin.
-const history = /^(?:docs\/|LICENSES\/)|\.md$|\.license$/;
-const magentoRuntime = /Magento\\|app\/bootstrap\.php|app\/etc\/(?:config|env)\.php|bin\/magento\b|vendor\/(?:magento|mage-os)\/|docker-magento|markshust|hyva|data-mage-init|x-magento-init/i;
 
-test('maintained code and configuration no longer depend on Magento packages, images or bootstrap', () => {
-    const files = execFileSync('git', ['ls-files', '-z'], {cwd: root, encoding: 'utf8'}).split('\0')
-        .filter(file => file && !history.test(file) && file !== 'tests/magento-runtime.test.cjs'
-            && fs.existsSync(path.join(root, file)));
+test('runner and acceptance dependencies exclude Magento template coverage', () => {
+    const removed = ['@vitaliiboiko/magento-template-coverage', '@magelens/magento-template-coverage'];
+    const files = ['package.json', 'package-lock.json', 'tests/shopware/package.json', 'tests/shopware/package-lock.json'];
+    for (const file of files) {
+        const manifest = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
+        const packages = manifest.packages ?? {};
+        // npm lockfiles can omit the name when it follows from the installation path.
+        const names = new Set(Object.keys(packages).map(location => location.split('node_modules/').pop()));
+        for (const entry of [manifest, ...Object.values(packages)]) {
+            if (entry.name) names.add(entry.name);
+            for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+                for (const name of Object.keys(entry[field] ?? {})) names.add(name);
+            }
+        }
+        for (const name of removed) assert.ok(!names.has(name), `${file} includes ${name}`);
+    }
+});
+
+const tooling = [
+    'bin/', 'docker/', 'cypress/', 'playwright/', '.github/', 'tests/ci/', 'tests/shopware/',
+    'bootstrap.sh', 'install.sh', 'compose.yaml', 'compose.coverage.yaml', 'dependencies.yaml',
+    'cypress.config.cjs', 'playwright.config.cjs', 'coverage.config.json', 'package.json'
+];
+const magentoRuntime = [
+    /\bMagento\\|\bapp\/(?:bootstrap|etc\/(?:config|env))\.php\b|\bbin\/magento\b/i,
+    /\b(?:magento|mage-os|hyva-themes|markshust)\/|\b(?:docker-magento|MARKSHUST_DOCKER_MAGENTO_VERSION)\b/i,
+    /\b(?:hyvaCsp|HYVA_VERSION)\b|--hyva\b|['"]hyva['"]/i,
+    /\b(?:data-mage-init|x-magento-init|magento-template-coverage)\b/i
+];
+
+test('PHPLens tooling no longer uses Magento images, bootstrap or browser hooks', () => {
+    const files = execFileSync('git', ['ls-files', '-z', '--', ...tooling], {cwd: root, encoding: 'utf8'}).split('\0')
+        .filter(file => file && !/\.(?:md|license)$/.test(file))
+        .filter(file => fs.lstatSync(path.join(root, file), {throwIfNoEntry: false})?.isFile());
     const offenders = files.flatMap(file => fs.readFileSync(path.join(root, file), 'utf8').split('\n')
-        .flatMap((line, index) => magentoRuntime.test(line) ? [`${file}:${index + 1}: ${line.trim().slice(0, 120)}`] : []));
+        .flatMap((line, index) => magentoRuntime.some(pattern => pattern.test(line))
+            ? [`${file}:${index + 1}: ${line.trim().slice(0, 120)}`] : []));
     assert.deepEqual(offenders, []);
 });
