@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
 # Called under the installer's workflow lock, after application readiness.
 source "$(dirname "$0")/common"
-expected_profile="1 $MAGELENS_RUNNER $(coverage_fingerprint)"
-say "Building PHP coverage and the $MAGELENS_RUNNER browser runner"
+expected_profile="1 $PHPLENS_RUNNER $(coverage_fingerprint)"
+say "Building PHP coverage and the $PHPLENS_RUNNER browser runner"
 dc --profile coverage build runner
 coverage_dc build app
 [[ -f .runtime/php-scope.ini ]] || cp docker/shopware/coverage.ini .runtime/php-scope.ini

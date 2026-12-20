@@ -49,11 +49,11 @@ services:
   runner:
     profiles: [coverage]
     init: true
-    image: ${COMPOSE_PROJECT_NAME:-shopware}-runner-${MAGELENS_RUNNER:-cypress}
+    image: ${COMPOSE_PROJECT_NAME:-shopware}-runner-${PHPLENS_RUNNER:-cypress}
     build:
       context: .
       dockerfile: docker/runner/Dockerfile
-      target: ${MAGELENS_RUNNER:-cypress}
+      target: ${PHPLENS_RUNNER:-cypress}
       args:
         RUNNER_IMAGE: ${RUNNER_IMAGE}
         PLAYWRIGHT_RUNNER_IMAGE: ${PLAYWRIGHT_RUNNER_IMAGE}
@@ -66,7 +66,7 @@ services:
     environment:
       HOME: /tmp/runner-home
       XDG_CONFIG_HOME: /tmp/runner-home/.config
-      MAGELENS_RUNNER: ${MAGELENS_RUNNER:-cypress}
+      MAGELENS_RUNNER: ${PHPLENS_RUNNER:-cypress}
       PHPLENS_PLATFORM: shopware
       CHROME_VERSION: ${CHROME_VERSION}
       APPLICATION_DOMAIN: ${APPLICATION_DOMAIN}

@@ -19,7 +19,7 @@ jobs:
       matrix:
         runner: [cypress, playwright]
     env:
-      MAGELENS_RUNNER: ${{ matrix.runner }}
+      PHPLENS_RUNNER: ${{ matrix.runner }}
       SHOPWARE_TEST_VERSION: 6.7.17.1
       SHOPWARE_COVERAGE_ACCEPTANCE: '1'
     steps:

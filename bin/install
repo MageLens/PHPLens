@@ -15,9 +15,9 @@ while (( $# )); do
             echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
             exit 0 ;;
         --demo) demo=1 ;;
-        --playwright) MAGELENS_RUNNER=playwright ;;
+        --playwright) PHPLENS_RUNNER=playwright ;;
         --container-only) container_only=1 ;;
-        --runner=cypress|--runner=playwright) MAGELENS_RUNNER=${1#*=}; export MAGELENS_RUNNER ;;
+        --runner=cypress|--runner=playwright) PHPLENS_RUNNER=${1#*=}; export PHPLENS_RUNNER ;;
         --project-name|--domain-id|--version)
             [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail "$usage"
             case "$1" in
@@ -53,7 +53,7 @@ source_files=(src/*)
 
 demo_files() {
     docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
-        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$MAGELENS_RUNNER" "$@"
+        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$PHPLENS_RUNNER" "$@"
 }
 if (( demo )); then demo_files --check; fi
 
@@ -119,7 +119,7 @@ compose_settings
 rm -f .runtime/installed
 # Create bind mounts as the checkout owner before Docker can create them as root.
 mkdir -p .runtime/composer .runtime/caddy coverage
-printf '%s\n' "$MAGELENS_RUNNER" > .runtime/runner
+printf '%s\n' "$PHPLENS_RUNNER" > .runtime/runner
 auth=()
 [[ -z ${COMPOSER_AUTH:-} ]] || auth=(-e COMPOSER_AUTH)
 cli_version=$(docker run --rm --network none "$SHOPWARE_IMAGE" shopware-cli --version)

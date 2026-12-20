@@ -48,12 +48,12 @@ if (args[0] === 'run') {
     else process.exit(29);
     process.exit(0);
 }
-fs.appendFileSync('calls.jsonl', JSON.stringify({args, project: process.env.COMPOSE_PROJECT_NAME, runner: process.env.MAGELENS_RUNNER}) + '\\n');
+fs.appendFileSync('calls.jsonl', JSON.stringify({args, project: process.env.COMPOSE_PROJECT_NAME, runner: process.env.PHPLENS_RUNNER}) + '\\n');
 process.exit(Number(process.env.TEST_DOCKER_EXIT || 0));
 `, {mode: 0o755});
     const run = (script, args = [], env = {}, cwd = root) => spawnSync('bash', [script, ...args], {
         cwd, encoding: 'utf8', env: {...process.env, COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
-            APPLICATION_HTTPS_PORT: '', RUNNER_VIEW_PORT: '', MAGELENS_RUNNER: '', PATH: `${root}/commands:${process.env.PATH}`, ...env}
+            APPLICATION_HTTPS_PORT: '', RUNNER_VIEW_PORT: '', PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', PATH: `${root}/commands:${process.env.PATH}`, ...env}
     });
     const read = file => fs.readFileSync(path.join(root, file), 'utf8');
     const write = (file, value) => fs.writeFileSync(path.join(root, file), value);

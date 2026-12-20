@@ -62,7 +62,7 @@ esac
 `, {mode: 0o755});
     const run = (args, env = {}) => spawnSync('bash', ['install.sh', ...args], {
         cwd: root, encoding: 'utf8', env: {
-            ...process.env, MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
+            ...process.env, PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
             APPLICATION_HTTPS_PORT: '', PATH: path.join(root, 'commands') + ':' + process.env.PATH, ...env,
         },
     });
@@ -144,12 +144,28 @@ test('runner selection is validated, saved and reused without replacing it with 
     assert.equal(f.run(['--runner=playwright', 'shopware.test']).status, 130);
     const selection = () => fs.readFileSync(path.join(f.root, '.runtime/runner'), 'utf8').trim();
     assert.equal(selection(), 'playwright');
-    assert.equal(f.run([], {MAGELENS_RUNNER: ''}).status, 130);
+    assert.equal(f.run([], {PHPLENS_RUNNER: ''}).status, 130);
     assert.equal(selection(), 'playwright');
-    assert.equal(f.run(['--runner=cypress'], {MAGELENS_RUNNER: ''}).status, 130);
+    assert.equal(f.run(['--runner=cypress'], {PHPLENS_RUNNER: ''}).status, 130);
     assert.equal(selection(), 'cypress');
-    assert.equal(f.run(['--runner=selenium'], {MAGELENS_RUNNER: ''}).status, 1);
+    assert.equal(f.run(['--runner=selenium'], {PHPLENS_RUNNER: ''}).status, 1);
     assert.equal(selection(), 'cypress');
+});
+
+test('PHPLENS_RUNNER selects the runner and the former MAGELENS_RUNNER still works with a notice', t => {
+    const f = workspace(t);
+    const selection = () => fs.readFileSync(path.join(f.root, '.runtime/runner'), 'utf8').trim();
+    let result = f.run(['shopware.test'], {PHPLENS_RUNNER: 'playwright'});
+    assert.equal(result.status, 130);
+    assert.equal(selection(), 'playwright');
+    assert.doesNotMatch(result.stderr, /MAGELENS_RUNNER/);
+    result = f.run([], {PHPLENS_RUNNER: '', MAGELENS_RUNNER: 'cypress'});
+    assert.equal(result.status, 130);
+    assert.equal(selection(), 'cypress');
+    assert.match(result.stderr, /MAGELENS_RUNNER is deprecated; use PHPLENS_RUNNER\./);
+    result = f.run([], {PHPLENS_RUNNER: 'playwright', MAGELENS_RUNNER: 'cypress'});
+    assert.equal(result.status, 130);
+    assert.equal(selection(), 'playwright');
 });
 
 test('a fresh install scaffolds the latest resolved stable version by default', t => {
@@ -254,7 +270,7 @@ function demoWorkspace(t) {
     write('bin/run-coverage', `#!/usr/bin/env bash
 set -eu
 [[ -f .runtime/installed && ! -d .runtime/workflow.lock ]] || exit 82
-echo "$MAGELENS_RUNNER" >> coverage-calls
+echo "$PHPLENS_RUNNER" >> coverage-calls
 exit "\${COVERAGE_STATUS:-0}"
 `);
     return {...f, file, write, read: name => fs.readFileSync(file(name), 'utf8'),
