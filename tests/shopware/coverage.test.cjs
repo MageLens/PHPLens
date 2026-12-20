@@ -424,21 +424,55 @@ function browserCounters(f) {
     return {original, counters: sandbox.__coverage__};
 }
 
-test('JavaScript reports drop stale test records and keep unvisited scoped files at zero', t => {
-    const f = prepared(t, 'cypress');
+test('Cypress NYC filters agree with Shopware source exclusions', () => {
+    const NYC = require('nyc');
+    const nyc = new NYC(require('../../package.json').nyc);
+    const shopware = require('../../bin/platforms/shopware.cjs');
+    for (const file of ['Setup/feature.ts', 'tailwind/feature.js', 'Setup/feature.mts', 'tailwind/feature.cts',
+        'Setup/feature.test.ts', 'tailwind/tests/helper.js', 'Setup/dist/generated.js', 'tailwind/build/output.ts',
+        'Setup/playwright/support.ts', 'tailwind/cypress/support.js', 'tailwind/types.d.ts']) {
+        const source = 'custom/plugins/Probe/src/Resources/app/storefront/src/' + file;
+        assert.equal(nyc.exclude.shouldInstrument(path.resolve('src', source)), shopware.javascript(source), file);
+    }
+});
+
+for (const runner of ['cypress', 'playwright']) test(`${runner}: Shopware JS reports retain Setup and tailwind sources and drop excluded records`, t => {
+    const root = 'custom/plugins/Probe/src/Resources/app/storefront/src/';
+    const visited = ['Setup/feature.ts', 'tailwind/feature.js'];
+    const unvisited = ['Setup/unvisited.js', 'tailwind/unvisited.ts'];
+    const excluded = ['Setup/feature.test.ts', 'tailwind/tests/helper.js', 'Setup/dist/generated.js',
+        'tailwind/build/output.ts', 'Setup/playwright/support.ts', 'tailwind/cypress/support.js', 'Setup/duplicate.js'];
+    const exclusion = {path: root + 'Setup/duplicate.js', reason: 'Duplicate source'};
+    const f = prepared(t, runner, fixture => {
+        fixture.write('coverage.config.json', {javascript: {exclude: [exclusion], requiredExecuted: visited.map(file => root + file)}});
+        for (const file of [...visited, ...unvisited, ...excluded]) fixture.write('src/' + root + file, 'globalThis.feature = true;');
+    });
     const {original, counters} = browserCounters(f);
+    const scope = f.read('coverage/javascript-scope.json');
+    assert.ok(scope.excluded.some(entry => entry.path === exclusion.path && entry.reason === exclusion.reason));
+    const scoped = scope.included.map(entry => path.join(f.root, 'src', entry.path));
+    const absolute = file => path.join(f.root, 'src', root, file);
+    for (const file of [...visited, ...unvisited]) assert.ok(scoped.includes(absolute(file)), file);
+    for (const file of excluded) assert.ok(!scoped.includes(absolute(file)), file);
+    for (const file of visited) {
+        vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', root, file), 'utf8'), {__coverage__: counters});
+    }
     const stale = counters[original];
-    for (const file of ['src/custom/plugins/Probe/src/Test/helper.js', 'src/custom/plugins/Probe/src/example.cy.js', 'cypress/e2e/example.cy.js']) {
+    for (const file of ['src/custom/plugins/Probe/src/Test/helper.js', 'src/custom/plugins/Probe/src/example.cy.js', 'cypress/e2e/example.cy.js',
+        ...excluded.map(file => 'src/' + root + file)]) {
         counters[path.join(f.root, file)] = {...stale, path: path.join(f.root, file)};
     }
-    f.write('.nyc_output/out.json', counters);
+    f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', counters);
     const result = f.execute('bin/report-browser.cjs');
     assert.equal(result.status, 0, result.stderr);
     const summary = f.read('coverage/js/coverage-summary.json');
-    const scoped = f.read('coverage/javascript-scope.json').included.map(entry => path.join(f.root, 'src', entry.path));
     assert.deepEqual(Object.keys(summary).sort(), [...scoped, 'total'].sort());
-    assert.ok(summary[original].statements.covered > 0);
-    for (const file of scoped.filter(file => file !== original)) assert.equal(summary[file].statements.covered, 0, file);
+    const executed = [original, ...visited.map(absolute)];
+    for (const file of scoped) {
+        assert.ok(summary[file].statements.total > 0, file);
+        if (executed.includes(file)) assert.ok(summary[file].statements.covered > 0, file);
+        else assert.equal(summary[file].statements.covered, 0, file);
+    }
     assert.deepEqual(Object.keys(f.read('.nyc_output/out.json')).sort(), [...scoped].sort());
 });
 

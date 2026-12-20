@@ -24,9 +24,14 @@ if (run.runner === 'playwright' && fs.existsSync('.nyc_output')) {
 const baseline = createCoverageMap(JSON.parse(fs.readFileSync('.runtime/js-baseline.json')));
 const scope = JSON.parse(fs.readFileSync('coverage/javascript-scope.json'));
 if (scope.run !== run.id) throw new Error('JavaScript scope belongs to another run');
-// Also discard excluded records left by older instrumentation or coverage plugins.
-actual.filter(file => !isCoverageExcluded(file));
-baseline.filter(file => !isCoverageExcluded(file));
+// Match the source-relative paths used during preparation, even under a checkout like /var/build.
+const excluded = new Set(scope.excluded.map(entry => entry.path));
+function keepSource(file) {
+    const relative = path.relative('src', file).replaceAll('\\', '/');
+    return !isCoverageExcluded(relative) && !excluded.has(relative);
+}
+actual.filter(keepSource);
+baseline.filter(keepSource);
 // Zero counters captured DURING instrumentation include JS never loaded by a test.
 // Merging these cannot invent a hit, including when no scoped script was loaded.
 for (const file of actual.files()) {

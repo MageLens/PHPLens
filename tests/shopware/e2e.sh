@@ -44,7 +44,7 @@ qualify_coverage() {
 }
 verify_report() {
     local label=$1
-    node "$root/tests/shopware/verify-coverage.cjs"
+    node "$root/tests/shopware/verify-coverage.cjs" coverage "$label"
     node "$root/tests/shopware/verify-twig-products.cjs"
     mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
     cp -R coverage/. "$root/shopware-reports/$MAGELENS_RUNNER/$label/"
@@ -212,7 +212,13 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
         fs.writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
     ' "$other" "$default_specs"
     # A real source edit must produce fresh instrumentation and evidence.
-    printf '\n// Repeated-run acceptance source edit.\n' >> src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src/lazy.ts
+    storefront=src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src
+    for directory in Setup tailwind; do
+        mkdir "$storefront/$directory"
+        printf "document.documentElement.setAttribute('data-probe-%s', 'loaded');\n" "$directory" > "$storefront/$directory/feature.ts"
+        cp "$storefront/unvisited.js" "$storefront/$directory/unvisited.js"
+        printf "\nimport './%s/feature';\n" "$directory" >> "$storefront/lazy.ts"
+    done
     before_restart=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
     ./bin/application-compose stop
     ./bin/run-coverage --start

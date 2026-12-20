@@ -23,7 +23,7 @@ function createJavascriptScope(sourceFiles, config = readCoverageConfig().javasc
     }
     const included = [], excluded = [];
     for (const file of files) {
-        if (isCoverageExcluded(file)) excluded.push({path: file, reason: 'Test, setup, or build tooling; not browser runtime code.'});
+        if (isCoverageExcluded(file)) excluded.push({path: file, reason: 'Test or generated source.'});
         else if (exclusions.has(file)) excluded.push(exclusions.get(file));
         else included.push({path: file, coveragePath: path.resolve('src', file), kind: 'standalone', group: libraries.has(file) ? 'libraries' : 'application'});
     }

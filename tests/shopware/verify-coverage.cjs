@@ -45,6 +45,15 @@ for (const suffix of ['/storefront/src/main.js', '/storefront/src/lazy.ts', '/ad
 }
 assert.ok(Object.values(lookup('/storefront/src/lazy.ts').s).some(hit => hit === 0));
 assert.ok(Object.values(lookup('/storefront/src/unvisited.js').s).every(hit => hit === 0));
+// The repeated run adds these modules to the shop that is later copied and restored.
+if (['fresh', 'adopted', 'restored'].includes(process.argv[3])) {
+    for (const folder of ['Setup', 'tailwind']) {
+        const prefix = '/storefront/src/' + folder + '/';
+        assert.ok(Object.values(lookup(prefix + 'feature.ts').s).some(hit => hit > 0), 'No browser execution in ' + folder);
+        const hits = Object.values(lookup(prefix + 'unvisited.js').s);
+        assert.ok(hits.length > 0 && hits.every(hit => hit === 0), 'Expected unvisited JavaScript in ' + folder);
+    }
+}
 assert.ok(Object.values(lookup('/storefront/src/warmup-only.js').s).every(hit => hit === 0), 'Warm-up JavaScript leaked into collection');
 const warmup = read(run.runner === 'cypress' ? 'warmup-diagnostics.json' : 'warmup-results.json');
 assert.ok(warmup.pages.some(page => page.javascriptFiles.some(file => file.endsWith('/storefront/src/warmup-only.js'))), 'The warm-up-only module did not execute during warm-up');
