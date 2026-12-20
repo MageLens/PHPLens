@@ -5,4 +5,4 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec bash node_modules/@magelens/core/browser-runner/v1/check-container.sh "$@"
+exec bash node_modules/@magelens/core/browser-runner/check-container.sh "$@"

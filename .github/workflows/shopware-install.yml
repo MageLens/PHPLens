@@ -35,7 +35,7 @@ jobs:
         run: |
           source bin/dependencies
           load_dependencies dependencies.yaml
-          bash node_modules/@magelens/core/browser-runner/v1/install-chrome.sh "$RUNNER_TEMP/chrome"
+          bash node_modules/@magelens/core/browser-runner/install-chrome.sh "$RUNNER_TEMP/chrome"
           echo "CHROME_BIN=$RUNNER_TEMP/chrome/chrome" >> "$GITHUB_ENV"
           echo "CHROME_VERSION=$CHROME_VERSION" >> "$GITHUB_ENV"
       - name: Verify fresh, adopted and restored shops

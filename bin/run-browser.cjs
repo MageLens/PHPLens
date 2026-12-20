@@ -6,7 +6,7 @@
 
 const fs = require('node:fs');
 const cypress = require('cypress');
-require('@magelens/core/browser-runner/v1').verifyInstalled();
+require('@magelens/core/browser-runner').verifyInstalled();
 const {warmupPaths} = require('./project.cjs');
 const warmup = process.argv.includes('--warmup');
 const run = JSON.parse(fs.readFileSync('coverage/run.json'));

@@ -52,7 +52,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-shopware}-runner-${MAGELENS_RUNNER:-cypress}
     build:
       context: .
-      dockerfile: .runtime/core/browser-runner/v1/Dockerfile
+      dockerfile: .runtime/core/browser-runner/Dockerfile
       target: ${MAGELENS_RUNNER:-cypress}
       args:
         RUNNER_BRAND: PHPLens
