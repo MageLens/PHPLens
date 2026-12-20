@@ -10,25 +10,28 @@ const {createHash, randomBytes} = require('node:crypto');
 const {createInstrumenter} = require('istanbul-lib-instrument');
 const suites = require('../test-suites.cjs');
 const adapter = require('../platforms/shopware.cjs');
-const {isCoverageExcluded} = require('../project.cjs');
 const {createJavascriptScope} = require('../javascript-scope.cjs');
 
-function inventory(roots, {testDirectories, twigOnly = false, source = 'src'}) {
+function inventory(roots, {testDirectories, testAssets, exclude, twigOnly = false, source = 'src'}) {
     const output = {};
     function visit(relative, testOnly = false) {
-        if (testOnly && twigOnly) return;
-        if (adapter.excludedSource(relative + '/') || (twigOnly && (relative + '/').includes('/Resources/app/'))) return;
+        if (twigOnly && (testOnly || (relative + '/').includes('/Resources/app/'))) return;
+        // Only descend into normally ignored test trees along configured helper paths.
+        const includeTests = testOnly && exclude?.some(entry =>
+            typeof entry.path === 'string' && (entry.path === relative || entry.path.startsWith(relative + '/')));
+        if (adapter.excludedSource(relative + '/', {includeTests})) return;
         const file = path.join(source, relative);
         const stat = fs.lstatSync(file);
         if (stat.isSymbolicLink()) throw new Error(`Symlinked source is unsupported: ${file}`);
         if (stat.isDirectory()) {
             for (const entry of fs.readdirSync(file).sort()) {
                 const child = `${relative}/${entry}`;
-                visit(child, testOnly || testDirectories.has('src/' + child));
+                visit(child, testOnly || testDirectories.has('src/' + child) || adapter.testSource(entry + '/'));
             }
+        } else if (stat.isFile() && testOnly) {
+            // Validate helper exclusions without adding tests to the application fingerprints.
+            if (adapter.javascript(relative, {includeTests})) testAssets?.push('src/' + relative);
         } else if (stat.isFile() && (!twigOnly || relative.endsWith('.twig'))) {
-            // Runner helpers need to reach javascript.exclude validation before filtering.
-            if (testOnly && !(adapter.javascript(relative) && isCoverageExcluded(relative))) return;
             output[`src/${relative}`] = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
         }
     }
@@ -74,7 +77,8 @@ function prepare() {
     const config = suites.configuration();
     const {specs, testFiles, testDirectories} = suites.discover(runner, config);
     const metadata = adapter.project(JSON.parse(fs.readFileSync('.runtime/shopware-project.json')));
-    const generalSources = inventory(metadata.roots, {testDirectories});
+    const testAssets = [];
+    const generalSources = inventory(metadata.roots, {testDirectories, testAssets, exclude: config.javascript?.exclude});
     const twigFiles = inventory(metadata.twigRoots, {testDirectories, twigOnly: true});
     const sources = {...generalSources, ...twigFiles};
     if (!Object.keys(sources).some(file => file.endsWith('.php'))) {
@@ -83,7 +87,7 @@ function prepare() {
     // Scope and source validation must finish before replacing previous evidence.
     const twigSources = Object.keys(twigFiles).sort().map(file => file.slice(4));
     const browserFiles = Object.keys(generalSources).filter(file => adapter.javascript(file.slice(4)));
-    const scope = createJavascriptScope(browserFiles, config.javascript || {}, testFiles);
+    const scope = createJavascriptScope([...browserFiles, ...testAssets], config.javascript || {}, [...testFiles, ...testAssets]);
     mirror('src', '.runtime/coverage-app');
     if (twigSources.length) {
         const packages = '.runtime/coverage-app/config/packages';

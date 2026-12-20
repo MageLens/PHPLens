@@ -554,6 +554,80 @@ for (const runner of ['cypress', 'playwright']) {
         f.write(input, {...counters, [original]: {...counters[original], statementMap: {}}});
         assert.match(f.execute('bin/report-browser.cjs').stderr, /instrumentation is stale/);
     });
+
+    test(`${runner}: explicit helper exclusions are validated in every test directory`, t => {
+        const folders = ['e2e', 'scenarios', 'specs', 'acceptance', 'fixtures', 'cart-fixtures', '__tests__',
+            'cypress', 'playwright', 'test', 'tests', 'Test', 'Tests'];
+        const exclude = folders.map(dir => `assets/${dir}/helper.ts`).sort().map(path => ({path, reason: 'Shared browser helper'}));
+        const tests = {cypress: ['src/**/*.cy.js'], playwright: ['src/**/*.spec.js']};
+        const f = prepared(t, runner, fixture => {
+            const roots = ['assets', 'custom/plugins/Probe'];
+            fixture.write('.runtime/shopware-project.json', {platform: 'shopware', roots, twigRoots: roots});
+            fixture.write('coverage.config.json', {tests, javascript: {exclude}});
+            // An unrelated test fixture can contain a relative link within the checkout.
+            fs.symlinkSync('fixture.php', path.join(fixture.root, 'src/custom/plugins/Probe/tests/unit/copy.php'));
+            for (const [index, dir] of folders.entries()) {
+                fixture.write(`src/assets/${dir}/nested/` + (index % 2 ? 'shop.spec.js' : 'shop.cy.js'), '');
+                fixture.write(`src/assets/${dir}/helper.ts`, 'export const helper = true;');
+            }
+        });
+        const scope = f.read('coverage/javascript-scope.json');
+        assert.deepEqual(scope.excluded, exclude);
+        assert.ok(!scope.included.some(entry => entry.path.startsWith('assets/')));
+        const {original, counters} = browserCounters(f);
+        for (const entry of exclude) {
+            const file = path.join(f.root, 'src', entry.path);
+            counters[file] = {...counters[original], path: file};
+        }
+        f.write(input, counters);
+        const report = f.execute('bin/report-browser.cjs');
+        assert.equal(report.status, 0, report.stderr);
+        assert.deepEqual(f.read('coverage/javascript-summary.json').excluded, scope.excluded);
+        assert.deepEqual(Object.keys(f.read('coverage/js/coverage-final.json')).sort(), scope.included.map(entry => entry.coveragePath));
+        for (const asset of ['assets/e2e/dist/bundle.js', 'src/e2e/outside.ts']) {
+            f.write('src/' + asset, '');
+            f.write('coverage.config.json', {tests, javascript: {exclude: [{path: asset, reason: 'Invalid helper'}]}});
+            assert.ok(f.execute('bin/coverage/prepare.cjs').stderr.includes('Configured JS asset is missing from the selected scope: ' + asset));
+        }
+        f.write('coverage.config.json', {tests, javascript: {exclude}});
+        const helper = path.join(f.root, 'src/assets/e2e/helper.ts');
+        fs.unlinkSync(helper);
+        assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Configured JS asset is missing from the selected scope: assets\/e2e\/helper.ts/);
+        fs.symlinkSync('../specs/helper.ts', helper);
+        assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Symlinked source is unsupported/);
+    });
+
+    test(`${runner}: __tests__ helpers and fixtures stay out of application coverage`, t => {
+        const directories = ['assets/__tests__', 'assets/tailwind/__tests__'];
+        const specs = directories.map((dir, i) => `src/${dir}/shop.${i ? other : runner}.e2e.js`);
+        const f = prepared(t, runner, fixture => {
+            fixture.write('.runtime/shopware-project.json', {platform: 'shopware', roots: ['assets'], twigRoots: ['assets']});
+            fixture.write('coverage.config.json', {tests: {[runner]: [`src/assets/__tests__/*.${runner}.e2e.js`], [other]: [specs[1]]}});
+            fixture.write('src/assets/App.php', '<?php');
+            fixture.write('src/assets/tailwind/app.twig', '{{ title }}');
+            fixture.write('src/assets/tailwind/app.js', 'globalThis.shop = true;');
+            for (const spec of specs) fixture.write(spec, 'runTest();');
+            for (const dir of directories) {
+                fixture.write(`src/${dir}/helper.ts`, 'helper();');
+                fixture.write(`src/${dir}/fixtures/data.js`, 'seed();');
+                fixture.write(`src/${dir}/Fixture.php`, '<?php');
+                fixture.write(`src/${dir}/fixture.twig`, '{{ fixture }}');
+            }
+        });
+        const run = f.read('coverage/run.json');
+        assert.deepEqual(run.specs, [specs[0]]);
+        assert.deepEqual(run.testFiles, specs);
+        const sandbox = {};
+        vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app/assets/tailwind/app.js'), 'utf8'), sandbox);
+        f.write(input, sandbox.__coverage__);
+        const report = f.execute('bin/report-browser.cjs');
+        assert.equal(report.status, 0, report.stderr);
+        const {covered, total} = f.read('coverage/js/coverage-summary.json').total.statements;
+        assert.deepEqual([covered, total], [1, 1]);
+        assert.deepEqual(Object.keys(f.read('.runtime/js-baseline.json')), [path.join(f.root, 'src/assets/tailwind/app.js')]);
+        assert.deepEqual(Object.keys(run.sources), ['src/assets/App.php', 'src/assets/tailwind/app.js', 'src/assets/tailwind/app.twig']);
+        assert.deepEqual(run.twigSources, ['assets/tailwind/app.twig']);
+    });
 }
 
 test('explicit exclusions for existing runner helpers are validated before filtering', t => {

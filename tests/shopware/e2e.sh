@@ -38,6 +38,7 @@ configure_asset_specs() {
         const config = require("./coverage.config.json");
         const root = process.argv[1];
         config.tests = {cypress: [root + "/**/*.cypress.e2e.js"], playwright: [root + "/**/*.playwright.e2e.js"]};
+        config.javascript.exclude = [{path: "assets/Setup/e2e/helper.ts", reason: "Browser helper"}];
         require("node:fs").writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
     ' "$1"
 }
@@ -268,12 +269,16 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/shopware-cli project storefront-build --no-interaction
     ./bin/shopware-cli project admin-build --no-interaction
     # Both suites live alongside application assets. Each runner executes only its own specs.
-    mkdir -p src/assets/{Setup,tailwind}/scenarios
+    mkdir -p src/assets/Setup/e2e src/assets/tailwind/__tests__
     cp "$storefront/unvisited.js" src/assets/Setup/unvisited.js
     cp "$storefront/unvisited.js" src/assets/tailwind/unvisited.ts
+    printf 'export const page = "/coverage-probe";\n' > src/assets/Setup/e2e/helper.ts
+    printf 'export const data = [1, 2];\n' > src/assets/tailwind/__tests__/fixture.js
+    printf '<?php return [];\n' > src/assets/tailwind/__tests__/fixture.php
+    printf '{{ title }}\n' > src/assets/tailwind/__tests__/fixture.twig
     for suite in cypress playwright; do
-        cp "examples/shopware/e2e/$suite/shopware.js" "src/assets/Setup/scenarios/shopware.$suite.e2e.js"
-        cp "examples/shopware/e2e/$suite/twig-products.js" "src/assets/tailwind/scenarios/twig-products.$suite.e2e.js"
+        cp "examples/shopware/e2e/$suite/shopware.js" "src/assets/Setup/e2e/shopware.$suite.e2e.js"
+        cp "examples/shopware/e2e/$suite/twig-products.js" "src/assets/tailwind/__tests__/twig-products.$suite.e2e.js"
     done
     configure_asset_specs src
     qualify_coverage adopted --refresh-assets

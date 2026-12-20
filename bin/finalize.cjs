@@ -39,7 +39,8 @@ assert.deepEqual(specs, run.specs, 'Test inventory changed during the run');
 assert.deepEqual(testFiles, run.testFiles, 'Test exclusions changed during the run');
 const twigFiles = inventory(run.twigRoots, {testDirectories, twigOnly: true});
 assert.deepEqual(Object.keys(twigFiles).sort().map(file => file.slice(4)), run.twigSources, 'Twig inventory changed during the suite');
-assert.deepEqual({...inventory(run.roots, {testDirectories}), ...twigFiles}, run.sources, 'Original sources changed during instrumentation');
+const generalSources = inventory(run.roots, {testDirectories, exclude: config.javascript?.exclude});
+assert.deepEqual({...generalSources, ...twigFiles}, run.sources, 'Original sources changed during instrumentation');
 assert.deepEqual(run.collectors, {php: true, js: true, templates: false, twig: true});
 const twigEvidence = require('./coverage/twig-evidence.cjs').twigEvidence(run);
 assert.deepEqual(twig, twigEvidence.summary,

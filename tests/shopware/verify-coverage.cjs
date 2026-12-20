@@ -42,12 +42,17 @@ const lookup = suffix => {
 };
 if (['adopted', 'restored'].includes(process.argv[3])) {
     const specs = runner => [
-        `src/assets/Setup/scenarios/shopware.${runner}.e2e.js`,
-        `src/assets/tailwind/scenarios/twig-products.${runner}.e2e.js`
+        `src/assets/Setup/e2e/shopware.${runner}.e2e.js`,
+        `src/assets/tailwind/__tests__/twig-products.${runner}.e2e.js`
     ];
     assert.deepEqual(run.specs, specs(run.runner));
     assert.deepEqual(run.testFiles, [...specs('cypress'), ...specs('playwright')].sort());
     assert.ok(!Object.keys(js).some(file => file.endsWith('.e2e.js')), 'Browser specs entered application coverage');
+    const testOnly = file => /\/assets\/(?:Setup\/e2e|tailwind\/__tests__)\//.test(file);
+    assert.ok(!Object.keys(run.sources).some(testOnly), 'Test assets entered application fingerprints');
+    assert.ok(!Object.keys(js).some(testOnly), 'Test helpers entered JavaScript coverage');
+    assert.ok(read('javascript-summary.json').excluded.some(entry =>
+        entry.path === 'assets/Setup/e2e/helper.ts' && entry.reason === 'Browser helper'));
     for (const file of ['/assets/Setup/unvisited.js', '/assets/tailwind/unvisited.ts']) {
         const hits = Object.values(lookup(file).s);
         assert.ok(hits.length > 0 && hits.every(hit => hit === 0), `Expected zero hits in ${file}`);

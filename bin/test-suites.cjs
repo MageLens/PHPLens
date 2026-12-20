@@ -91,7 +91,7 @@ function discover(runner, config = configuration()) {
     for (const file of testFiles) {
         for (let dir = path.posix.dirname(file); dir !== '.'; dir = path.posix.dirname(dir)) {
             const name = path.posix.basename(dir);
-            if (Object.hasOwn(defaults, name) || /^(?:e2e|scenarios|specs|acceptance|(?:.+-)?fixtures)$/.test(name)) {
+            if (Object.hasOwn(defaults, name) || /^(?:__tests__|e2e|scenarios|specs|acceptance|(?:.+-)?fixtures)$/.test(name)) {
                 testDirectories.add(dir);
             }
         }

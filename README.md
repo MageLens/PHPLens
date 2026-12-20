@@ -142,7 +142,9 @@ Application tests default to:
 
 Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
 
-Coverage excludes the specs discovered for both runners. Narrowing a glob from `src/**/*.e2e.js` to `src/assets/**/*.e2e.js` leaves neighboring application files in scope. Keep helpers and fixtures in `tests/` or a dedicated test folder. Folders named `cypress`, `playwright`, `e2e`, `scenarios`, `specs`, `acceptance`, `fixtures` or `*-fixtures` within a source root are treated as test-only when they contain a matching spec.
+Coverage excludes the specs discovered for both runners. Narrowing a glob from `src/**/*.e2e.js` to `src/assets/**/*.e2e.js` leaves neighboring application files in scope.
+
+Keep helpers and fixtures in `tests/` or a dedicated test folder. Folders named `__tests__`, `cypress`, `playwright`, `e2e`, `scenarios`, `specs`, `acceptance`, `fixtures` or `*-fixtures` within a source root are treated as test-only when they contain a matching spec. You can list helpers under `javascript.exclude` to document the reason for an exclusion. The configured files must exist within the selected JavaScript roots.
 
 For your own shop, create at least one application spec before running coverage. For a storefront smoke test on a stock Shopware install, visit `/`, check that the main content is visible, and include `vendor/shopware/storefront/Controller` in `vendorRoots` to measure the PHP that handled the request.
 
