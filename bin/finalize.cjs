@@ -18,7 +18,7 @@ const twig = run.collectors?.twig ? read('coverage/twig/coverage-summary.json') 
 const runner = run.runner || 'cypress';
 assert.ok(['cypress', 'playwright'].includes(runner));
 const tests = read(`coverage/${runner}-results.json`);
-assert.equal(tests.run, run.id);
+assert.equal(tests.run, run.id, 'Browser test results belong to a different coverage run');
 assert.ok(tests.totalTests > 0);
 assert.equal(tests.totalPassed, tests.totalTests);
 assert.equal(tests.totalFailed, 0);

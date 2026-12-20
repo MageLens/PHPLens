@@ -42,6 +42,6 @@ test('a report from a different run cannot publish passing badges', t => {
     fs.writeFileSync(`${fixture.root}/coverage/run.json`, JSON.stringify({id: 'new-run', platform: 'shopware', sources: {}}));
     const result = fixture.run();
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /- 'new-run'/);
+    assert.match(result.stderr, /Browser test results belong to a different coverage run/);
     assert.ok(!fs.existsSync(`${fixture.root}/coverage/summary.json`));
 });
