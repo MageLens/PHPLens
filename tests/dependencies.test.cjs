@@ -46,7 +46,8 @@ test('dependency YAML rejects missing, duplicate, unknown, unpinned and unsafe v
         [select(yaml, {CHROME_VERSION: '157.0.8103'})],
         [select(yaml, {CHROME_LINUX_X64_SHA256: '1234'})],
         [select(yaml, {SHOPWARE_IMAGE: 'ghcr.io/shopware/docker-dev:php8.4-node24-caddy'})],
-        [select(yaml, {DATABASE_IMAGE: 'mariadb:11.4'})]
+        [select(yaml, {DATABASE_IMAGE: 'mariadb:11.4'})],
+        [select(yaml, {REDIS_IMAGE: 'redis:7.4-alpine'})]
     ]) {
         const result = load(t, content);
         assert.notEqual(result.status, 0, content);

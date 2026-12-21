@@ -31,11 +31,19 @@ case "$1" in
         elif [[ "$2" == inspect ]]; then pwd -P
         elif [[ "$2" == ls && \${DATABASE_STATE:-} == installed ]]; then echo "$COMPOSE_PROJECT_NAME"_dbdata; fi ;;
     compose)
+        if [[ -n \${REDIS_UNAVAILABLE:-} ]]; then
+            printf '%s\\n' "$*" >> compose-calls
+            case "$*" in
+                *' up '*' redis') exit 1 ;;
+                *' stop '*|*' up '*' db') exit 0 ;;
+            esac
+        fi
         if [[ "$2" == version ]]; then echo 2.24.4
         elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
         elif [[ "\${*: -5}" == 'ps --status running -q db' ]]; then echo "\${RUNNING_DB:-}"
         elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
     run)
+        if [[ "$*" == *redis-settings.php* ]]; then printf '%s' "\${REDIS_SETTINGS:-}"; exit 0; fi
         if [[ "$*" == *" node bin/install-demo.cjs "* ]]; then
             [[ -d .runtime/workflow.lock ]] || exit 81
             while [[ "$1" != node ]]; do shift; done
@@ -67,6 +75,14 @@ esac
         },
     });
     return {root, run, exists: file => fs.existsSync(path.join(root, file))};
+}
+
+function adoptProject(f) {
+    for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
+        const target = path.join(f.root, 'src', file);
+        fs.mkdirSync(path.dirname(target), {recursive: true});
+        fs.writeFileSync(target, '');
+    }
 }
 
 test('acceptance exports omit tracked application source and external suites but keep the demo', t => {
@@ -195,11 +211,7 @@ test('a scaffold that locks a different version is discarded', t => {
 
 test('an existing project uses its locked version and rejects a conflicting selection', t => {
     const f = workspace(t);
-    for (const file of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) {
-        const target = path.join(f.root, 'src', file);
-        fs.mkdirSync(path.dirname(target), {recursive: true});
-        fs.writeFileSync(target, '');
-    }
+    adoptProject(f);
     const conflict = f.run(['--version', '6.7.15.1', 'shopware.test']);
     assert.equal(conflict.status, 1);
     assert.match(conflict.stderr, /src\/composer.lock uses Shopware 6.7.16.1/);
@@ -212,6 +224,62 @@ test('an existing project uses its locked version and rejects a conflicting sele
         assert.ok(f.exists('coverage'), 'The installer must create the host report directory before Compose starts');
         assert.ok(!f.exists('scaffold-args'));
     }
+});
+
+test('adoption rejects linked cache paths before deleting or creating anything outside src', t => {
+    for (const relative of ['var', 'var/cache', 'config', 'config/packages/dev']) {
+        const f = workspace(t);
+        adoptProject(f);
+        const outside = path.join(f.root, 'outside');
+        const link = path.join(f.root, 'src', relative);
+        fs.mkdirSync(path.dirname(link), {recursive: true});
+        fs.mkdirSync(outside);
+        fs.symlinkSync(outside, link, 'dir');
+        const data = path.join(f.root, 'src/var/cache/dev_h0123');
+        fs.mkdirSync(data, {recursive: true});
+        fs.writeFileSync(path.join(data, 'keep'), 'saved');
+        const result = f.run(['--container-only'], {REDIS_UNAVAILABLE: 'yes'});
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /Expected a directory inside src/);
+        assert.ok(f.exists('src/var/cache/dev_h0123/keep'));
+        assert.ok(!f.exists('src/config/packages/dev/zz-phplens'));
+        assert.ok(!f.exists('.env') && !f.exists('.runtime/workflow.lock'));
+    }
+});
+
+test('adoption refuses to hide existing project configuration behind the Redis mount', t => {
+    const f = workspace(t);
+    adoptProject(f);
+    const mount = 'src/config/packages/dev/zz-phplens';
+    fs.mkdirSync(path.join(f.root, mount), {recursive: true});
+    fs.writeFileSync(path.join(f.root, mount, 'project.yaml'), 'framework: {}');
+    const result = f.run(['shopware.test']);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /zz-phplens must be empty/);
+    assert.ok(f.exists(mount + '/project.yaml') && !f.exists('.env'));
+});
+
+test('an unavailable Redis stops setup before Shopware commands run', t => {
+    const f = workspace(t);
+    adoptProject(f);
+    for (const cache of ['dev_h0123', 'prod_h0123', 'dev_other']) fs.mkdirSync(path.join(f.root, 'src/var/cache', cache), {recursive: true});
+    const result = f.run(['--container-only', 'shopware.test'], {REDIS_UNAVAILABLE: 'yes'});
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Redis did not become ready/);
+    const calls = fs.readFileSync(path.join(f.root, 'compose-calls'), 'utf8');
+    assert.match(calls, / stop app redis\n/);
+    assert.doesNotMatch(calls, / (?:run|exec) /);
+    assert.ok(f.exists('src/config/packages/dev/zz-phplens'));
+    // A container compiled elsewhere would keep using the cache server it was built with.
+    assert.ok(!f.exists('src/var/cache/dev_h0123') && f.exists('src/var/cache/prod_h0123') && f.exists('src/var/cache/dev_other'));
+    assert.ok(!f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
+});
+
+test('an adopted project with its own Redis servers gets a warning', t => {
+    const f = workspace(t);
+    adoptProject(f);
+    assert.match(f.run(['shopware.test'], {REDIS_SETTINGS: '.env.local:2'}).stderr, /Warning: .*name a Redis server.*\n\.env\.local:2\n/);
+    assert.doesNotMatch(f.run(['shopware.test']).stderr, /Warning/);
 });
 
 test('an active workflow lock protects source and readiness state', t => {
