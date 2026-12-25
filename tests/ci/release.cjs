@@ -29,7 +29,7 @@ function releaseNotes(changelog, version) {
     if (sections.some(({title, body}) => title === 'Unreleased' && body)) {
         throw new Error('CHANGELOG.md still has Unreleased entries. Move them to the section of this version.');
     }
-    const section = sections.find(({title}) => title.startsWith(`${version} - `) && /^\S+ - \d{4}-\d{2}-\d{2}$/.test(title));
+    const section = sections.find(({title}) => title.match(/^(\S+) - \d{4}-\d{2}-\d{2}$/)?.[1] === version);
     if (!section) throw new Error(`CHANGELOG.md has no dated section for ${version}.`);
     if (!section.body) throw new Error(`The CHANGELOG.md section for ${version} is empty.`);
     return `${section.body}\n`;

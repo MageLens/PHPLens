@@ -53,6 +53,7 @@ test('release notes are refused when the section is missing, undated or empty, o
     assert.throws(() => releaseNotes(changelog(), '2.0.1'), /no dated section for 2\.0\.1/);
     assert.throws(() => releaseNotes(changelog(), '2.0'), /no dated section for 2\.0/);
     assert.throws(() => releaseNotes(changelog().replace(' - 2026-12-30', ''), '2.0.0'), /no dated section/);
+    assert.throws(() => releaseNotes(changelog().replace('2026-12-30', 'TBD'), '2.0.0'), /no dated section/);
     assert.throws(() => releaseNotes(changelog('', ''), '2.0.0'), /section for 2\.0\.0 is empty/);
     assert.throws(() => releaseNotes(changelog('\n- Pending.\n'), '2.0.0'), /Unreleased/);
 });
