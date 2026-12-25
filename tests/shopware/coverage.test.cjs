@@ -768,3 +768,37 @@ test('viewer proxy redirects root to auto-reconnecting read-only noVNC and runne
     assert.match(runnerBlock, /^\s+init:\s*true$/m);
     assert.match(runnerBlock, /^\s+RUNNER_VIEW_PORT:\s*\$\{RUNNER_VIEW_PORT:-6080\}$/m);
 });
+
+for (const runner of ['cypress', 'playwright']) test(`${runner} preserves JavaScript and TypeScript group inventories and totals`, t => {
+    const root = 'custom/plugins/Probe/src/Resources/app/';
+    const loaded = root + 'storefront/src/main.js', unvisited = root + 'storefront/src/lazy.ts';
+    const library = root + 'administration/src/main.js';
+    const f = prepared(t, runner, fixture => {
+        fixture.write('src/' + library, 'globalThis.lib = x => x ? 1 : 0; lib(false);');
+        fixture.write('coverage.config.json', {javascript: {libraries: [library], requiredExecuted: [loaded]}});
+    });
+    const {read} = f;
+    const {counters} = browserCounters(f);
+    vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', library), 'utf8'), {__coverage__: counters});
+    f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', counters);
+    const result = f.execute('bin/report-browser.cjs');
+    assert.equal(result.status, 0, result.stderr);
+
+    const {groups} = read('coverage/javascript-summary.json');
+    for (const [group, inventory, expected] of [
+        ['all', [loaded, unvisited, library], [[7, 9], [2, 3], [2, 4]]],
+        ['application', [loaded, unvisited], [[4, 6], [1, 2], [1, 2]]],
+        ['libraries', [library], [[3, 3], [1, 1], [1, 2]]]
+    ]) {
+        const dir = group === 'all' ? 'coverage/js' : 'coverage/js-' + group;
+        const counters = read(dir + '/coverage-final.json');
+        const {total, ...files} = read(dir + '/coverage-summary.json');
+        const paths = inventory.map(file => path.join(f.root, 'src', file)).sort();
+        assert.deepEqual(Object.keys(counters).sort(), paths);
+        assert.deepEqual(Object.keys(files).sort(), paths);
+        for (const [index, unit] of ['statements', 'functions', 'branches'].entries()) {
+            assert.deepEqual([total[unit].covered, total[unit].total], expected[index], group + ' ' + unit);
+            assert.deepEqual(groups[group][unit], total[unit]);
+        }
+    }
+});
