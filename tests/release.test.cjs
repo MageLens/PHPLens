@@ -130,3 +130,34 @@ test('an incomplete or unsuccessful run is refused', async t => {
     await t.test('a job list cut by paging', () =>
         assert.throws(() => verifyJobs({...jobList(), total_count: 101}, sha), /incomplete/));
 });
+
+function workflow(name) {
+    const text = fs.readFileSync(path.join(__dirname, '../.github/workflows', name), 'utf8');
+    const [head, body] = text.split(/^jobs:\n/m);
+    const jobs = body.split(/^  (?=[\w-]+:\n)/m).slice(1).map(source => {
+        const id = source.slice(0, source.indexOf(':'));
+        const field = key => source.match(new RegExp(`^    ${key}: (.+)$`, 'm'))?.[1];
+        const matrix = source.match(/^        \w+: \[(.+)\]$/m)?.[1].split(', ');
+        const names = matrix && !field('name') ? matrix.map(value => `${id} (${value})`) : [field('name') ?? id];
+        return {id, source, field, names};
+    });
+    return {head, jobs};
+}
+
+test('the release workflow runs every expected job before it publishes', () => {
+    const {head, jobs} = workflow('release.yml');
+    const names = jobs.flatMap(job => {
+        const called = job.field('uses');
+        if (!called) return job.names;
+        const {head: triggers, jobs: inner} = workflow(path.basename(called));
+        assert.match(triggers, /^  workflow_call:$/m, `${called} cannot be called`);
+        return inner.flatMap(({names}) => names.map(name => `${job.names[0]} / ${name}`));
+    });
+    assert.deepEqual(names, [...expectedJobs, publishJob]);
+
+    const publish = jobs.at(-1);
+    assert.equal(publish.field('needs'), `[${jobs.slice(0, -1).map(({id}) => id).join(', ')}]`);
+    assert.equal(publish.field('environment'), 'release');
+    assert.match(head, /^on:\n  workflow_dispatch:\npermissions:\n  contents: read\n/m);
+    assert.deepEqual(jobs.filter(({source}) => /: write/.test(source)).map(({id}) => id), [publish.id]);
+});
