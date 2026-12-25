@@ -5,16 +5,25 @@
  */
 
 const fs = require('node:fs');
+const {createHash} = require('node:crypto');
 const {browserInputs, mergeCoverage} = require('@magelens/core/istanbul-coverage/v1');
 const {createContext} = require('istanbul-lib-report');
 const reports = require('istanbul-reports');
 const {javascriptExclusions, sourcePath} = require('./javascript-scope.cjs');
+
+function preparedJson(file, expected, label) {
+    const bytes = fs.readFileSync(file);
+    if (createHash('sha256').update(bytes).digest('hex') !== expected) throw new Error(`${label} changed during collection`);
+    return JSON.parse(bytes);
+}
+
 const run = JSON.parse(fs.readFileSync('coverage/run.json'));
-const scope = JSON.parse(fs.readFileSync('coverage/javascript-scope.json'));
+const scope = preparedJson('coverage/javascript-scope.json', run.javascriptScopeHash, 'JavaScript scope');
 // Match the source-relative paths used during preparation, even under a checkout like /var/build.
 const isExcluded = javascriptExclusions(run.testFiles, scope.excluded);
 const maps = mergeCoverage({
-    runId: run.id, scope, baseline: JSON.parse(fs.readFileSync('.runtime/js-baseline.json')),
+    runId: run.id, scope, sourceRoot: 'src',
+    baseline: preparedJson('.runtime/js-baseline.json', run.javascriptBaselineHash, 'JavaScript baseline'),
     inputs: browserInputs(run.runner || 'cypress'),
     isExcluded: file => isExcluded(sourcePath(file))
 });

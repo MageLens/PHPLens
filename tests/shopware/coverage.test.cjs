@@ -713,15 +713,16 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: Shopware JS rep
 });
 
 test('JavaScript reports reject coverage outside the scope, stale counters and unexecuted required files', t => {
-    const f = prepared(t, 'cypress');
+    const required = 'custom/plugins/Probe/src/Resources/app/administration/src/main.js';
+    const f = prepared(t, 'cypress', fixture => {
+        fixture.write('coverage.config.json', {javascript: {requiredExecuted: [required]}});
+    });
     const {original, counters} = browserCounters(f);
     const outside = path.join(f.root, 'src/vendor/unexpected.js');
     f.write('.nyc_output/out.json', {[outside]: {...counters[original], path: outside}});
     assert.match(f.execute('bin/report-browser.cjs').stderr, /Browser coverage outside the discovered scope/);
     f.write('.nyc_output/out.json', {[original]: {...counters[original], statementMap: {}}});
     assert.match(f.execute('bin/report-browser.cjs').stderr, /instrumentation is stale/);
-    const scope = f.read('coverage/javascript-scope.json');
-    f.write('coverage/javascript-scope.json', {...scope, requiredExecuted: ['custom/plugins/Probe/src/Resources/app/administration/src/main.js']});
     f.write('.nyc_output/out.json', counters);
     assert.match(f.execute('bin/report-browser.cjs').stderr, /Required JavaScript asset did not execute/);
 });
@@ -800,5 +801,57 @@ for (const runner of ['cypress', 'playwright']) test(`${runner} preserves JavaSc
             assert.deepEqual([total[unit].covered, total[unit].total], expected[index], group + ' ' + unit);
             assert.deepEqual(groups[group][unit], total[unit]);
         }
+    }
+});
+
+for (const runner of ['cypress', 'playwright']) {
+    test(`${runner}: library hits cannot satisfy an unexecuted required application asset`, t => {
+        const root = 'custom/plugins/Probe/src/Resources/app/';
+        const library = root + 'storefront/src/main.js', required = root + 'administration/src/main.js';
+        const f = prepared(t, runner, fixture => {
+            fixture.write('coverage.config.json', {javascript: {libraries: [library], requiredExecuted: [required]}});
+        });
+        f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', browserCounters(f).counters);
+        const file = 'coverage/javascript-scope.json';
+        const scope = f.read(file);
+        assert.match(f.execute('bin/report-browser.cjs').stderr, /Required JavaScript asset did not execute/);
+        for (const change of [
+            data => { delete data.requiredExecuted; },
+            data => { data.requiredExecuted = []; },
+            data => {
+                const app = data.included.find(entry => entry.path === required);
+                const lib = data.included.find(entry => entry.path === library);
+                [app.coveragePath, lib.coveragePath] = [lib.coveragePath, app.coveragePath];
+            }
+        ]) {
+            const changed = structuredClone(scope);
+            change(changed);
+            f.write(file, changed);
+            const result = f.execute('bin/report-browser.cjs');
+            assert.notEqual(result.status, 0);
+            assert.match(result.stderr, /JavaScript scope changed/);
+            assert.ok(!fs.existsSync(path.join(f.root, 'coverage/javascript-summary.json')));
+        }
+    });
+}
+
+test('removing unvisited statement, function or branch counters cannot increase coverage', t => {
+    const unvisited = 'custom/plugins/Probe/src/Resources/app/administration/src/main.js';
+    const f = prepared(t, 'cypress', fixture => {
+        fixture.write('src/' + unvisited, 'globalThis.admin = value => value ? 1 : 0;');
+    });
+    f.write('.nyc_output/out.json', browserCounters(f).counters);
+    const file = '.runtime/js-baseline.json';
+    const baseline = f.read(file);
+    for (const type of ['s', 'f', 'b']) {
+        const changed = structuredClone(baseline);
+        const counts = changed[path.join(f.root, 'src', unvisited)][type];
+        if (type === 'b') counts[0].pop();
+        else delete counts[0];
+        f.write(file, changed);
+        const result = f.execute('bin/report-browser.cjs');
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /JavaScript baseline changed/);
+        assert.ok(!fs.existsSync(path.join(f.root, 'coverage/javascript-summary.json')));
     }
 });
