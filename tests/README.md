@@ -33,6 +33,18 @@ gh run list --workflow checks.yml --branch BRANCH
 gh run view RUN_ID
 ```
 
+## Publish a release
+
+The **Release** workflow qualifies a commit of `main` and publishes it. It creates the tag and the GitHub release that the stable installation command downloads. No images are published; installation builds them locally.
+
+1. In a pull request, set the new `X.Y.Z` version in `package.json` and `package-lock.json`, and move the Unreleased changelog entries to a `## X.Y.Z - YYYY-MM-DD` section. Merge it.
+2. Start the workflow with `gh workflow run release.yml --ref main`. It stops early if the version, changelog or tag is not ready, then runs all three workflows above on that commit.
+3. Approve the `release` environment when the checks have passed. A repository administrator must add required reviewers to this environment; without them the release is published without a pause.
+
+Publication requires every job of the run to succeed. A missing, skipped, cancelled or failed job blocks it. After an infrastructure failure, rerun the failed jobs of the same run; after a code change, start again from step 2. The release contains `qualification.json` with the commit, Git tree, run and job results.
+
+## Focused checks
+
 `bash tests/project-isolation.sh` starts two lightweight checkouts with distinct project names, domains and dynamically assigned ports. Stopping and removing one project's services and volumes must leave the other project's service and data available. It removes both projects when it finishes.
 
 Cypress uses the same source-built 16.6.0 binary locally and in CI, with the pinned cookie and response-timeout fixes in `docker/runner/cypress-source/`. `coverage/cypress-runner-results.json` records its upstream commit and patch digest. Shopware coverage runs the eleven isolated runner regressions (nine cookie/authorization journeys, document initialization and a delayed-response check) for Cypress. For focused local investigation in an installed runner, use `./bin/runner node tests/cypress-regressions.cjs`. To run only the restart checks against a built runner image, use `bash tests/runner-container.sh IMAGE`.

@@ -16,7 +16,7 @@ Updated on 2026-12-25. The inherited Magento flows described below have been rep
 | --- | --- | --- |
 | SW-AUDIT-001 | Resolved in #1 and #40 | `bin/run-coverage` and `bin/runner` use the Shopware `app`, `db`, `redis` and `runner` services. `.runtime/coverage-profile` records the installed runner. |
 | SW-AUDIT-002 | Resolved in #40 | The upstream command exposer was removed; every command in `bin/` is tracked here. |
-| SW-AUDIT-003 | Resolved in #1 and #40 | `dependencies.yaml` pins the images, PCOV and Chrome. `docker/shopware/coverage.Dockerfile` and `docker/runner/Dockerfile` build locally. No images are published; distribution belongs to release qualification (#17). |
+| SW-AUDIT-003 | Resolved in #1 and #40 | `dependencies.yaml` pins the images, PCOV and Chrome. `docker/shopware/coverage.Dockerfile` and `docker/runner/Dockerfile` build locally. No images are published; a release is the source archive of its tag (#17). |
 | SW-AUDIT-004 | Resolved in #40 | The Magento download and installation scripts were removed. Shopware CLI and `docker/shopware/check-source.php` create or validate the source. |
 | SW-AUDIT-005 | Resolved in #40 | The Magento configuration, authentication and theme scripts were removed. |
 | SW-AUDIT-006 | Resolved in #1 and #40 | `docker/shopware/project.php` and `bin/platforms/shopware.cjs` discover extensions, themes and source roots. |
@@ -26,7 +26,7 @@ Updated on 2026-12-25. The inherited Magento flows described below have been rep
 | SW-AUDIT-010 | Resolved in #1 and #40 | `docker/shopware/hooks.php` runs `tests/coverage/hooks.php` from the project and active extensions. |
 | SW-AUDIT-011 | Resolved in #1, #32 and #40 | Coverage clears Shopware and Redis caches, builds assets with Shopware CLI and serves reports through Caddy. |
 | SW-AUDIT-012 | Resolved in #25 and #40 | Reports show Twig lines and blocks from server execution. The Magento template schema was removed. |
-| SW-AUDIT-013 | Open | #19 replaced the inherited workflows with `checks.yml`. Release qualification (#17) and Windows (#18) remain. Dependabot covers every npm and Composer lockfile except `docker/shopware/twig-parser`, whose pinned commit is updated by hand until the parser has releases (#49). |
+| SW-AUDIT-013 | Open | #19 replaced the inherited workflows with `checks.yml`, and `release.yml` qualifies and publishes releases (#17). Windows (#18) remains. Dependabot covers every npm and Composer lockfile except `docker/shopware/twig-parser`, whose pinned commit is updated by hand until the parser has releases (#49). |
 | SW-AUDIT-014 | Resolved in #19 | The Magento harnesses were removed. Shopware journeys live in `tests/shopware/`. |
 | SW-AUDIT-015 | Resolved in #6 | The package name, runner variable, agent instructions and documentation use PHPLens names. Copyright notices, attribution, artwork and the changelog are preserved. The shared runner image keeps its MageLens names. |
 
@@ -63,7 +63,7 @@ No whole dependency or executable file was proven removable while preserving all
 | `bin/project.cjs`, `bin/prepare.cjs`, `bin/javascript-scope.cjs`, `bin/run-browser.cjs`, `bin/run-playwright.cjs` | Discovery, instrumentation, source preservation, warm-up and runner result contracts retained. Discovery and engine assumptions require replacement. |
 | `bin/report-browser.cjs`, `bin/report-index.cjs`, `bin/finalize.cjs`, `bin/badges.cjs`, `bin/browser-navigation.cjs` | Report aggregation, validation, navigation and badge interfaces retained. No replacement measurement semantics are invented. |
 | npm `test:integration`, `test:e2e`, `test:e2e:matrix`, `check:copyright` | `test:e2e` and `test:e2e:matrix` were removed with the Magento harness in #9; the other scripts are unchanged. Root integration glob covers `tests/*.test.cjs`, not `tests/shopware/installer.test.cjs`; the Shopware workflow invokes that file separately. |
-| `.github/workflows/*`, `tests/ci/*`, `tests/release/*` | Shopware installer acceptance workflow retained. The inherited nine-case qualification and release publisher were removed in #9; the platform-independent checks moved to `checks.yml`. Shopware release qualification is tracked in #17 and Windows in #18. |
+| `.github/workflows/*`, `tests/ci/*`, `tests/release/*` | Shopware installer acceptance workflow retained. The inherited nine-case qualification and release publisher were removed in #9; the platform-independent checks moved to `checks.yml`. `release.yml` qualifies and publishes Shopware releases (#17); Windows is tracked in #18. |
 
 The `bin/` inventory and package-script mapping were captured before edits and compared afterward. Existing generated command names in `bin/expose-tools` are also preserved.
 
