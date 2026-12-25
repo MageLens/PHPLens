@@ -55,3 +55,15 @@ test('dependency YAML rejects missing, duplicate, unknown, unpinned and unsafe v
     }
     assert.equal(fs.existsSync(path.join(root, 'must-not-execute')), false);
 });
+
+test('Dependabot updates every committed npm and Composer lockfile except the Twig parser', () => {
+    const config = fs.readFileSync(path.join(root, '.github/dependabot.yml'), 'utf8');
+    const updated = [...config.matchAll(/package-ecosystem: (npm|composer)\n\s+directory: (\S+)/g)]
+        .map(([, ecosystem, directory]) => `${ecosystem} ${directory}`);
+    const listed = spawnSync('git', ['ls-files', '*package-lock.json', '*composer.lock'], {cwd: root, encoding: 'utf8'});
+    assert.equal(listed.status, 0, listed.stderr);
+    const locked = listed.stdout.trim().split('\n').map(file =>
+        `${file.endsWith('composer.lock') ? 'composer' : 'npm'} ${path.posix.join('/', path.posix.dirname(file))}`);
+    // The parser follows an unreleased branch; its locked commit is updated by hand.
+    assert.deepEqual(updated.sort(), locked.filter(entry => entry !== 'composer /docker/shopware/twig-parser').sort());
+});
