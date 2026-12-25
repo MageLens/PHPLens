@@ -22,7 +22,7 @@ test('Playwright report distinguishes failed, skipped and unexecuted tests from 
     const reporter = new Reporter();
     reporter.onBegin({}, {allTests: () => states.map((status, index) => ({
         title: `scenario ${index}`, results: status ? [{status}] : [], location: {file: `spec-${index}.js`},
-        annotations: [{type: 'magelens-browser', description: JSON.stringify({name: 'chrome', version: '156.0.8078.80'})}]
+        annotations: [{type: 'phplens-browser', description: JSON.stringify({name: 'chrome', version: '156.0.8078.80'})}]
     }))});
     reporter.onEnd({status: 'failed'});
     const result = JSON.parse(fs.readFileSync('coverage/playwright-results.json'));

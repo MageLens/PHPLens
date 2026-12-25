@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -7,8 +7,8 @@ set -euo pipefail
 source "$(dirname "$0")/../bin/common"
 preflight
 original_root=$ROOT
-scratch=$(mktemp -d "${MAGELENS_TEST_TMPDIR:-/tmp}/magelens-isolation.XXXXXX")
-prefix="magelens-isolation-$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
+scratch=$(mktemp -d "${PHPLENS_TEST_TMPDIR:-/tmp}/phplens-isolation.XXXXXX")
+prefix="phplens-isolation-$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 # Never inherit a project selection from the user's shell.
 unset COMPOSE_PROJECT_NAME APPLICATION_DOMAIN
 compose() { "$scratch/$1/bin/application-compose" "${@:2}"; }

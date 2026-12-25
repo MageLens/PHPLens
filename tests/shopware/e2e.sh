@@ -202,7 +202,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     first_run=$(node -p "require('./coverage/run.json').id")
     # PHP report rules with real PCOV hits, in the coverage image the run just built.
     docker run --rm -v "$root/tests:/tests:ro" -v "$PWD/docker/php:/report-source:ro" \
-        -e MAGELENS_REPORT_DATA=/report-source/report-data.php "$suffix-fresh-coverage-app" \
+        -e PHPLENS_REPORT_DATA=/report-source/report-data.php "$suffix-fresh-coverage-app" \
         php -d pcov.directory=/tmp -d pcov.exclude= /tests/php-report.test.php
     if [[ "$PHPLENS_RUNNER" == cypress ]]; then
         failing_spec=src/tests/e2e/cypress/failure.cy.js

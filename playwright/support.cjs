@@ -12,7 +12,7 @@ const {disablePageTransitions} = require('../bin/browser-navigation.cjs');
 function withCoverage(base = playwright.test) {
     return base.extend({
         browserIdentity: [async ({browser}, use, testInfo) => {
-            testInfo.annotations.push({type: 'magelens-browser', description: JSON.stringify({
+            testInfo.annotations.push({type: 'phplens-browser', description: JSON.stringify({
                 name: testInfo.project.use.channel, version: browser.version()
             })});
             await use();
@@ -36,7 +36,7 @@ function withCoverage(base = playwright.test) {
             await context.addCookies([{name: 'application_coverage', value: run.id,
                 domain: new URL(baseURL).hostname, path: '/', sameSite: 'Lax', httpOnly: true, secure: true}]);
             const snapshots = new Map();
-            const binding = '__magelensJS' + randomUUID().replaceAll('-', '');
+            const binding = '__phplensJS' + randomUUID().replaceAll('-', '');
             await context.exposeBinding(binding, (_source, snapshot) => snapshots.set(snapshot.id, snapshot.coverage));
             await context.addInitScript(({binding}) => {
                 const id = crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
