@@ -26,21 +26,26 @@ const jobList = change => {
 function repository(t, files = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-    const checkout = path.join(root, 'checkout');
+    const directory = path.join(root, 'checkout');
     const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test',
-        '-c', 'commit.gpgsign=false', ...args], {cwd: checkout, encoding: 'utf8', stdio: 'pipe'}).trim();
+        '-c', 'commit.gpgsign=false', ...args], {cwd: directory, encoding: 'utf8', stdio: 'pipe'}).trim();
     execFileSync('git', ['init', '-q', '--bare', path.join(root, 'origin')]);
-    execFileSync('git', ['init', '-q', '-b', 'main', checkout]);
+    execFileSync('git', ['init', '-q', '-b', 'main', directory]);
     for (const [name, content] of Object.entries({'package.json': '{"version": "2.0.0"}', 'CHANGELOG.md': changelog(), ...files})) {
-        fs.writeFileSync(path.join(checkout, name), content);
+        fs.writeFileSync(path.join(directory, name), content);
     }
     git('add', '.');
     git('commit', '-qm', 'Candidate');
     git('remote', 'add', 'origin', path.join(root, 'origin'));
     git('push', '-q', 'origin', 'main');
-    const run = (args, env = {}) => spawnSync(process.execPath, [script, ...args], {cwd: checkout, encoding: 'utf8',
+    const run = (args, env = {}) => spawnSync(process.execPath, [script, ...args], {cwd: directory, encoding: 'utf8',
         env: {...process.env, GITHUB_REF: 'refs/heads/main', ...env}});
-    return {checkout, git, run, read: name => fs.readFileSync(path.join(checkout, name), 'utf8')};
+    // Like actions/checkout, which points origin/main at the commit of the run even when main has moved.
+    const checkout = commit => {
+        git('checkout', '-q', '--detach', commit);
+        git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    };
+    return {root, directory, git, run, checkout, read: name => fs.readFileSync(path.join(directory, name), 'utf8')};
 }
 
 test('release notes are the dated section of the version', () => {
@@ -70,7 +75,7 @@ test('an approved candidate stays valid after main moved on', t => {
     const f = repository(t);
     f.git('commit', '-q', '--allow-empty', '-m', 'Next');
     f.git('push', '-q', 'origin', 'main');
-    f.git('checkout', '-q', '--detach', 'HEAD~1');
+    f.checkout('HEAD~1');
     assert.equal(f.run(['prepare', 'notes.md']).status, 0);
 });
 
@@ -84,8 +89,24 @@ test('an unsuitable candidate is refused before the long checks', async t => {
     await t.test('another branch', t => refused(repository(t), /Start the release from main/, {GITHUB_REF: 'refs/heads/topic'}));
     await t.test('a commit that is not on main', t => {
         const f = repository(t);
-        f.git('commit', '-q', '--allow-empty', '-m', 'Local only');
+        f.git('commit', '-q', '--allow-empty', '-m', 'Dropped from main');
+        f.checkout('HEAD');
         refused(f, /not part of main/);
+    });
+    await t.test('a commit with older workflow files than main', t => {
+        const f = repository(t);
+        fs.mkdirSync(path.join(f.directory, '.github/workflows'), {recursive: true});
+        fs.writeFileSync(path.join(f.directory, '.github/workflows/checks.yml'), 'name: Checks\n');
+        f.git('add', '.');
+        f.git('commit', '-qm', 'Change a workflow');
+        f.git('push', '-q', 'origin', 'main');
+        f.checkout('HEAD~1');
+        refused(f, /Workflow files changed on main/);
+    });
+    await t.test('an unreachable main', t => {
+        const f = repository(t);
+        f.git('remote', 'set-url', 'origin', path.join(f.root, 'missing'));
+        refused(f, /Could not fetch main/);
     });
     for (const version of ['2.0', '2.0.0-rc1', 'v2.0.0', '02.0.0']) {
         await t.test(`version ${version}`, t => refused(repository(t, {'package.json': JSON.stringify({version})}), /version must be X\.Y\.Z/));
@@ -97,8 +118,11 @@ test('an unsuitable candidate is refused before the long checks', async t => {
     });
     await t.test('a failed tag lookup', t => {
         const f = repository(t);
-        f.git('remote', 'set-url', 'origin', path.join(f.checkout, 'missing'));
-        refused(f, /Could not look up/);
+        const commands = path.join(f.root, 'commands');
+        const git = execFileSync('bash', ['-c', 'command -v git'], {encoding: 'utf8'}).trim();
+        fs.mkdirSync(commands);
+        fs.writeFileSync(path.join(commands, 'git'), `#!/usr/bin/env bash\n[[ $1 != ls-remote ]] || exit 128\nexec '${git}' "$@"\n`, {mode: 0o755});
+        refused(f, /Could not look up/, {PATH: `${commands}:${process.env.PATH}`});
     });
 });
 
@@ -106,7 +130,7 @@ test('a complete successful run is qualified and recorded', t => {
     const f = repository(t);
     const head = f.git('rev-parse', 'HEAD');
     const list = jobList(jobs => jobs.forEach(job => { job.head_sha = head; }));
-    fs.writeFileSync(path.join(f.checkout, 'jobs.json'), JSON.stringify(list));
+    fs.writeFileSync(path.join(f.directory, 'jobs.json'), JSON.stringify(list));
     const result = f.run(['qualify', 'jobs.json', 'qualification.json'], {GITHUB_SERVER_URL: 'https://github.com',
         GITHUB_REPOSITORY: 'MageLens/PHPLens', GITHUB_RUN_ID: '42', GITHUB_RUN_ATTEMPT: '2'});
     assert.equal(result.status, 0, result.stderr);
@@ -161,4 +185,23 @@ test('the release workflow runs every expected job before it publishes', () => {
     assert.equal(publish.field('environment'), 'release');
     assert.match(head, /^on:\n  workflow_dispatch:\npermissions:\n  contents: read\n/m);
     assert.deepEqual(jobs.filter(({source}) => /: write/.test(source)).map(({id}) => id), [publish.id]);
+
+    // A condition or tolerated error could publish after an unsuccessful check.
+    assert.doesNotMatch(publish.source, /\bif:|continue-on-error/);
+    const steps = ['release.cjs qualify ', 'release.cjs prepare ', 'gh release create '].map(step => publish.source.indexOf(step));
+    assert.ok(steps[0] > 0 && steps[0] < steps[1] && steps[1] < steps[2], 'publish must qualify and validate first');
+    assert.match(publish.source, /--target "\$GITHUB_SHA"/);
+});
+
+test('called jobs run for a release and keep their pull request conditions', () => {
+    const release = {event_name: 'workflow_dispatch', event: {}};
+    const pullRequest = (action, label) => ({event_name: 'pull_request', event: {action, label: {name: label}}});
+    const runs = (job, github) => !job.field('if') || new Function('github', `return ${job.field('if')}`)(github);
+    for (const name of ['checks.yml', 'shopware-install.yml', 'shopware-coverage.yml']) {
+        for (const job of workflow(name).jobs) {
+            assert.ok(runs(job, release), `${name}: ${job.id} is skipped in a release`);
+            assert.ok(runs(job, pullRequest('labeled', 'run-ci')), `${name}: ${job.id} ignores run-ci`);
+            if (job.field('if')) assert.ok(!runs(job, pullRequest('labeled', 'other')), `${name}: ${job.id} runs for any label`);
+        }
+    }
 });

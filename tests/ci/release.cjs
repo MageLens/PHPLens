@@ -57,8 +57,15 @@ const revision = name => {
 
 function prepare(notesFile) {
     if (process.env.GITHUB_REF !== 'refs/heads/main') throw new Error('Start the release from main.');
-    if (git('merge-base', '--is-ancestor', 'HEAD', 'origin/main').status !== 0) {
+    // actions/checkout points origin/main at the commit of the run, so ask the remote for the current main.
+    const fetched = git('fetch', '--quiet', 'origin', 'refs/heads/main');
+    if (fetched.status !== 0) throw new Error(`Could not fetch main: ${fetched.stderr.trim()}`);
+    if (git('merge-base', '--is-ancestor', 'HEAD', 'FETCH_HEAD').status !== 0) {
         throw new Error('The release commit is not part of main.');
+    }
+    // GITHUB_TOKEN cannot create a release for a commit whose workflow files differ from the default branch.
+    if (git('diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', '.github/workflows').status !== 0) {
+        throw new Error('Workflow files changed on main after this commit. Start a new release from the current main.');
     }
     const {version} = JSON.parse(fs.readFileSync('package.json', 'utf8'));
     if (!/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(version)) {

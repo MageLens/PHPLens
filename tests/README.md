@@ -41,7 +41,11 @@ The **Release** workflow qualifies a commit of `main` and publishes it. It creat
 2. Start the workflow with `gh workflow run release.yml --ref main`. It stops early if the version, changelog or tag is not ready, then runs all three workflows above on that commit.
 3. Approve the `release` environment when the checks have passed. A repository administrator must add required reviewers to this environment; without them the release is published without a pause.
 
-Publication requires every job of the run to succeed. A missing, skipped, cancelled or failed job blocks it. After a failure, start again from step 2, or rerun all jobs when the commit has not changed. Rerunning only the failed jobs is not enough: the coverage comparison needs both reports from the same attempt. The release contains `qualification.json` with the commit, Git tree, run and job results.
+Publication requires every job of the run to succeed. A missing, skipped, cancelled or failed job blocks it. After an infrastructure failure, rerun the failed jobs of the same run. If a coverage job failed, rerun all jobs, because the comparison needs both reports from the same attempt. After a code change, start again from step 2; first cancel a run that still waits for approval, because only one release runs at a time.
+
+Do not merge changes to `.github/workflows/` until the release is published. GitHub refuses to publish a commit whose workflow files differ from `main`, so the run stops and a new one is needed.
+
+The release contains `qualification.json` with the commit, Git tree, run and job results.
 
 ## Focused checks
 
