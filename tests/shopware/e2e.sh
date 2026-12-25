@@ -33,18 +33,42 @@ for shop in fresh restored; do
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
 
+verify_cache() { ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/cache-pools.php"; }
+redis_keys() { ./bin/application-compose exec -T redis redis-cli -e -n "$1" --scan | sort; }
+
+configure_asset_specs() {
+    node -e '
+        const config = require("./coverage.config.json");
+        const root = process.argv[1];
+        config.tests = {cypress: [root + "/**/*.cypress.e2e.js"], playwright: [root + "/**/*.playwright.e2e.js"]};
+        config.javascript.exclude = [{path: "assets/Setup/e2e/helper.ts", reason: "Browser helper"}];
+        require("node:fs").writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
+    ' "$1"
+}
+
 qualify_coverage() {
     local label=$1
     shift
     local theme_state
+    local prefix
     theme_state=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
+    # Mark every key prefix of the regular shop's cache. Clearing a pool removes its marker.
+    ./bin/application-compose exec -T app php /tools/ready.php
+    redis_keys 0 | cut -d: -f1 | sort -u > "$work/cache-prefixes"
+    [[ -s "$work/cache-prefixes" ]]
+    while read -r prefix; do
+        ./bin/application-compose exec -T redis redis-cli -e set "$prefix:phplens-marker" 1 < /dev/null > /dev/null
+    done < "$work/cache-prefixes"
     ./bin/run-coverage "$@"
+    redis_keys 0 | sed -n 's/:phplens-marker$//p' | sort | diff "$work/cache-prefixes" - ||
+        { echo 'Coverage cleared the regular shop cache' >&2; return 1; }
+    [[ -n $(redis_keys 1) ]]
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$theme_state" ]]
     verify_report "$label"
 }
 verify_report() {
     local label=$1
-    node "$root/tests/shopware/verify-coverage.cjs"
+    node "$root/tests/shopware/verify-coverage.cjs" coverage "$label"
     node "$root/tests/shopware/verify-twig-products.cjs"
     mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$label"
     cp -R coverage/. "$root/shopware-reports/$PHPLENS_RUNNER/$label/"
@@ -132,6 +156,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
 fi
 APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 env -u PHPLENS_RUNNER ./install.sh ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
+verify_cache
 verify_twig_parser
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
@@ -212,7 +237,13 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
         fs.writeFileSync("coverage.config.json", JSON.stringify(config, null, 2));
     ' "$other" "$default_specs"
     # A real source edit must produce fresh instrumentation and evidence.
-    printf '\n// Repeated-run acceptance source edit.\n' >> src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src/lazy.ts
+    storefront=src/custom/plugins/CoverageProbe/src/Resources/app/storefront/src
+    for directory in Setup tailwind; do
+        mkdir "$storefront/$directory"
+        printf "document.documentElement.setAttribute('data-probe-%s', 'loaded');\n" "$directory" > "$storefront/$directory/feature.ts"
+        cp "$storefront/unvisited.js" "$storefront/$directory/unvisited.js"
+        printf "\nimport './%s/feature';\n" "$directory" >> "$storefront/lazy.ts"
+    done
     before_restart=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
     ./bin/application-compose stop
     ./bin/run-coverage --start
@@ -234,6 +265,20 @@ mkdir -p src/custom/plugins/LocalFixture
 printf 'local fixture\n' > src/custom/plugins/LocalFixture/README.md
 # This unreachable host must never win over the local DB for Composer, console or web.
 printf '\nDATABASE_URL=mysql://fixture:fixture@remote.invalid/shop\n' >> src/.env.local
+# The same applies to the cache server of a copied project.
+cat > src/config/packages/cache.yaml <<'EOF'
+framework:
+    cache:
+        app: cache.adapter.redis_tag_aware
+        default_redis_provider: redis://fixture:fixture@remote.invalid
+        pools:
+            cache.object: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.http: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.double_submit: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.app_url_verification: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+            # Setup must not clear a project's own pool on its server.
+            fixture.custom: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+EOF
 export COMPOSE_PROJECT_NAME="$suffix-restored" APPLICATION_PORT=18081 APPLICATION_HTTPS_PORT=18444 RUNNER_VIEW_PORT=16081
 ./bin/application-compose up -d --wait db
 sql -e 'CREATE TABLE incomplete_fixture(id INT)'
@@ -245,13 +290,27 @@ grep -F 'Incomplete local Shopware database' "$work/partial.log"
 [[ ! -f .runtime/installed && $(sql -e 'SHOW TABLES') == incomplete_fixture ]]
 sql -e 'DROP TABLE incomplete_fixture'
 # Prove the copied code can independently install against an empty database.
-./install.sh --container-only restore-shop.test
+./install.sh --container-only restore-shop.test 2>&1 | tee "$work/adopted-install.log"
+grep -Fx 'config/packages/cache.yaml:4' "$work/adopted-install.log"
 [[ $(sql -e "SELECT COUNT(*) FROM product WHERE product_number='SW-LOCAL-FIXTURE'") == 0 ]]
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/console plugin:refresh --no-interaction
     ./bin/console plugin:install --activate CoverageProbe --no-interaction
     ./bin/shopware-cli project storefront-build --no-interaction
     ./bin/shopware-cli project admin-build --no-interaction
+    # Both suites live alongside application assets. Each runner executes only its own specs.
+    mkdir -p src/assets/Setup/e2e src/assets/tailwind/__tests__
+    cp "$storefront/unvisited.js" src/assets/Setup/unvisited.js
+    cp "$storefront/unvisited.js" src/assets/tailwind/unvisited.ts
+    printf 'export const page = "/coverage-probe";\n' > src/assets/Setup/e2e/helper.ts
+    printf 'export const data = [1, 2];\n' > src/assets/tailwind/__tests__/fixture.js
+    printf '<?php return [];\n' > src/assets/tailwind/__tests__/fixture.php
+    printf '{{ title }}\n' > src/assets/tailwind/__tests__/fixture.twig
+    for suite in cypress playwright; do
+        cp "examples/shopware/e2e/$suite/shopware.js" "src/assets/Setup/e2e/shopware.$suite.e2e.js"
+        cp "examples/shopware/e2e/$suite/twig-products.js" "src/assets/tailwind/__tests__/twig-products.$suite.e2e.js"
+    done
+    configure_asset_specs src
     qualify_coverage adopted --refresh-assets
 fi
 ./bin/application-compose stop app
@@ -262,7 +321,9 @@ rm .runtime/installed
 [[ $(tail -n 1 "$work/restored-install.log") == 'Administration  https://restore-shop.test:18444/admin' ]]
 ./bin/application-compose stop
 ./bin/start
+verify_cache
 ./install.sh --container-only
+verify_cache
 [[ $(sha256sum src/composer.lock | cut -d' ' -f1) == "$lock" ]]
 verify_twig_parser
 [[ $(cat src/custom/plugins/LocalFixture/README.md) == 'local fixture' ]]
@@ -271,6 +332,7 @@ verify_twig_parser
 [[ $(sql -e "SELECT COUNT(*) FROM sales_channel_domain WHERE url IN ('https://ci-shop.test:18443','https://restore-shop.test:18444')") == 2 ]]
 SHOPWARE_ORIGIN=https://restore-shop.test:18444 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
+    configure_asset_specs src/assets
     qualify_coverage restored --refresh-assets
 else
     # Give the disposable fixture's other administrator the default username.

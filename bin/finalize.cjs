@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const path = require('node:path');
 const {badge, cypressBadge} = require('./badges.cjs');
+const suites = require('./test-suites.cjs');
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const run = read('coverage/run.json');
 assert.equal(run.platform, 'shopware', 'Expected a Shopware coverage run');
@@ -31,9 +32,15 @@ for (const [covered, total] of [[php.covered, php.total], [js.total.statements.c
     assert.ok(Number.isFinite(covered) && Number.isFinite(total) && covered >= 0 && covered <= total, 'Invalid coverage totals');
 }
 const {inventory, deploymentSources} = require('./coverage/prepare.cjs');
-const twigFiles = inventory(run.twigRoots, 'src', true);
+const config = suites.configuration();
+assert.equal(createHash('sha256').update(JSON.stringify(config)).digest('hex'), run.configHash, 'Coverage configuration changed');
+const {specs, testFiles, testDirectories} = suites.discover(runner, config);
+assert.deepEqual(specs, run.specs, 'Test inventory changed during the run');
+assert.deepEqual(testFiles, run.testFiles, 'Test exclusions changed during the run');
+const twigFiles = inventory(run.twigRoots, {testDirectories, twigOnly: true});
 assert.deepEqual(Object.keys(twigFiles).sort().map(file => file.slice(4)), run.twigSources, 'Twig inventory changed during the suite');
-assert.deepEqual({...inventory(run.roots), ...twigFiles}, run.sources, 'Original sources changed during instrumentation');
+const generalSources = inventory(run.roots, {testDirectories, exclude: config.javascript?.exclude});
+assert.deepEqual({...generalSources, ...twigFiles}, run.sources, 'Original sources changed during instrumentation');
 assert.deepEqual(run.collectors, {php: true, js: true, templates: false, twig: true});
 const twigEvidence = require('./coverage/twig-evidence.cjs').twigEvidence(run);
 assert.deepEqual(twig, twigEvidence.summary,
@@ -42,10 +49,8 @@ assert.deepEqual(deploymentSources(), run.deploymentSources, 'Original deploymen
 const javascript = read('coverage/javascript-summary.json');
 assert.equal(javascript.run, run.id);
 assert.deepEqual(javascript.groups.all.statements, js.total.statements);
-assert.equal(createHash('sha256').update(JSON.stringify(require('./test-suites.cjs').configuration())).digest('hex'), run.configHash, 'Coverage configuration changed');
 const normalize = file => path.relative(process.cwd(), path.resolve(file)).replaceAll(path.sep, '/');
 assert.deepEqual(tests.specs.map(spec => normalize(typeof spec === 'string' ? spec : spec.path)).sort(), run.specs, 'The configured full suite did not run');
-assert.deepEqual(require('./test-suites.cjs').resolve(runner), run.specs, 'Test inventory changed during the run');
 assert.equal(tests.browser?.version, run.browser.version, 'Pinned Chrome version did not run');
 assert.ok(['chrome', 'chrome-for-testing'].includes(tests.browser?.name), 'Expected Chrome for Testing');
 
