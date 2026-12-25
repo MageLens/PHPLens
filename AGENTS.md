@@ -4,17 +4,11 @@ SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
 
-# Work on the Shopware installer
+# Work on PHPLens
 
-Use the Shopware commands in [README.md](README.md) for this fork. The installer owns the root Compose project and runs Shopware CLI in the application container. Keep source in `src/`, operational files in `.runtime/`, and database writes on this checkout's local `db` service. Use `npm run test:shopware` for focused installer, test-discovery, instrumentation and reporting checks. Shopware browser coverage collects PHP, standalone JavaScript/TypeScript and server-rendered Twig lines through Cypress or Playwright. Application test paths are configured in `coverage.config.json`. The Shopware installer workflow verifies the Storefront, authenticated Administration, source adoption and restored databases with pinned Chrome.
+PHPLens provides a local Shopware 6.7 environment with Cypress or Playwright and PHP, JavaScript/TypeScript and Twig coverage. Use [README.md](README.md) for installation and daily commands, [docs/coverage.md](docs/coverage.md) for scenarios and coverage configuration, and [tests/README.md](tests/README.md) for isolated validation.
 
-## Inherited MageLens tooling
-
-<!-- TO DO [SW-AUDIT-015]: Retain the Magento command reference for the later port; reconcile platform flags and coverage instructions after replacement flows are qualified. -->
-
-The reference below describes the Magento tooling inherited from MageLens and its release qualification. Its platform flags, runner commands and coverage paths apply to Magento development. The Shopware fork provides installation, application commands and a separate PHP/JavaScript coverage path; its usage and qualification status are described in README.md.
-
-MageLens provides a local Magento Open Source or Mage-OS environment with Cypress or Playwright and PHP, JavaScript and template coverage. Use [README.md](README.md) for installation and daily commands, [docs/coverage.md](docs/coverage.md) for scenarios and coverage configuration, and [tests/README.md](tests/README.md) for isolated validation.
+The installer owns the root Compose project and runs Shopware CLI in the application container. Keep source in `src/`, operational files in `.runtime/`, and database writes on this checkout's local `db` service. Use `npm run test:shopware` for focused installer, test-discovery, instrumentation and reporting checks. Shopware browser coverage collects PHP, standalone JavaScript/TypeScript and server-rendered Twig lines through Cypress or Playwright. Application test paths are configured in `coverage.config.json`. The Shopware installer workflow verifies the Storefront, authenticated Administration, source adoption and restored databases with pinned Chrome.
 
 Follow the [engineering-discipline skill](.agents/skills/engineering-discipline/SKILL.md) for implementation, documentation updates, testing and releases.
 
@@ -26,85 +20,81 @@ For new and content-modified first-party files owned by Vitalii Boiko, use `Copy
 
 ## Choose an installation
 
-Run commands from the repository root. Docker with Compose 2.24.4+, Git, Bash, wget and tar are required. PHP, Composer, Node and browsers run in containers. Magento Open Source requires Marketplace credentials; Mage-OS uses its public Composer repository without them.
+Run commands from the repository root. Docker with Compose 2.24.4+, Bash, curl and tar are required. PHP, Composer, Node and browsers run in containers.
 
 | Selection | Installer option |
 | --- | --- |
-| Magento Open Source | Default |
-| Mage-OS | `--mageos` |
-| Luma | Default |
-| Hyvä CSP | `--hyva` |
+| Latest stable Shopware 6.7 release | Default |
+| Exact Shopware 6.7 release | `--version 6.7.x.y` |
 | Cypress | Default |
 | Playwright | `--playwright` |
+| Coverage demo | `--demo` |
 | Automated setup without host DNS or certificate changes | `--container-only [domain]` |
+| Separate Compose project | `--project-name NAME` |
 
-Combine options as needed. For Mage-OS with Hyvä CSP and Playwright:
+Combine options as needed. For an automated setup with Playwright:
 
 ```bash
-./install.sh --mageos --hyva --playwright
+./install.sh --container-only --playwright
 ./bin/run-coverage
 ```
 
-Before reinstalling an existing environment, read its saved selection in `.runtime/install-profile` and repeat the platform, theme and runner flags. Older profiles containing only a theme and runner use Magento Open Source. Omitting flags selects Magento Open Source/Luma/Cypress. Coverage and service commands automatically use the saved selection.
-
-Legacy non-CSP Hyvä is unsupported. `--nocsp` and saved `hyva-legacy` profiles fail before changes. Back up the application and database, then migrate customizations to CSP in a separate checkout with the same platform and a different Docker project, domain and ports. Keep the old profile and data unchanged; manage that installation with the previous MageLens release.
-
-`--mageos` creates a Mage-OS installation; it does not migrate an existing Magento project. Use a separate directory, Docker project, domain and ports for another platform. Keep an existing `COMPOSE_PROJECT_NAME` unchanged when reusing its database.
+Reinstalling keeps the saved domain, ports, Compose project and runner. Repeat `--container-only` if the environment was installed with it. Coverage and service commands use the saved selection. Keep an existing `COMPOSE_PROJECT_NAME` unchanged when reusing its database.
 
 Installation updates application setup, dependencies, configuration and services. Normal installation also configures host DNS and local certificate trust. Use isolated E2E checks when validating the tooling without changing the user's environment.
 
 ## Work on an application
 
-Application modules belong in `src/app/code/`; local themes belong in `src/app/design/frontend/` or `src/app/design/adminhtml/`. Read any scoped `AGENTS.md` before changing a module.
+Plugins and themes belong in `src/custom/plugins/`; apps belong in `src/custom/apps/`. Read any scoped `AGENTS.md` before changing an extension.
 
-To use a complete existing project, copy its `composer.json`, `composer.lock`, `bin/magento`, `app/bootstrap.php` and other application files into `src/` before installation. Use `--mageos` for a Mage-OS project. The copied project's Composer lock controls its dependencies. Supply credentials for its private packages separately, without printing or committing them.
+To use a complete existing project, copy its `composer.json`, `composer.lock`, `bin/console`, `public/index.php` and other application files into `src/` before installation. The copied project's Composer lock controls the Shopware version and dependencies. Supply credentials for its private packages through `COMPOSER_AUTH`, without printing or committing them.
 
-For a new local database, omit copied `app/etc/env.php`. For an imported database, point `env.php` at this checkout's local `db` service before running setup. Do not connect setup or test fixtures to a remote shop.
+The installer supplies the application URL and the connection to this checkout's local `db` service. For an imported database, restore the dump into the empty local schema before installation. Do not connect setup or test fixtures to a remote shop.
 
-Dependency versions are selected in [dependencies.yaml](dependencies.yaml). `MAGENTO_VERSION` controls Magento Open Source; `MAGEOS_VERSION` controls Mage-OS. Choose compatible PHP through `PHP_IMAGE` and service images through `MARKSHUST_DOCKER_MAGENTO_VERSION`. Back up application data before upgrades. Downgrades and platform changes require a separate checkout and database.
+Tooling and image versions are pinned in [dependencies.yaml](dependencies.yaml). Back up application data before upgrades. Use a separate checkout and database for another Shopware version.
 
 Edit original application files in `src/`, rather than generated files in `.runtime/`. Core and third-party dependencies under `src/vendor/` are installed locally and ignored by Git. Inspect Git status before changing generated or vendor content.
 
 ## Run scenarios and inspect coverage
 
-Add Cypress scenarios in `src/tests/e2e/cypress/` or `src/custom/plugins/*/tests/e2e/cypress/`. Add Playwright scenarios in `src/tests/e2e/playwright/` or `src/custom/plugins/*/tests/e2e/playwright/`, importing `test` and `expect` from `playwright/support.cjs` to enable all three collectors.
+Add Cypress scenarios in `src/tests/e2e/cypress/` or `src/custom/plugins/*/tests/e2e/cypress/`. Add Playwright scenarios in `src/tests/e2e/playwright/` or `src/custom/plugins/*/tests/e2e/playwright/`, importing `test` and `expect` from `playwright/support.cjs` to enable coverage collection.
 
 | Command | Purpose |
 | --- | --- |
 | `./bin/run-coverage` | Run the installed browser suite and generate fresh reports |
 | `./bin/run-coverage --start` | Start stopped services, then run coverage |
-| `./bin/run-coverage --refresh-cache` | Clean caches before collection |
-| `./bin/run-coverage --refresh-assets` | Refresh static assets and caches before collection |
-| `./bin/run-coverage --restart-php` | Restart PHP before collection |
+| `./bin/run-coverage --refresh-cache` | Clear Shopware caches in the disposable application |
+| `./bin/run-coverage --refresh-assets` | Force dependency installation during the disposable asset build |
+| `./bin/run-coverage --restart-php` | Restart the disposable application before collection |
 | `./bin/runner COMMAND` | Run Node, npm or a shell in the selected runner container |
-| `bin/magento`, `bin/composer`, `bin/bash` | Work in the application container |
-| `./bin/application-compose logs app phpfpm runner` | Inspect application and browser services |
+| `./bin/console`, `./bin/composer`, `./bin/shopware-cli` | Work in the application container |
+| `./bin/application-compose logs app runner` | Inspect application and browser services |
 | `./bin/application-compose stop` | Stop this project's services |
-| `bin/start` | Start the installed environment |
+| `./bin/start` | Start the installed environment |
 
-Both browser runners and their warm-up browsers are visible through the same read-only viewer at `https://<domain>:6080/` by default. `RUNNER_VIEW_PORT` overrides the port; the older `CYPRESS_VIEW_PORT` remains a fallback. Host Node, browsers and a graphical desktop are not required.
+Both browser runners and their warm-up browsers are visible through the same read-only viewer at `https://<domain>:6080/` by default. `RUNNER_VIEW_PORT` overrides the port. Host Node, browsers and a graphical desktop are not required.
 
 Use the pinned Chrome for Testing build for every Cypress and Playwright journey, warm-up and browser recovery check. Do not substitute Electron or bundled Chromium. Record the actual browser name and version in reports; changing the browser requires fresh CI qualification.
 
 Automated browser scenarios disable page-change animations. Uncaught application errors still fail the run.
 
-Open `coverage/index.html` after a successful run. PHP executable lines appear in `coverage/php/`, whole JavaScript file statements in `coverage/js/`, and HTML/PHTML bindings and inline scripts in `coverage/templates/`. DOM presence is reported separately from execution. Read measurement warnings before interpreting template percentages.
+Open `coverage/index.html` after a successful run. PHP executable lines appear in `coverage/php/`, JavaScript and TypeScript statements in `coverage/js/`, and server-rendered Twig lines and blocks in `coverage/twig/`. Inline scripts and Vue/JSX component sources are not measured. Read the template diagnostics before interpreting Twig percentages.
 
-Coverage includes application modules and active local themes. Third-party packages require an explicit `vendorRoots` entry in `coverage.config.json`. Inactive themes and directories named `Test`, `Setup`, `node_modules` or `tailwind` are excluded. Eligible unvisited files remain uncovered.
+Coverage includes project PHP and active local extensions. Third-party packages require an explicit `vendorRoots` entry in `coverage.config.json`. Tests, `node_modules` and generated assets are excluded. Eligible unvisited files remain uncovered.
 
-Run installation and coverage one at a time. Do not bypass `.runtime/workflow.lock` or remove it before checking for an active run. Default coverage does not restart services or refresh caches and assets; request those actions through the documented flags.
+Run installation and coverage one at a time. Do not bypass `.runtime/workflow.lock` or remove it before checking for an active run. Coverage builds a disposable application copy and restores the normal application afterward. It does not start stopped services unless `--start` is passed.
 
 ## Validate changes
 
-CI exists to expose real gaps and problems in the user journey: installation, daily commands, storefront and Admin flows, coverage collection, and recovery. Investigate failures and fix their root causes in the product or test harness. Do not add CI-only workarounds that hide defects, bypass real user paths, weaken assertions or coverage, skip required cases, suppress application errors, or retry away functional failures. Runner setup and resource adaptations must preserve those journeys and acceptance checks. If a supported journey cannot run under the allowed infrastructure constraints, report incomplete coverage and the demonstrated blocker.
+CI exists to expose real gaps and problems in the user journey: installation, daily commands, Storefront and Administration flows, coverage collection, and recovery. Investigate failures and fix their root causes in the product or test harness. Do not add CI-only workarounds that hide defects, bypass real user paths, weaken assertions or coverage, skip required cases, suppress application errors, or retry away functional failures. Runner setup and resource adaptations must preserve those journeys and acceptance checks. If a supported journey cannot run under the allowed infrastructure constraints, report incomplete coverage and the demonstrated blocker.
 
 For host-side integration checks, install the locked dependencies with `npm ci --ignore-scripts`, then run `npm run test:integration`. Target an existing relevant test first; use the full integration suite for shared orchestration changes. PHP checks live in `tests/*.test.php`; inspect their prerequisites before selecting host or container execution. Use `bash -n`, `node --check` and `php -l` for changed scripts.
 
 Run the full E2E matrix and release qualification in GitHub Actions. Focused local browser reproductions, development and debugging are allowed; use isolated resources, bound RAM/disk use and preserve existing applications. Do not run the full CI suite or E2E matrix locally unless explicitly requested. Static and unit/integration checks remain available locally; `npm run test:integration` limits concurrency to two workers to bound memory use.
 
-The Magento matrix, its `Required CI gate` and the release publisher were removed from this fork in #9. Pull requests run three workflows: `Checks` (`checks.yml`: static syntax and actionlint, `npm run test:integration` with no failed or skipped tests, PHP unit checks, Compose project isolation, copyright notices), `Shopware installer` and `Shopware coverage`. Shopware release qualification is tracked in #17 and Shopware on Windows in #18. Actual host feasibility is required; a Linux job cannot stand in for Windows. Missing, skipped, canceled and incomplete required checks block qualification.
+Pull requests run three workflows: `Checks` (`checks.yml`: static syntax and actionlint, `npm run test:integration` with no failed or skipped tests, PHP unit checks, Compose project isolation, copyright notices), `Shopware installer` and `Shopware coverage`. Shopware release qualification is tracked in #17 and Shopware on Windows in #18. Actual host feasibility is required; a Linux job cannot stand in for Windows. Missing, skipped, canceled and incomplete required checks block qualification.
 
-Compare complete coverage outcomes between Cypress and Playwright for the same application. Include every measured application, theme and vendor file, PHP lines, JavaScript statements/functions/branches, template execution, DOM observations, source fingerprints and measurement warnings. Equal headline percentages are insufficient. Normalize only host paths, line endings, ordering, run metadata and repeated-hit frequencies; covered/uncovered outcomes, inventories and totals must match. Investigate discrepancies rather than excluding files or allowing a tolerance. The `compare` job of `Shopware coverage` runs this comparison; inspect its result before declaring CI complete.
+Compare complete coverage outcomes between Cypress and Playwright for the same application. Include every measured application, extension and vendor file, PHP lines, JavaScript statements/functions/branches, Twig lines and blocks, source fingerprints and measurement warnings. Equal headline percentages are insufficient. Normalize only host paths, line endings, ordering, run metadata and repeated-hit frequencies; covered/uncovered outcomes, inventories and totals must match. Investigate discrepancies rather than excluding files or allowing a tolerance. The `compare` job of `Shopware coverage` runs this comparison; inspect its result before declaring CI complete.
 
 Local development and CI use the same runner Dockerfile and harness. Cypress 16.6.0 is rebuilt from its pinned upstream source with the cookie and response-timeout fixes in `docker/runner/cypress-source/`; do not duplicate it in CI scripts or application code. Each Cypress case must pass the eleven runner regressions (nine cookie/authorization journeys, document initialization and a delayed-response check) and record matching source/patch provenance. Review the patch when updating Cypress; remove the source build after an upstream release passes the retained regressions. Existing installations must rerun installation with their saved selections to rebuild the runner.
 
@@ -116,8 +106,8 @@ Fix failures, push a new candidate and request CI again. Rerun all jobs on the f
 
 - Keep original source bytes and PHP line numbers unchanged during coverage. Instrument disposable copies and retain source-hash and symlink checks.
 - Keep warm-up separate from collection. Fresh run IDs and zero-hit baselines must exclude stale and warm-up execution.
-- Preserve fixture, collection and compatibility-patch cleanup after failures or interruptions on both platforms.
+- Preserve fixture and collection cleanup and restore the normal application after failures or interruptions.
 - Retain checks for matching run IDs, unchanged source and all tests passing before reports and badges are published. Skipped or pending tests are not a successful run.
-- Never print or commit Composer auth, `.env`, installed `env.php`, certificates or credential volumes. Do not prune unrelated Docker resources or remove an existing application's volumes.
+- Never print or commit Composer auth, `.env` files, certificates or credential volumes. Do not prune unrelated Docker resources or remove an existing application's volumes.
 - Preserve dependency pins and lockfiles together. Do not publish a release unless requested.
 - Exclude generated runtime files, coverage reports and incidental badge changes from unrelated work. Report which validation actually passed and any checks blocked by unavailable services, images, repositories or credentials.
