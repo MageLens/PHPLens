@@ -51,3 +51,14 @@ test('PHPLens tooling no longer uses Magento images, bootstrap or browser hooks'
             ? [`${file}:${index + 1}: ${line.trim().slice(0, 120)}`] : []));
     assert.deepEqual(offenders, []);
 });
+
+test('the package, agent instructions and tooling use current PHPLens names', () => {
+    const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+    const lock = JSON.parse(read('package-lock.json'));
+    assert.deepEqual([JSON.parse(read('package.json')).name, lock.name, lock.packages[''].name], ['phplens', 'phplens', 'phplens']);
+    assert.deepEqual(read('AGENTS.md').split('\n').filter(line => magentoRuntime.some(pattern => pattern.test(line))), []);
+    const notes = execFileSync('git', ['ls-files', '-z', '--', 'AGENTS.md', ...tooling], {cwd: root, encoding: 'utf8'})
+        .split('\0').filter(file => file && fs.lstatSync(path.join(root, file), {throwIfNoEntry: false})?.isFile())
+        .filter(file => read(file).includes('SW-AUDIT'));
+    assert.deepEqual(notes, []);
+});
