@@ -5,7 +5,7 @@
 
 source "$(dirname "$0")/common"
 start_services=0 refresh_cache=0 refresh_assets=0 restart_php=0
-runner=$MAGELENS_RUNNER
+runner=$PHPLENS_RUNNER
 for option in "$@"; do
     case "$option" in
         --start) start_services=1 ;;
@@ -33,7 +33,7 @@ HELP
         *) fail "Unknown option: $option. Use --help." ;;
     esac
 done
-[[ "$runner" == "$MAGELENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.'
+[[ "$runner" == "$PHPLENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.'
 preflight
 [[ -f .runtime/installed && -f .runtime/coverage-profile ]] || fail 'Run ./install.sh to install the coverage runtime and browser runner.'
 read -r schema selected fingerprint < .runtime/coverage-profile

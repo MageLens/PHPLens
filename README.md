@@ -124,7 +124,7 @@ Pass a file path relative to `src/`. The command prints source units, block defi
 
 ## Run browser tests with coverage
 
-Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
+Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. To select the runner through the environment, for example in CI, set `PHPLENS_RUNNER=cypress` or `PHPLENS_RUNNER=playwright`. The former `MAGELENS_RUNNER` is still read when `PHPLENS_RUNNER` is unset and prints a deprecation notice. After upgrading tooling, rerun installation before collecting coverage.
 
 ```bash
 ./bin/run-coverage

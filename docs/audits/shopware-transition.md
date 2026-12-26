@@ -8,6 +8,28 @@ License: see LICENSE in the repository root.
 
 Audit date: 2026-11-20. Baseline: `859a8ced8f2978b3e03534cc1f24e2b0a1fe7cb5`.
 
+## Current state
+
+Updated on 2026-12-25. The inherited Magento flows described below have been replaced or removed. The rest of this document is the historical record of the baseline: its present-tense statements, commands and file paths describe the audited commit, and the `TO DO [SW-AUDIT-NNN]` source comments it mentions are gone.
+
+| Finding | State | Current implementation |
+| --- | --- | --- |
+| SW-AUDIT-001 | Resolved in #1 and #40 | `bin/run-coverage` and `bin/runner` use the Shopware `app`, `db`, `redis` and `runner` services. `.runtime/coverage-profile` records the installed runner. |
+| SW-AUDIT-002 | Resolved in #40 | The upstream command exposer was removed; every command in `bin/` is tracked here. |
+| SW-AUDIT-003 | Resolved in #1, #40 and #45 | `dependencies.yaml` pins the images, PCOV and Chrome. `docker/shopware/coverage.Dockerfile` builds the coverage image locally. `docker/shopware/runner.Dockerfile` extracts the pinned Core package for the local browser runner build. Image distribution belongs to release qualification (#17). |
+| SW-AUDIT-004 | Resolved in #40 | The Magento download and installation scripts were removed. Shopware CLI and `docker/shopware/check-source.php` create or validate the source. |
+| SW-AUDIT-005 | Resolved in #40 | The Magento configuration, authentication and theme scripts were removed. |
+| SW-AUDIT-006 | Resolved in #1 and #40 | `docker/shopware/project.php` and `bin/platforms/shopware.cjs` discover extensions, themes and source roots. |
+| SW-AUDIT-007 | Resolved in #16, #21, #22, #24 and #40, with one leftover | Twig templates are parsed and measured on the server, and the Magento template package was removed. `cypress/support/warmup.js` still inspects RequireJS modules, which Shopware does not load. |
+| SW-AUDIT-008 | Resolved in #40 | The Magento patches and their recovery were removed. |
+| SW-AUDIT-009 | Resolved in #1 and #40 | `docker/shopware/coverage.ini` and `docker/shopware/identity.php` define the collector scope and deployment identity. |
+| SW-AUDIT-010 | Resolved in #1 and #40 | `docker/shopware/hooks.php` runs `tests/coverage/hooks.php` from the project and active extensions. |
+| SW-AUDIT-011 | Resolved in #1, #32 and #40 | Coverage clears Shopware and Redis caches, builds assets with Shopware CLI and serves reports through Caddy. |
+| SW-AUDIT-012 | Resolved in #25 and #40 | Reports show Twig lines and blocks from server execution. The Magento template schema was removed. |
+| SW-AUDIT-013 | Open | #19 replaced the inherited workflows with `checks.yml`. Release qualification (#17) and Windows (#18) remain. Dependabot does not cover `tests/shopware/package.json` or `docker/shopware/twig-parser/composer.json`. |
+| SW-AUDIT-014 | Resolved in #19 | The Magento harnesses were removed. Shopware journeys live in `tests/shopware/`. |
+| SW-AUDIT-015 | Resolved in #6 | The package name, runner variable, agent instructions and documentation use PHPLens names. Copyright notices, attribution, artwork and the changelog are preserved. The shared runner image keeps its MageLens names. |
+
 ## Outcome and boundaries
 
 The working application path is the Shopware 6.7 installer and its daily commands. Inherited Magento/Mage-OS browser, coverage, image and release flows are retained for a later port. Their presence does **not** mean that they work against Shopware. This change adds migration annotations and removes misleading metadata/documentation only; it does not implement runners, Twig instrumentation, shared-core extraction or Magento installation compatibility.
@@ -173,25 +195,3 @@ The 78 pre-existing failures concern old archive bootstrap behavior; removed Mag
 **Not executed:** PHP lint/unit/report checks (no host PHP CLI); real Shopware Storefront/authenticated Administration/adoption/restore browser acceptance; and the full inherited nine-case E2E/release qualification. Browser/E2E qualification must run in GitHub Actions against the eventual pushed candidate. This local audit has no pushed candidate or triggered Actions run, and no GitHub CLI is installed. No local full E2E matrix, host DNS/certificate changes, application setup or database mutation was performed. Release qualification remains blocked.
 
 The remaining port should first establish platform service/pin/discovery contracts (001–006), then qualify fixture and PHP/browser/template collection (007–010), then publication/measurement semantics and platform CI evidence (011–014). Documentation can claim each capability only after its corresponding real journey is qualified (015).
-
-## Annotation locations
-
-The following index links retained boundaries to the numbered findings above. Adjacent platform-specific literals covered by a file-level annotation do not each need a duplicate comment.
-
-| Finding | Annotated boundary |
-| --- | --- |
-| SW-AUDIT-001 | [bin/run-coverage](../../bin/run-coverage#L6) |
-| SW-AUDIT-001 | [bin/runner](../../bin/runner#L6) |
-| SW-AUDIT-003 | [Core browser runner bootstrap](../../docker/shopware/runner.Dockerfile) |
-| SW-AUDIT-007 | [bin/report-browser.cjs](../../bin/report-browser.cjs#L5) |
-| SW-AUDIT-007 | [bin/run-playwright.cjs](../../bin/run-playwright.cjs#L5) |
-| SW-AUDIT-007 | [cypress/support/e2e.js](../../cypress/support/e2e.js#L5) |
-| SW-AUDIT-007 | [cypress/support/warmup.js](../../cypress/support/warmup.js#L5) |
-| SW-AUDIT-007 | [playwright/support.cjs](../../playwright/support.cjs#L5) |
-| SW-AUDIT-012 | [bin/finalize.cjs](../../bin/finalize.cjs#L5) |
-| SW-AUDIT-013 | [.github/dependabot.yml](../../.github/dependabot.yml#L5) |
-| SW-AUDIT-015 | [AGENTS.md](../../AGENTS.md#L13) |
-
-## Required actions
-
-- **Decouple or clean up [`docker/php/project.php`](../../docker/php/project.php) (SW-AUDIT-006):** Do not delete this file while Shopware coverage is active—[`docker/php/manifest.php`](../../docker/php/manifest.php#L13) (and [`docker/php/report.php`](../../docker/php/report.php#L10)) require it for the shared `project()` metadata reader (`COVERAGE_PROJECT_FILE` / `/project.json`). Shopware source discovery runs from [`docker/shopware/project.php`](../../docker/shopware/project.php) (mounted as `/tools/project.php`). Remove the legacy Magento `ComponentRegistrar` CLI block ([`docker/php/project.php`](../../docker/php/project.php#L18-L31)) only when retiring its remaining Magento consumers ([`docker/php/install-magento.sh`](../../docker/php/install-magento.sh#L38), [`docker/php/configure-theme.php`](../../docker/php/configure-theme.php#L74), and [`docker/php/project-hooks.php`](../../docker/php/project-hooks.php#L12)), keeping `project()` available to `manifest.php` or moving it into a shared helper.

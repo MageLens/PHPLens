@@ -5,8 +5,8 @@
 
 # Called under the installer's workflow lock, after application readiness.
 source "$(dirname "$0")/common"
-expected_profile="1 $MAGELENS_RUNNER $(coverage_fingerprint)"
-say "Building PHP coverage and the $MAGELENS_RUNNER browser runner"
+expected_profile="1 $PHPLENS_RUNNER $(coverage_fingerprint)"
+say "Building PHP coverage and the $PHPLENS_RUNNER browser runner"
 mkdir -p .runtime/template-package
 docker build --build-arg "RUNNER_IMAGE=$RUNNER_IMAGE" --file docker/shopware/runner.Dockerfile \
     --output type=local,dest=.runtime/core .

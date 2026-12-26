@@ -70,7 +70,7 @@ esac
 `, {mode: 0o755});
     const run = (args, env = {}) => spawnSync('bash', ['install.sh', ...args], {
         cwd: root, encoding: 'utf8', env: {
-            ...process.env, MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
+            ...process.env, PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
             APPLICATION_HTTPS_PORT: '', PATH: path.join(root, 'commands') + ':' + process.env.PATH, ...env,
         },
     });
@@ -85,7 +85,7 @@ function adoptProject(f) {
     }
 }
 
-test('acceptance exports omit tracked application source and external suites but keep the demo', t => {
+function acceptanceWorkspace(t) {
     const {root} = workspace(t);
     const options = {cwd: root, encoding: 'utf8'};
     for (const file of ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
@@ -104,6 +104,7 @@ test('acceptance exports omit tracked application source and external suites but
     // Inspect both exports at the first installer call, before starting any services.
     fs.writeFileSync(path.join(root, 'bin/application-compose'), '#!/bin/sh\nexit 0\n');
     fs.writeFileSync(path.join(root, 'install.sh'), `#!/usr/bin/env bash
+[[ -z \${PHPLENS_RUNNER+x} && -z \${MAGELENS_RUNNER+x} ]] || exit 41
 for shop in ../fresh ../restored; do
     [[ ! -e "$shop/src" && -f "$shop/examples/shopware/CoverageProbe/src/CoverageProbe.php" ]] || exit 1
     for runner in cypress playwright; do
@@ -111,6 +112,7 @@ for shop in ../fresh ../restored; do
     done
 done
 echo 'Both exports isolated'
+echo "Installer flags: $*"
 exit 42
 `);
     for (const args of [['init', '-q'], ['add', '-f', '.'],
@@ -118,9 +120,28 @@ exit 42
         const git = spawnSync('git', args, options);
         assert.equal(git.status, 0, git.stderr);
     }
-    const result = spawnSync('bash', ['tests/shopware/e2e.sh'], {...options, env: {...process.env, SHOPWARE_COVERAGE_ACCEPTANCE: '0'}});
+    return env => spawnSync('bash', ['tests/shopware/e2e.sh'], {...options, env: {
+        ...process.env, PHPLENS_RUNNER: undefined, MAGELENS_RUNNER: undefined, ...env,
+    }});
+}
+
+test('acceptance exports omit tracked application source and external suites but keep the demo', t => {
+    const result = acceptanceWorkspace(t)({SHOPWARE_COVERAGE_ACCEPTANCE: '0'});
     assert.equal(result.status, 42, result.stderr);
     assert.match(result.stdout, /Both exports isolated/);
+});
+
+test('coverage acceptance translates runner overrides into demo flags without passing them to installation', t => {
+    const run = acceptanceWorkspace(t);
+    const legacy = {SHOPWARE_COVERAGE_ACCEPTANCE: '1', MAGELENS_RUNNER: 'playwright'};
+    const result = run(legacy);
+    assert.equal(result.status, 42, result.stderr);
+    assert.match(result.stdout, /Installer flags: --playwright --demo /);
+    assert.match(result.stderr, /MAGELENS_RUNNER is deprecated/);
+    const preferred = run({...legacy, PHPLENS_RUNNER: 'cypress'});
+    assert.equal(preferred.status, 42, preferred.stderr);
+    assert.match(preferred.stdout, /Installer flags: --demo /);
+    assert.doesNotMatch(preferred.stderr, /MAGELENS_RUNNER/);
 });
 
 test('foreign source fails before project settings or volumes are created', t => {
@@ -160,12 +181,28 @@ test('runner selection is validated, saved and reused without replacing it with 
     assert.equal(f.run(['--runner=playwright', 'shopware.test']).status, 130);
     const selection = () => fs.readFileSync(path.join(f.root, '.runtime/runner'), 'utf8').trim();
     assert.equal(selection(), 'playwright');
-    assert.equal(f.run([], {MAGELENS_RUNNER: ''}).status, 130);
+    assert.equal(f.run([], {PHPLENS_RUNNER: ''}).status, 130);
     assert.equal(selection(), 'playwright');
-    assert.equal(f.run(['--runner=cypress'], {MAGELENS_RUNNER: ''}).status, 130);
+    assert.equal(f.run(['--runner=cypress'], {PHPLENS_RUNNER: ''}).status, 130);
     assert.equal(selection(), 'cypress');
-    assert.equal(f.run(['--runner=selenium'], {MAGELENS_RUNNER: ''}).status, 1);
+    assert.equal(f.run(['--runner=selenium'], {PHPLENS_RUNNER: ''}).status, 1);
     assert.equal(selection(), 'cypress');
+});
+
+test('PHPLENS_RUNNER selects the runner and the former MAGELENS_RUNNER still works with a notice', t => {
+    const f = workspace(t);
+    const selection = () => fs.readFileSync(path.join(f.root, '.runtime/runner'), 'utf8').trim();
+    let result = f.run(['shopware.test'], {PHPLENS_RUNNER: 'playwright'});
+    assert.equal(result.status, 130);
+    assert.equal(selection(), 'playwright');
+    assert.doesNotMatch(result.stderr, /MAGELENS_RUNNER/);
+    result = f.run([], {PHPLENS_RUNNER: '', MAGELENS_RUNNER: 'cypress'});
+    assert.equal(result.status, 130);
+    assert.equal(selection(), 'cypress');
+    assert.match(result.stderr, /MAGELENS_RUNNER is deprecated; use PHPLENS_RUNNER\./);
+    result = f.run([], {PHPLENS_RUNNER: 'playwright', MAGELENS_RUNNER: 'cypress'});
+    assert.equal(result.status, 130);
+    assert.equal(selection(), 'playwright');
 });
 
 test('a fresh install scaffolds the latest resolved stable version by default', t => {
@@ -322,7 +359,7 @@ function demoWorkspace(t) {
     write('bin/run-coverage', `#!/usr/bin/env bash
 set -eu
 [[ -f .runtime/installed && ! -d .runtime/workflow.lock ]] || exit 82
-echo "$MAGELENS_RUNNER" >> coverage-calls
+echo "$PHPLENS_RUNNER" >> coverage-calls
 exit "\${COVERAGE_STATUS:-0}"
 `);
     return {...f, file, write, read: name => fs.readFileSync(file(name), 'utf8'),

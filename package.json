@@ -1,9 +1,9 @@
 {
-  "name": "magelens",
+  "name": "phplens",
   "version": "1.9.4",
   "private": true,
   "license": "Elastic-2.0",
-  "description": "Bootstrap local Shopware development; retain inherited browser and coverage tooling for migration",
+  "description": "Local Shopware development with Cypress or Playwright and PHP, JavaScript/TypeScript and Twig coverage",
   "scripts": {
     "check:copyright": "node tests/check-copyright.cjs",
     "coverage": "./bin/run-coverage",
