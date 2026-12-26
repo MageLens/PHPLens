@@ -83,3 +83,11 @@ test('Dependabot updates every committed npm and Composer lockfile except the Tw
     // The parser follows an unreleased branch; its locked commit is updated by hand.
     assert.deepEqual(updated.sort(), locked.filter(entry => entry !== 'composer /docker/shopware/twig-parser').sort());
 });
+
+test('Dependabot leaves the runner versions to Core', () => {
+    const config = parseYaml(fs.readFileSync(path.join(root, '.github/dependabot.yml'), 'utf8'));
+    const npm = config.updates.find(update => update['package-ecosystem'] === 'npm' && update.directory === '/');
+    for (const name of ['cypress', '@playwright/test', 'playwright', 'playwright-core']) {
+        assert.ok(npm.ignore.some(rule => rule['dependency-name'] === name), name);
+    }
+});
