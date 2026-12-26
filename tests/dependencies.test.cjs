@@ -38,12 +38,12 @@ test('dependency YAML overrides stale environment variables and accepts comments
 test('dependency YAML rejects missing, duplicate, unknown, unpinned and unsafe values', t => {
     for (const [content, message] of [
         ...keys.map(key => [yaml.replace(new RegExp(`^${key}:.*\\n`, 'm'), ''), `missing dependency ${key}`]),
-        [yaml + `PCOV_VERSION: "${configured('PCOV_VERSION')}"\n`, 'duplicate key PCOV_VERSION'],
+        [yaml + `SHOPWARE_CLI_VERSION: "${configured('SHOPWARE_CLI_VERSION')}"\n`, 'duplicate key SHOPWARE_CLI_VERSION'],
         [yaml + 'TYPO_VERSION: "1.2.3"\n', 'unknown dependency key TYPO_VERSION'],
         [yaml + 'PCOV_VERSION=1.2.3\n', 'expected KEY: "value"'],
         [select(yaml, {SHOPWARE_CLI_VERSION: '$(touch must-not-execute)'}), 'expected KEY: "value"'],
         [select(yaml, {SHOPWARE_CLI_VERSION: 'latest'})],
-        [select(yaml, {PCOV_VERSION: '^2.1.2'})],
+        [yaml + 'PCOV_VERSION: "1.2.3"\n', 'unknown dependency key PCOV_VERSION'],
         [select(yaml, {CHROME_VERSION: '157.0.8103'})],
         [select(yaml, {CHROME_LINUX_X64_SHA256: '1234'})],
         [select(yaml, {SHOPWARE_IMAGE: 'ghcr.io/shopware/docker-dev:php8.4-node24-caddy'})],
@@ -82,4 +82,12 @@ test('Dependabot updates every committed npm and Composer lockfile except the Tw
         `${file.endsWith('composer.lock') ? 'composer' : 'npm'} ${path.posix.join('/', path.posix.dirname(file))}`);
     // The parser follows an unreleased branch; its locked commit is updated by hand.
     assert.deepEqual(updated.sort(), locked.filter(entry => entry !== 'composer /docker/shopware/twig-parser').sort());
+});
+
+test('Dependabot leaves the runner versions to Core', () => {
+    const config = parseYaml(fs.readFileSync(path.join(root, '.github/dependabot.yml'), 'utf8'));
+    const npm = config.updates.find(update => update['package-ecosystem'] === 'npm' && update.directory === '/');
+    for (const name of ['cypress', '@playwright/test', 'playwright', 'playwright-core']) {
+        assert.ok(npm.ignore.some(rule => rule['dependency-name'] === name), name);
+    }
 });

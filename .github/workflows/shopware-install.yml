@@ -25,7 +25,6 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm --prefix tests/shopware ci --ignore-scripts
       - name: Verify copyright notices
         run: node tests/check-copyright.cjs
         env:

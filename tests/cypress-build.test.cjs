@@ -6,11 +6,22 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {source} = require('@magelens/core/browser-runner');
+const {runnerVersions, verifyCypress, verifyPlaywright} = require('@magelens/core/browser-runner/v1');
 
-test('the Cypress CLI and lock match the Core source build', () => {
-    const manifest = require('../package.json');
-    const lock = require('../package-lock.json');
-    assert.equal(manifest.devDependencies.cypress, source.version);
-    assert.equal(lock.packages['node_modules/cypress'].version, source.version);
+test('only Core selects Cypress and Playwright versions for coverage and installer acceptance', () => {
+    const {devDependencies} = require('../package.json');
+    const {packages} = require('../package-lock.json');
+    const core = packages['node_modules/@magelens/core'];
+    for (const name of ['cypress', '@playwright/test']) {
+        assert.equal(devDependencies[name], '*');
+        assert.equal(packages[''].devDependencies[name], '*');
+        assert.equal(core.peerDependencies[name], runnerVersions[name]);
+        assert.equal(packages['node_modules/' + name].version, runnerVersions[name]);
+    }
+    for (const name of ['playwright', 'playwright-core']) {
+        assert.equal(devDependencies[name], undefined);
+        assert.equal(packages['node_modules/' + name].version, runnerVersions['@playwright/test']);
+    }
+    verifyCypress(require('cypress/package.json').version);
+    verifyPlaywright();
 });

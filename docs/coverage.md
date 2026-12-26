@@ -12,8 +12,8 @@ PHPLens currently collects PHP, JavaScript/TypeScript, and server-rendered Twig 
 
 | Dependency | Role | Version source |
 | --- | --- | --- |
-| PCOV fork (`vitaliyboyko/pcov`) | Collects PHP line coverage from HTTP requests and exports native coverage records | [`dependencies.yaml`](../dependencies.yaml) |
-| `phpunit/php-code-coverage` | Processes PHP line coverage and generates Clover output | [PHP report Composer lockfile](../docker/php/composer.lock) |
+| [PCOV](https://github.com/MageLens/PCOV) | Collects PHP line coverage from HTTP requests and exports native coverage records | [Core tag](../package.json) |
+| `phpunit/php-code-coverage` | Processes PHP line coverage and generates Clover output | [Core tag](../package.json) |
 | Cypress and `@cypress/code-coverage`, or Playwright (`@playwright/test`) | Run browser scenarios and collect Istanbul counters through the selected runner | [npm lockfile](../package-lock.json) |
 | Istanbul (`istanbul-lib-instrument`, `istanbul-lib-coverage`, `istanbul-lib-report`, `istanbul-reports`) | Instruments standalone JavaScript and TypeScript, merges counters, and generates coverage data | [npm lockfile](../package-lock.json) |
 | `magelens/twig-code-coverage` | Parses templates using the application's Twig environment. PHPLens records server-side execution with its Twig extension. | [Twig parser Composer lockfile](../docker/shopware/twig-parser/composer.lock) |

@@ -7,19 +7,17 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
+
 // Installed only into this application's FPM SAPI. CLI setup and unrelated browser
 // requests cannot contribute to the report.
 $token = $_SERVER['HTTP_X_APPLICATION_COVERAGE'] ?? $_COOKIE['application_coverage'] ?? '';
 if (PHP_SAPI !== 'fpm-fcgi' || !is_string($token) || !preg_match('/^[a-f0-9]{32}$/D', $token)) {
     return;
 }
-require_once __DIR__ . '/collection.php';
-$collectionLock = coverageCollectionLock(LOCK_SH);
-$active = @file_get_contents('/coverage/.active-run');
-if ($active === false || !hash_equals(trim($active), $token)) {
-    fclose($collectionLock);
-    return;
-}
+require_once '/opt/php-coverage/index.php';
+$collectionLock = (new Php\Collection())->acquire($token);
+if ($collectionLock === null) return;
 $record = '/coverage/raw/php/' . $token . '/' . bin2hex(random_bytes(16));
 if (!function_exists('pcov\\export')) {
     file_put_contents($record . '.error', 'VitaliyBoyko PCOV native export is unavailable');
@@ -38,15 +36,6 @@ pcov\start();
 register_shutdown_function(static function () use ($record, $token, $state, $collectionLock, $twig, $twigBaseline): void {
     pcov\stop();
     try {
-        $result = pcov\export($record . '.pcov', $state['manifest'], $state['identity']['id'], pcov\inclusive, array_keys($state['scope']));
-        if ($result === false) {
-            throw new RuntimeException('Native PCOV export failed');
-        }
-        // Native exports are private by default; allow the host/reporting UID
-        // to read these local coverage artifacts after the FPM worker finishes.
-        if (!chmod($record . '.pcov', 0644)) {
-            throw new RuntimeException('Cannot make the request record readable by the reporting container');
-        }
         if ($twig && file_put_contents($record . '.twig.json', json_encode([
             'run' => $token,
             'hits' => (object) PhplensTwigHits::records(),
@@ -54,18 +43,15 @@ register_shutdown_function(static function () use ($record, $token, $state, $col
         ], JSON_THROW_ON_ERROR)) === false) {
             throw new RuntimeException('Cannot write the Twig request record');
         }
-        file_put_contents($record . '.json', json_encode([
-            'run' => $token,
+        Php\exportRecord($record, $token, $state, [
             'uri' => $_SERVER['REQUEST_URI'],
             'method' => $_SERVER['REQUEST_METHOD'],
             'status' => http_response_code(),
-            'mode' => $result['mode'],
-            'cache' => $result['cache'] ?? 'bypass',
-            'reason' => $result['reason'],
-            'pcov' => phpversion('pcov'),
-        ], JSON_THROW_ON_ERROR));
+        ]);
     } catch (Throwable $error) {
         file_put_contents($record . '.error', $error->getMessage());
         error_log('Application coverage: ' . $error->getMessage());
+    } finally {
+        fclose($collectionLock);
     }
 });

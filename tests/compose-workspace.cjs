@@ -14,8 +14,7 @@ const {spawnSync} = require('node:child_process');
 
 const repo = path.resolve(__dirname, '..');
 // Inputs of coverage_fingerprint, so bin/run-coverage reaches its first Compose command.
-const tooling = ['package.json', 'package-lock.json', 'compose.coverage.yaml', 'docker/shopware', 'docker/php/composer.json',
-    'docker/php/composer.lock'];
+const tooling = ['package.json', 'package-lock.json', 'compose.coverage.yaml', 'docker/shopware'];
 
 function workspace(t, content = '') {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-project-')));

@@ -14,8 +14,9 @@ const root = path.resolve(__dirname, '..');
 
 test('runner and acceptance dependencies exclude Magento template coverage', () => {
     const removed = ['@vitaliiboiko/magento-template-coverage', '@magelens/magento-template-coverage'];
-    const files = ['package.json', 'package-lock.json', 'tests/shopware/package.json', 'tests/shopware/package-lock.json'];
+    const files = ['package.json', 'package-lock.json'];
     for (const file of files) {
+        assert.equal(fs.existsSync(path.join(root, 'tests/shopware', file)), false, 'Share the root runner dependencies');
         const manifest = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
         const packages = manifest.packages ?? {};
         // npm lockfiles can omit the name when it follows from the installation path.

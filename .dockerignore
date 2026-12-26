@@ -13,5 +13,6 @@
 !.runtime/template-package/**
 !.runtime/core/
 !.runtime/core/package.json
+!.runtime/core/php-coverage/v1/**
 !.runtime/core/browser-runner/
 !.runtime/core/browser-runner/cypress-source/**

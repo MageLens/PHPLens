@@ -33,7 +33,6 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm --prefix tests/shopware ci --ignore-scripts
       - run: node tests/check-copyright.cjs
         env:
           COPYRIGHT_BASE: ${{ github.event.pull_request.base.sha }}
