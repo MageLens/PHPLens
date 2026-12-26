@@ -185,3 +185,20 @@ for (const runner of ['cypress', 'playwright']) {
         }
     });
 }
+
+test('the standalone installer bundles the pinned Core Compose helper byte for byte', () => {
+    const upstream = require.resolve('@magelens/core/compose-project/v1');
+    assert.deepEqual(fs.readFileSync(path.resolve(__dirname, '../bin/core-compose.sh')), fs.readFileSync(upstream));
+});
+
+test('a concurrent checkout winning volume creation blocks Compose before it can attach the database', t => {
+    const f = workspace(t);
+    const other = workspace(t);
+    for (const command of ['up', 'create', 'run']) {
+        const result = f.run('bin/application-compose', ['--profile', 'coverage', '-pclient', command, 'db'],
+            {TEST_VOLUME_OWNER: other.root});
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /Database volume client_dbdata belongs to another checkout/);
+        assert.deepEqual(f.calls(), []);
+    }
+});

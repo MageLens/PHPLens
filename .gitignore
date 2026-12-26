@@ -21,6 +21,7 @@
 !/bin/cli-relay
 !/bin/common
 !/bin/compose-project
+!/bin/core-compose.sh
 !/bin/dependencies
 !/bin/deploy-production
 !/bin/export-coverage

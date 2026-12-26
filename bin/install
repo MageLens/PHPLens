@@ -95,7 +95,7 @@ trap cleanup_install EXIT
 # Mount only the helper, before Compose can create application bind mounts.
 check_demo_database() {
     local volume running
-    volume=$(project_database_volume)
+    volume=$(core_compose_volume dbdata)
     [[ -n "$volume" ]] || return 0
     running=$(dc ps --status running -q db)
     if [[ -z "$running" ]]; then

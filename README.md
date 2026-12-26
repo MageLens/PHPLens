@@ -73,6 +73,8 @@ APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
   ./install.sh --container-only --project-name client-shop client-shop.test
 ```
 
+Commands check every Compose service and the database volume against the checkout path. Removing the containers leaves the volume protected. Run commands from the owning checkout or choose a separate project for another shop.
+
 ## Work on the shop
 
 Shopware lives in `src/`. Put plugins and themes under `src/custom/plugins/`, and apps under `src/custom/apps/`. Version application source and Composer lockfiles. Keep local environment files, keys, vendor packages, caches, uploads and compiled assets out of Git.

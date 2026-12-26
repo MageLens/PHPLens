@@ -19,7 +19,7 @@ const tooling = ['package.json', 'package-lock.json', 'compose.coverage.yaml', '
 function workspace(t, content = '') {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-project-')));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-    for (const file of ['install.sh', 'dependencies.yaml', 'bin/install', 'bin/common', 'bin/dependencies', 'bin/compose-project',
+    for (const file of ['install.sh', 'dependencies.yaml', 'bin/install', 'bin/common', 'bin/dependencies', 'bin/compose-project', 'bin/core-compose.sh',
         'bin/application-domain', 'bin/application-compose', 'bin/start', 'bin/runner', 'bin/install-coverage', 'bin/run-coverage', ...tooling]) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
@@ -37,7 +37,7 @@ if (args[0] === 'ps') {
 }
 if (args[0] === 'volume') {
     if (args[1] === 'create') console.log(args.at(-1));
-    if (args[1] === 'inspect') console.log(fs.realpathSync(process.cwd()));
+    if (args[1] === 'inspect') console.log(process.env.TEST_VOLUME_OWNER || fs.realpathSync(process.cwd()));
     process.exit(0);
 }
 if (args[0] === 'compose' && args[1] === 'version') {console.log('2.24.4'); process.exit(0);}
