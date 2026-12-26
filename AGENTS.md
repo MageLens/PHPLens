@@ -12,6 +12,18 @@ The installer owns the root Compose project and runs Shopware CLI in the applica
 
 Follow the [engineering-discipline skill](.agents/skills/engineering-discipline/SKILL.md) for implementation, documentation updates, testing and releases.
 
+## Principle of least astonishment
+
+[MageLens/MageLens](https://github.com/MageLens/MageLens) is the source of truth for shared behavior. A developer moving from MageLens should be able to predict which application and tests a command will run, what changes it will make, how it signals failure and where to find the results.
+
+Before changing a shared workflow, check the equivalent `compose/` code, documentation and tests in MageLens. Match its command names, flags, defaults, test selection, exit codes, report paths, navigation and metric units. For example, a JavaScript line with two statements and one hit counts as one line reached and one of two statements covered. Keep those units distinct.
+
+Use the versioned [MageLens/Core](https://github.com/MageLens/Core) implementation for shared behavior. If a capability is missing, establish the expected behavior in MageLens and extract it into Core. Keep framework-specific setup and probes in this adapter.
+
+Keep Shopware’s application and plugin test paths, disposable builds, Twig probes and application restoration in PHPLens. Distinguish the test outcome from permission to publish. For example, honor Playwright’s expected failures when counting results and retain the publication checks below.
+
+For each change, test the same input and expected result as MageLens, including a failure case. If the framework requires a difference, explain it in the command help or documentation and cover it with a regression test. Preserve existing installations and report readers when aligning behavior.
+
 ## Shared tools
 
 Load shared tools from the pinned Core package. When adopting a tool, delete the local implementation and any tracked copies or fallbacks. Keep only verified loading, project configuration and calls to the public API. Test the integration against the pinned release.
