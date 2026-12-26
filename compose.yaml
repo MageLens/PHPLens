@@ -57,9 +57,10 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-shopware}-runner-${PHPLENS_RUNNER:-cypress}
     build:
       context: .
-      dockerfile: docker/runner/Dockerfile
+      dockerfile: .runtime/core/browser-runner/Dockerfile
       target: ${PHPLENS_RUNNER:-cypress}
       args:
+        RUNNER_BRAND: PHPLens
         RUNNER_IMAGE: ${RUNNER_IMAGE}
         PLAYWRIGHT_RUNNER_IMAGE: ${PLAYWRIGHT_RUNNER_IMAGE}
         CHROME_VERSION: ${CHROME_VERSION}

@@ -144,17 +144,24 @@ verify_invalid_twig() {
     rm -f -- "$template"
     rmdir "$fixture"
 }
+install_without_runner_override() {
+    env -u PHPLENS_RUNNER -u MAGELENS_RUNNER ./install.sh "$@"
+}
+
 version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
 # Exercise installation and the first coverage run with no configuration file.
 demo=()
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
+    # Resolve runner overrides in the disposable checkout, away from any local selection.
+    source ./bin/common
     rm coverage.config.json
     demo=(--demo)
     if [[ $PHPLENS_RUNNER == playwright ]]; then demo=(--playwright --demo); fi
 fi
-APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 env -u PHPLENS_RUNNER ./install.sh ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
+APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
+    install_without_runner_override ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
 verify_cache
 verify_twig_parser
@@ -178,10 +185,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     [[ -n "$runner_image" ]]
     bash "$root/tests/runner-container.sh" "$runner_image"
     if [[ "$PHPLENS_RUNNER" == cypress ]]; then
-        mkdir -p tests/fixtures
-        cp "$root/tests/cypress-regressions.cjs" tests/
-        cp -R "$root/tests/fixtures/cypress-runner" tests/fixtures/
-        ./bin/runner node tests/cypress-regressions.cjs
+        ./bin/runner node /opt/magelens/regressions/run.cjs
         mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER"
         cp coverage/cypress-runner-results.json "$root/shopware-reports/$PHPLENS_RUNNER/"
     fi
@@ -191,7 +195,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     printf '{"tests":{"%s":["**/e2e/%s/**/*.js","src/tests/e2e/%s/*.js"]}}\n' \
         "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" > coverage.config.json
     config_hash=$(sha256sum coverage.config.json)
-    env -u PHPLENS_RUNNER ./install.sh --container-only --demo
+    install_without_runner_override --container-only --demo
     [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$PHPLENS_RUNNER" ]]
     verify_report reinstall
     qualify_coverage rerun

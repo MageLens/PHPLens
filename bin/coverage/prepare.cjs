@@ -116,9 +116,13 @@ function prepare() {
         browser: {name: 'chrome-for-testing', version: process.env.CHROME_VERSION}};
     fs.mkdirSync(`coverage/raw/php/${run.id}`, {recursive: true});
     fs.mkdirSync('.runtime/pcov', {recursive: true});
+    const baselineBytes = JSON.stringify(baseline);
+    const scopeBytes = JSON.stringify({run: run.id, ...scope, unsupported}, null, 2);
+    run.javascriptBaselineHash = createHash('sha256').update(baselineBytes).digest('hex');
+    run.javascriptScopeHash = createHash('sha256').update(scopeBytes).digest('hex');
     fs.writeFileSync('coverage/run.json', JSON.stringify(run, null, 2));
-    fs.writeFileSync('.runtime/js-baseline.json', JSON.stringify(baseline));
-    fs.writeFileSync('coverage/javascript-scope.json', JSON.stringify({run: run.id, ...scope, unsupported}, null, 2));
+    fs.writeFileSync('.runtime/js-baseline.json', baselineBytes);
+    fs.writeFileSync('coverage/javascript-scope.json', scopeBytes);
     fs.writeFileSync('coverage/project-fixtures.json', '{}');
     fs.writeFileSync('.runtime/project.json', JSON.stringify(metadata, null, 2));
     const escape = value => value.replace(/[.*+?^${}()|[\]\\~]/g, '\\$&');
