@@ -37,13 +37,15 @@ gh run view RUN_ID
 
 The **Release** workflow qualifies a commit of `main` and publishes it. It creates the tag and the GitHub release that the stable installation command downloads. No images are published; installation builds them locally.
 
-1. In a pull request, set the new `X.Y.Z` version in `package.json` and `package-lock.json`, and move the Unreleased changelog entries to a `## X.Y.Z - YYYY-MM-DD` section. Merge it.
+1. In a pull request, set the new `X.Y.Z` version in `package.json` and `package-lock.json`. Move the Unreleased entries to a new `## X.Y.Z - YYYY-MM-DD` section above all earlier releases. Use the same version and a valid calendar date. Merge the pull request.
 2. Start the workflow with `gh workflow run release.yml --ref main`. It stops early if the version, changelog or tag is not ready, then runs all three workflows above on that commit.
 3. Approve the `release` environment when the checks have passed. A repository administrator must add required reviewers to this environment; without them the release is published without a pause.
 
 Publication requires every job of the run to succeed. A missing, skipped, cancelled or failed job blocks it. After an infrastructure failure, rerun the failed jobs of the same run. If a coverage job failed, rerun all jobs, because the comparison needs both reports from the same attempt. After a code change, put its changelog entry in the section of the version being released and start again from step 2; first cancel a run that still waits for approval, because only one release runs at a time.
 
 Do not merge changes to `.github/workflows/` until the release is published. GitHub refuses to publish a commit whose workflow files differ from `main`, so the run stops and a new one is needed.
+
+The workflow creates the tag at the qualified commit before publishing. If the tag already exists, publication stops. If publication fails after tag creation, inspect the tag and any draft release before retrying. The workflow refuses to reuse an existing tag.
 
 The release contains `qualification.json` with the commit, Git tree, run and job results.
 

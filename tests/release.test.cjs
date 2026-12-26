@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {execFileSync, spawnSync} = require('node:child_process');
+const {load: parseYaml} = require('js-yaml');
 const {expectedJobs, publishJob, releaseNotes, verifyJobs} = require('./ci/release.cjs');
 
 const script = path.join(__dirname, 'ci/release.cjs');
@@ -48,17 +49,27 @@ function repository(t, files = {}) {
     return {root, directory, git, run, checkout, read: name => fs.readFileSync(path.join(directory, name), 'utf8')};
 }
 
-test('release notes are the dated section of the version', () => {
+test('release notes come only from the newest section, with or without an empty Unreleased heading', () => {
     assert.equal(releaseNotes(changelog(), '2.0.0'), '- Add releases.\n');
     assert.equal(releaseNotes(changelog().replaceAll('\n', '\r\n'), '2.0.0'), '- Add releases.\n');
-    assert.equal(releaseNotes(changelog(), '1.9.4'), '- Older.\n');
+    assert.equal(releaseNotes(changelog().replace('## Unreleased\n', ''), '2.0.0'), '- Add releases.\n');
+    assert.throws(() => releaseNotes(changelog(), '1.9.4'), /newest.*1\.9\.4/);
+    assert.throws(() => releaseNotes(changelog().replace('2026-12-30', 'TBD'), '1.9.4'), /newest.*1\.9\.4/);
+});
+
+test('release dates must be real calendar dates', () => {
+    const notes = date => releaseNotes(changelog().replace('2026-12-30', date), '2.0.0');
+    assert.equal(notes('2028-02-29'), '- Add releases.\n');
+    for (const date of ['2026-02-31', '2026-02-29', '2026-04-31', '2026-13-01', '2026-01-00']) {
+        assert.throws(() => notes(date), /invalid date/, date);
+    }
 });
 
 test('release notes are refused when the section is missing, undated or empty, or entries are unreleased', () => {
-    assert.throws(() => releaseNotes(changelog(), '2.0.1'), /no dated section for 2\.0\.1/);
-    assert.throws(() => releaseNotes(changelog(), '2.0'), /no dated section for 2\.0/);
-    assert.throws(() => releaseNotes(changelog().replace(' - 2026-12-30', ''), '2.0.0'), /no dated section/);
-    assert.throws(() => releaseNotes(changelog().replace('2026-12-30', 'TBD'), '2.0.0'), /no dated section/);
+    assert.throws(() => releaseNotes(changelog(), '2.0.1'), /newest.*2\.0\.1/);
+    assert.throws(() => releaseNotes(changelog(), '2.0'), /newest.*2\.0/);
+    assert.throws(() => releaseNotes(changelog().replace(' - 2026-12-30', ''), '2.0.0'), /newest.*2\.0\.0/);
+    assert.throws(() => releaseNotes(changelog().replace('2026-12-30', 'TBD'), '2.0.0'), /newest.*2\.0\.0/);
     assert.throws(() => releaseNotes(changelog('', ''), '2.0.0'), /section for 2\.0\.0 is empty/);
     assert.throws(() => releaseNotes(changelog('\n- Pending.\n'), '2.0.0'), /Unreleased/);
 });
@@ -87,6 +98,8 @@ test('an unsuitable candidate is refused before the long checks', async t => {
         assert.equal(result.stdout, '');
     };
     await t.test('another branch', t => refused(repository(t), /Start the release from main/, {GITHUB_REF: 'refs/heads/topic'}));
+    await t.test('a package version matching only historical notes', t =>
+        refused(repository(t, {'package.json': '{"version": "1.9.4"}'}), /newest.*1\.9\.4/));
     await t.test('a commit that is not on main', t => {
         const f = repository(t);
         f.git('commit', '-q', '--allow-empty', '-m', 'Dropped from main');
@@ -190,7 +203,28 @@ test('the release workflow runs every expected job before it publishes', () => {
     assert.doesNotMatch(publish.source, /\bif:|continue-on-error/);
     const steps = ['release.cjs qualify ', 'release.cjs prepare ', 'gh release create '].map(step => publish.source.indexOf(step));
     assert.ok(steps[0] > 0 && steps[0] < steps[1] && steps[1] < steps[2], 'publish must qualify and validate first');
-    assert.match(publish.source, /--target "\$GITHUB_SHA"/);
+});
+
+test('publication creates the qualified tag first and stops if another writer created it', () => {
+    const release = parseYaml(fs.readFileSync(path.join(__dirname, '../.github/workflows/release.yml'), 'utf8'));
+    const step = release.jobs.publish.steps.at(-1);
+    assert.equal(step.env.TAG, '${{ steps.candidate.outputs.tag }}');
+    // Run the actual step with the default Actions shell and record each GitHub CLI call.
+    const run = status => spawnSync('bash', ['-e', '-c', `
+        gh() {
+            echo "$@"
+            if [[ $1 == api ]]; then return ${status}; fi
+        }
+        ${step.run}
+    `], {encoding: 'utf8', env: {GITHUB_REPOSITORY: 'owner/repo', GITHUB_SHA: sha, TAG: 'v2.0.0', RUNNER_TEMP: '/tmp'}});
+    const tag = `api --method POST repos/owner/repo/git/refs -f ref=refs/tags/v2.0.0 -f sha=${sha}\n`;
+    const conflict = run(1);
+    assert.equal(conflict.status, 1);
+    assert.equal(conflict.stdout, tag);
+    const success = run(0);
+    assert.equal(success.status, 0, success.stderr);
+    assert.equal(success.stdout, tag + 'release create v2.0.0 /tmp/qualification.json --repo owner/repo ' +
+        '--verify-tag --title v2.0.0 --notes-file /tmp/notes.md\n');
 });
 
 test('called jobs run for a release and keep their pull request conditions', () => {

@@ -64,5 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.candidate.outputs.tag }}
         run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"
           gh release create "$TAG" "$RUNNER_TEMP/qualification.json" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+            --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"

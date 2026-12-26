@@ -23,14 +23,22 @@ const expectedJobs = [
 
 function releaseNotes(changelog, version) {
     const sections = changelog.replaceAll('\r\n', '\n').split(/^## /m).slice(1).map(section => {
-        const end = section.indexOf('\n');
-        return {title: section.slice(0, end), body: section.slice(end).trim()};
+        const [title, ...lines] = section.split('\n');
+        return {title, body: lines.join('\n').trim()};
     });
     if (sections.some(({title, body}) => title === 'Unreleased' && body)) {
         throw new Error('CHANGELOG.md still has Unreleased entries. Move them to the section of this version.');
     }
-    const section = sections.find(({title}) => title.match(/^(\S+) - \d{4}-\d{2}-\d{2}$/)?.[1] === version);
-    if (!section) throw new Error(`CHANGELOG.md has no dated section for ${version}.`);
+    const section = sections.find(({title}) => title !== 'Unreleased');
+    const heading = section?.title.match(/^(\S+) - (\d{4}-\d{2}-\d{2})$/);
+    if (!heading || heading[1] !== version) {
+        throw new Error(`The newest release in CHANGELOG.md must be headed "## ${version} - YYYY-MM-DD".`);
+    }
+    // Date normalizes some impossible days into the next month.
+    const date = new Date(heading[2]);
+    if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== heading[2]) {
+        throw new Error(`The CHANGELOG.md section for ${version} has an invalid date: ${heading[2]}.`);
+    }
     if (!section.body) throw new Error(`The CHANGELOG.md section for ${version} is empty.`);
     return `${section.body}\n`;
 }
