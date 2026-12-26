@@ -1,10 +1,17 @@
 <!--
-Copyright (c)  MageLens
+Copyright (c)  PHPLens
 SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 -->
 
 # Release notes
+
+## Unreleased
+
+- Rename the runner selection variable to `PHPLENS_RUNNER`. `MAGELENS_RUNNER` is still read when the new variable is unset and prints a deprecation notice. Saved installations keep their runner.
+- Rename the root npm package to `phplens`.
+
+Rerun `./install.sh` with your saved selections before collecting coverage.
 
 ## 1.9.4 - 2026-11-14
 

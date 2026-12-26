@@ -1,13 +1,13 @@
 <?php
 /*
- * SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
 
 declare(strict_types=1);
 require '/opt/report/vendor/autoload.php';
-require getenv('MAGELENS_REPORT_DATA') ?: __DIR__ . '/../docker/php/report-data.php';
+require getenv('PHPLENS_REPORT_DATA') ?: __DIR__ . '/../docker/php/report-data.php';
 
 use SebastianBergmann\CodeCoverage\Report\Clover;
 use SebastianBergmann\CodeCoverage\Report\Html\Facade;
@@ -21,7 +21,7 @@ function lineOf(string $source, string $needle): int
     foreach (explode("\n", $source) as $index => $line) if (str_contains($line, $needle)) return $index + 1;
     throw new RuntimeException("Missing fixture: $needle");
 }
-$root = sys_get_temp_dir() . '/magelens-php-report-' . bin2hex(random_bytes(6));
+$root = sys_get_temp_dir() . '/phplens-php-report-' . bin2hex(random_bytes(6));
 mkdir($root . '/original/app/code/Fixture', 0777, true);
 mkdir($root . '/runtime/app/code/Fixture', 0777, true);
 try {

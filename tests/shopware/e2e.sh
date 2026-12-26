@@ -33,6 +33,9 @@ for shop in fresh restored; do
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
 
+verify_cache() { ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/cache-pools.php"; }
+redis_keys() { ./bin/application-compose exec -T redis redis-cli -e -n "$1" --scan | sort; }
+
 configure_asset_specs() {
     node -e '
         const config = require("./coverage.config.json");
@@ -47,8 +50,19 @@ qualify_coverage() {
     local label=$1
     shift
     local theme_state
+    local prefix
     theme_state=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
+    # Mark every key prefix of the regular shop's cache. Clearing a pool removes its marker.
+    ./bin/application-compose exec -T app php /tools/ready.php
+    redis_keys 0 | cut -d: -f1 | sort -u > "$work/cache-prefixes"
+    [[ -s "$work/cache-prefixes" ]]
+    while read -r prefix; do
+        ./bin/application-compose exec -T redis redis-cli -e set "$prefix:phplens-marker" 1 < /dev/null > /dev/null
+    done < "$work/cache-prefixes"
     ./bin/run-coverage "$@"
+    redis_keys 0 | sed -n 's/:phplens-marker$//p' | sort | diff "$work/cache-prefixes" - ||
+        { echo 'Coverage cleared the regular shop cache' >&2; return 1; }
+    [[ -n $(redis_keys 1) ]]
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$theme_state" ]]
     verify_report "$label"
 }
@@ -56,8 +70,8 @@ verify_report() {
     local label=$1
     node "$root/tests/shopware/verify-coverage.cjs" coverage "$label"
     node "$root/tests/shopware/verify-twig-products.cjs"
-    mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
-    cp -R coverage/. "$root/shopware-reports/$MAGELENS_RUNNER/$label/"
+    mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$label"
+    cp -R coverage/. "$root/shopware-reports/$PHPLENS_RUNNER/$label/"
     [[ ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
     # The normal application must still work after coverage restores its mounts.
     ./bin/application-compose exec -T app php /tools/ready.php
@@ -130,25 +144,33 @@ verify_invalid_twig() {
     rm -f -- "$template"
     rmdir "$fixture"
 }
+install_without_runner_override() {
+    env -u PHPLENS_RUNNER -u MAGELENS_RUNNER ./install.sh "$@"
+}
+
 version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
 # Exercise installation and the first coverage run with no configuration file.
 demo=()
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
+    # Resolve runner overrides in the disposable checkout, away from any local selection.
+    source ./bin/common
     rm coverage.config.json
     demo=(--demo)
-    if [[ $MAGELENS_RUNNER == playwright ]]; then demo=(--playwright --demo); fi
+    if [[ $PHPLENS_RUNNER == playwright ]]; then demo=(--playwright --demo); fi
 fi
-APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 env -u MAGELENS_RUNNER ./install.sh ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
+APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
+    install_without_runner_override ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
+verify_cache
 verify_twig_parser
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
 verify_invalid_twig
 if (( ${#demo[@]} )); then
     grep -Fx 'Open the combined coverage report: https://ci-shop.test:18443/coverage/index.html' "$work/fresh-install.log"
-    [[ $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
+    [[ $(cat .runtime/runner) == "$PHPLENS_RUNNER" ]]
     grep -Fx 'Administration  https://ci-shop.test:18443/admin' "$work/fresh-install.log"
     grep -Fx 'Username  admin' "$work/fresh-install.log"
     grep -Fx 'Password  shopware' "$work/fresh-install.log"
@@ -162,31 +184,31 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     runner_image=$(./bin/application-compose images -q runner)
     [[ -n "$runner_image" ]]
     bash "$root/tests/runner-container.sh" "$runner_image"
-    if [[ "$MAGELENS_RUNNER" == cypress ]]; then
+    if [[ "$PHPLENS_RUNNER" == cypress ]]; then
         ./bin/runner node /opt/magelens/regressions/run.cjs
-        mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER"
-        cp coverage/cypress-runner-results.json "$root/shopware-reports/$MAGELENS_RUNNER/"
+        mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER"
+        cp coverage/cypress-runner-results.json "$root/shopware-reports/$PHPLENS_RUNNER/"
     fi
     initial_run=$(cat coverage/.published)
     [[ ! -e coverage.config.json ]]
     # Both globs select the installed specs. Only the broad one reaches bundled examples.
     printf '{"tests":{"%s":["**/e2e/%s/**/*.js","src/tests/e2e/%s/*.js"]}}\n' \
-        "$MAGELENS_RUNNER" "$MAGELENS_RUNNER" "$MAGELENS_RUNNER" > coverage.config.json
+        "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" > coverage.config.json
     config_hash=$(sha256sum coverage.config.json)
-    env -u MAGELENS_RUNNER ./install.sh --container-only --demo
-    [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
+    install_without_runner_override --container-only --demo
+    [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$PHPLENS_RUNNER" ]]
     verify_report reinstall
     qualify_coverage rerun
-    [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$MAGELENS_RUNNER/reinstall/.published")" ]]
+    [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$PHPLENS_RUNNER/reinstall/.published")" ]]
     [[ $(sha256sum coverage.config.json) == "$config_hash" ]]
-    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' src/tests/e2e/"$MAGELENS_RUNNER"/*)" ]]
+    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' src/tests/e2e/"$PHPLENS_RUNNER"/*)" ]]
     cp "$root/coverage.config.json" .
     first_run=$(node -p "require('./coverage/run.json').id")
     # PHP report rules with real PCOV hits, in the coverage image the run just built.
     docker run --rm -v "$root/tests:/tests:ro" -v "$PWD/docker/php:/report-source:ro" \
-        -e MAGELENS_REPORT_DATA=/report-source/report-data.php "$suffix-fresh-coverage-app" \
+        -e PHPLENS_REPORT_DATA=/report-source/report-data.php "$suffix-fresh-coverage-app" \
         php -d pcov.directory=/tmp -d pcov.exclude= /tests/php-report.test.php
-    if [[ "$MAGELENS_RUNNER" == cypress ]]; then
+    if [[ "$PHPLENS_RUNNER" == cypress ]]; then
         failing_spec=src/tests/e2e/cypress/failure.cy.js
         printf "it('deliberate acceptance failure', () => { throw new Error('controlled failure'); });\n" > "$failing_spec"
     else
@@ -203,10 +225,10 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     # The selected runner falls back to its default plugin location while only the other runner has a
     # configured path; the configured runner's path matches nothing in this checkout. The repeated run
     # therefore executes only the moved specs, which exercise the same probe pages as before.
-    [[ "$MAGELENS_RUNNER" == cypress ]] && other=playwright || other=cypress
-    default_specs=src/custom/plugins/CoverageProbe/tests/e2e/$MAGELENS_RUNNER
+    [[ "$PHPLENS_RUNNER" == cypress ]] && other=playwright || other=cypress
+    default_specs=src/custom/plugins/CoverageProbe/tests/e2e/$PHPLENS_RUNNER
     mkdir -p "$(dirname "$default_specs")"
-    mv "src/tests/e2e/$MAGELENS_RUNNER" "$default_specs"
+    mv "src/tests/e2e/$PHPLENS_RUNNER" "$default_specs"
     node -e '
         const fs = require("node:fs");
         const [other, directory] = process.argv.slice(1);
@@ -247,6 +269,20 @@ mkdir -p src/custom/plugins/LocalFixture
 printf 'local fixture\n' > src/custom/plugins/LocalFixture/README.md
 # This unreachable host must never win over the local DB for Composer, console or web.
 printf '\nDATABASE_URL=mysql://fixture:fixture@remote.invalid/shop\n' >> src/.env.local
+# The same applies to the cache server of a copied project.
+cat > src/config/packages/cache.yaml <<'EOF'
+framework:
+    cache:
+        app: cache.adapter.redis_tag_aware
+        default_redis_provider: redis://fixture:fixture@remote.invalid
+        pools:
+            cache.object: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.http: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.double_submit: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.app_url_verification: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+            # Setup must not clear a project's own pool on its server.
+            fixture.custom: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+EOF
 export COMPOSE_PROJECT_NAME="$suffix-restored" APPLICATION_PORT=18081 APPLICATION_HTTPS_PORT=18444 RUNNER_VIEW_PORT=16081
 ./bin/application-compose up -d --wait db
 sql -e 'CREATE TABLE incomplete_fixture(id INT)'
@@ -258,7 +294,8 @@ grep -F 'Incomplete local Shopware database' "$work/partial.log"
 [[ ! -f .runtime/installed && $(sql -e 'SHOW TABLES') == incomplete_fixture ]]
 sql -e 'DROP TABLE incomplete_fixture'
 # Prove the copied code can independently install against an empty database.
-./install.sh --container-only restore-shop.test
+./install.sh --container-only restore-shop.test 2>&1 | tee "$work/adopted-install.log"
+grep -Fx 'config/packages/cache.yaml:4' "$work/adopted-install.log"
 [[ $(sql -e "SELECT COUNT(*) FROM product WHERE product_number='SW-LOCAL-FIXTURE'") == 0 ]]
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/console plugin:refresh --no-interaction
@@ -288,7 +325,9 @@ rm .runtime/installed
 [[ $(tail -n 1 "$work/restored-install.log") == 'Administration  https://restore-shop.test:18444/admin' ]]
 ./bin/application-compose stop
 ./bin/start
+verify_cache
 ./install.sh --container-only
+verify_cache
 [[ $(sha256sum src/composer.lock | cut -d' ' -f1) == "$lock" ]]
 verify_twig_parser
 [[ $(cat src/custom/plugins/LocalFixture/README.md) == 'local fixture' ]]

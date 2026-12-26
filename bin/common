@@ -11,9 +11,13 @@ load_dependencies "$ROOT/dependencies.yaml"
 export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
 source "$ROOT/bin/compose-project"
 export SHOPWARE_CHECKOUT=$(pwd -P)
-MAGELENS_RUNNER=${MAGELENS_RUNNER:-$(cat .runtime/runner 2>/dev/null || printf cypress)}
-[[ "$MAGELENS_RUNNER" == cypress || "$MAGELENS_RUNNER" == playwright ]] || { printf 'Invalid saved runner selection.\n' >&2; exit 1; }
-export MAGELENS_RUNNER
+if [[ -z ${PHPLENS_RUNNER:-} && -n ${MAGELENS_RUNNER:-} ]]; then
+    printf 'MAGELENS_RUNNER is deprecated; use PHPLENS_RUNNER.\n' >&2
+    PHPLENS_RUNNER=$MAGELENS_RUNNER
+fi
+PHPLENS_RUNNER=${PHPLENS_RUNNER:-$(cat .runtime/runner 2>/dev/null || printf cypress)}
+[[ "$PHPLENS_RUNNER" == cypress || "$PHPLENS_RUNNER" == playwright ]] || { printf 'Invalid saved runner selection.\n' >&2; exit 1; }
+export PHPLENS_RUNNER
 
 # Match the installer's literal dotenv format without sourcing application secrets.
 local_setting() {
@@ -45,6 +49,19 @@ compose_settings() {
     export RUNNER_VIEW_PORT SHOPWARE_ORIGIN APPLICATION_DOMAIN APPLICATION_PORT APPLICATION_HTTPS_PORT
 }
 
+# Never follow a project link during cache cleanup or hide project files under the bind mount.
+check_cache_paths() (
+    local source=$1 directory mount=$1/config/packages/dev/zz-phplens
+    shopt -s dotglob nullglob
+    for directory in "$source" "$source/var" "$source/var/cache" "$source/config" \
+            "$source/config/packages" "$source/config/packages/dev" "$mount"; do
+        [[ ! -L "$directory" && ( ! -e "$directory" || -d "$directory" ) ]] ||
+            fail "Expected a directory inside src/ without symlinks at $directory."
+    done
+    local files=("$mount"/*)
+    (( ! ${#files[@]} )) || fail "$mount must be empty for the local Redis configuration."
+)
+
 app_exec() {
     local flags=()
     [[ -t 0 && -t 1 ]] || flags+=(-T)
@@ -66,7 +83,7 @@ coverage_dc() {
 
 coverage_fingerprint() {
     cksum dependencies.yaml package.json package-lock.json compose.coverage.yaml \
-        docker/shopware/coverage.Dockerfile docker/shopware/coverage.ini \
+        docker/shopware/coverage.Dockerfile docker/shopware/coverage.ini docker/shopware/config/cache.yaml \
         docker/shopware/twig-parser/composer.json docker/shopware/twig-parser/composer.lock \
         docker/php/composer.json docker/php/composer.lock \
         docker/shopware/runner.Dockerfile \

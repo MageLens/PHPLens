@@ -83,13 +83,21 @@ Shopware lives in `src/`. Put plugins and themes under `src/custom/plugins/`, an
 | `./bin/shopware-cli --version` | Run the pinned Shopware CLI |
 | `./bin/composer install` | Install the application's locked dependencies |
 | `./bin/application-compose logs app` | Inspect web and PHP logs |
+| `./bin/application-compose exec redis redis-cli flushdb` | Clear the Shopware caches in Redis |
+| `./bin/application-compose logs redis` | Inspect the cache service |
 | `./bin/application-compose stop` | Stop this shop and keep its database |
 | `./bin/start` | Start the saved project |
 | `./install.sh` | Recheck the installation and recompile assets |
 
+Installation starts Redis and stores the Shopware object and HTTP caches there. Redis is available only on the Compose network and keeps nothing on disk, so stopping the shop empties the cache. `cache:clear` rebuilds the application container but does not clear Redis. Existing shops rerun `./install.sh` to switch to Redis.
+
 ## Use an existing project
 
 Copy a complete Shopware 6.7 project into `src/` before installing. Include its `composer.json`, `composer.lock`, `bin/console`, `public/index.php`, project configuration, extensions and any required media and application secrets. The lock must include `shopware/core`, `shopware/storefront` and `shopware/administration`. Supply private package credentials via `COMPOSER_AUTH`. The effective database and application URL for setup and web requests come from this checkout's Compose services.
+
+The installer reserves `src/config/packages/dev/zz-phplens/` for a read-only mount. Leave it empty. Use regular directories for the mount path and `src/var/cache/` because setup clears compiled development caches.
+
+Shopware's built-in pools and pools that inherit the default Redis provider use local Redis. Explicit providers for custom pools, carts, number ranges and sessions can still point to shared servers. Check these settings and any later overrides in `config/services*` before installation. The installer reports Redis addresses by file and line without printing credentials.
 
 An empty local database receives the standard Shopware installation. To use a backup, start only the project database and restore the dump into its empty schema **before** installation. Use the same project name for both commands.
 
@@ -116,14 +124,14 @@ Pass a file path relative to `src/`. The command prints source units, block defi
 
 ## Run browser tests with coverage
 
-Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
+Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. To select the runner through the environment, for example in CI, set `PHPLENS_RUNNER=cypress` or `PHPLENS_RUNNER=playwright`. The former `MAGELENS_RUNNER` is still read when `PHPLENS_RUNNER` is unset and prints a deprecation notice. After upgrading tooling, rerun installation before collecting coverage.
 
 ```bash
 ./bin/run-coverage
 ./bin/run-coverage --start
 ```
 
-The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig coverage. It builds a disposable application copy and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
+The command runs all configured browser scenarios, collecting HTTP PHP coverage, original-source JavaScript/TypeScript coverage, and server-rendered Twig coverage. It builds a disposable application copy with its own cache and restores the normal application afterward. Inline scripts, Vue/JSX component sources, CLI commands and background workers are not measured. Unsupported JavaScript component sources are listed in `coverage/javascript-scope.json`.
 
 The coverage overview and the PHP, JavaScript/TypeScript, and Twig reports use the shared MageLens Core theme. Keep the report directory together when copying it for offline viewing.
 
