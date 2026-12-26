@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -7,6 +7,9 @@
 source "$(dirname "$0")/common"
 expected_profile="1 $MAGELENS_RUNNER $(coverage_fingerprint)"
 say "Building PHP coverage and the $MAGELENS_RUNNER browser runner"
+mkdir -p .runtime/template-package
+docker build --build-arg "RUNNER_IMAGE=$RUNNER_IMAGE" --file docker/shopware/runner.Dockerfile \
+    --output type=local,dest=.runtime/core .
 dc --profile coverage build runner
 coverage_dc build app
 [[ -f .runtime/php-scope.ini ]] || cp docker/shopware/coverage.ini .runtime/php-scope.ini
@@ -17,5 +20,6 @@ if [[ "$(cat .runtime/coverage-profile 2>/dev/null || true)" != "$expected_profi
 fi
 dc exec -T --user root runner node /opt/magelens/sync-node-modules.cjs
 dc exec -T --user root runner chown -R "$LOCAL_UID:$LOCAL_GID" /workspace/node_modules
+dc exec -T runner node /opt/magelens/browser-smoke.cjs
 printf '%s\n' "$expected_profile" > .runtime/coverage-profile.tmp
 mv .runtime/coverage-profile.tmp .runtime/coverage-profile

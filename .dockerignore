@@ -7,3 +7,11 @@
 !docker/**
 !package.json
 !package-lock.json
+!.runtime/
+.runtime/*
+!.runtime/template-package/
+!.runtime/template-package/**
+!.runtime/core/
+!.runtime/core/package.json
+!.runtime/core/browser-runner/
+!.runtime/core/browser-runner/cypress-source/**

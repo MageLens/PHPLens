@@ -182,7 +182,7 @@ The following index links retained boundaries to the numbered findings above. Ad
 | --- | --- |
 | SW-AUDIT-001 | [bin/run-coverage](../../bin/run-coverage#L6) |
 | SW-AUDIT-001 | [bin/runner](../../bin/runner#L6) |
-| SW-AUDIT-003 | [docker/runner/Dockerfile](../../docker/runner/Dockerfile#L5) |
+| SW-AUDIT-003 | [Core browser runner bootstrap](../../docker/shopware/runner.Dockerfile) |
 | SW-AUDIT-007 | [bin/report-browser.cjs](../../bin/report-browser.cjs#L5) |
 | SW-AUDIT-007 | [bin/run-playwright.cjs](../../bin/run-playwright.cjs#L5) |
 | SW-AUDIT-007 | [cypress/support/e2e.js](../../cypress/support/e2e.js#L5) |
