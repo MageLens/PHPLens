@@ -6,7 +6,7 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {source} = require('@magelens/core/browser-runner');
+const {source} = require('@magelens/core/browser-runner/v1');
 
 test('the Cypress CLI and lock match the Core source build', () => {
     const manifest = require('../package.json');
