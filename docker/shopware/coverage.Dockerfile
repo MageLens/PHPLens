@@ -7,6 +7,11 @@ FROM ${SHOPWARE_IMAGE}
 USER root
 # bin/install-coverage stages the integrity-checked Core package for both images.
 COPY --chmod=0644 .runtime/core/php-coverage/v1/* /opt/php-coverage/
+RUN chmod 0755 /opt/php-coverage
+# Root can bypass directory permissions that would block the application.
+USER www-data
+RUN php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 -r 'require "/opt/php-coverage/index.php";'
+USER root
 RUN apk add --no-cache --virtual .pcov-build-deps $PHPIZE_DEPS \
     && sh /opt/php-coverage/build-pcov.sh /opt/pcov \
     && ln -s /opt/pcov/tools /opt/pcov-tools \
