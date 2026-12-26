@@ -11,7 +11,7 @@ class CoverageReporter {
     onBegin(_config, suite) { this.tests = suite.allTests(); }
     onEnd(result) {
         const run = JSON.parse(fs.readFileSync('coverage/run.json'));
-        const report = playwrightResults(run.id, result.status, this.tests || [], {annotation: 'phplens-browser'});
+        const report = playwrightResults(run.id, result.status, this.tests || [], {annotation: 'phplens-browser', useOutcome: true});
         fs.writeFileSync('coverage/playwright-results.json', JSON.stringify(report, null, 2));
     }
 }
