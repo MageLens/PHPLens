@@ -85,7 +85,7 @@ function adoptProject(f) {
     }
 }
 
-test('acceptance exports omit tracked application source and external suites but keep the demo', t => {
+function acceptanceWorkspace(t) {
     const {root} = workspace(t);
     const options = {cwd: root, encoding: 'utf8'};
     for (const file of ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
@@ -104,6 +104,7 @@ test('acceptance exports omit tracked application source and external suites but
     // Inspect both exports at the first installer call, before starting any services.
     fs.writeFileSync(path.join(root, 'bin/application-compose'), '#!/bin/sh\nexit 0\n');
     fs.writeFileSync(path.join(root, 'install.sh'), `#!/usr/bin/env bash
+[[ -z \${PHPLENS_RUNNER+x} && -z \${MAGELENS_RUNNER+x} ]] || exit 41
 for shop in ../fresh ../restored; do
     [[ ! -e "$shop/src" && -f "$shop/examples/shopware/CoverageProbe/src/CoverageProbe.php" ]] || exit 1
     for runner in cypress playwright; do
@@ -111,6 +112,7 @@ for shop in ../fresh ../restored; do
     done
 done
 echo 'Both exports isolated'
+echo "Installer flags: $*"
 exit 42
 `);
     for (const args of [['init', '-q'], ['add', '-f', '.'],
@@ -118,9 +120,28 @@ exit 42
         const git = spawnSync('git', args, options);
         assert.equal(git.status, 0, git.stderr);
     }
-    const result = spawnSync('bash', ['tests/shopware/e2e.sh'], {...options, env: {...process.env, SHOPWARE_COVERAGE_ACCEPTANCE: '0'}});
+    return env => spawnSync('bash', ['tests/shopware/e2e.sh'], {...options, env: {
+        ...process.env, PHPLENS_RUNNER: undefined, MAGELENS_RUNNER: undefined, ...env,
+    }});
+}
+
+test('acceptance exports omit tracked application source and external suites but keep the demo', t => {
+    const result = acceptanceWorkspace(t)({SHOPWARE_COVERAGE_ACCEPTANCE: '0'});
     assert.equal(result.status, 42, result.stderr);
     assert.match(result.stdout, /Both exports isolated/);
+});
+
+test('coverage acceptance translates runner overrides into demo flags without passing them to installation', t => {
+    const run = acceptanceWorkspace(t);
+    const legacy = {SHOPWARE_COVERAGE_ACCEPTANCE: '1', MAGELENS_RUNNER: 'playwright'};
+    const result = run(legacy);
+    assert.equal(result.status, 42, result.stderr);
+    assert.match(result.stdout, /Installer flags: --playwright --demo /);
+    assert.match(result.stderr, /MAGELENS_RUNNER is deprecated/);
+    const preferred = run({...legacy, PHPLENS_RUNNER: 'cypress'});
+    assert.equal(preferred.status, 42, preferred.stderr);
+    assert.match(preferred.stdout, /Installer flags: --demo /);
+    assert.doesNotMatch(preferred.stderr, /MAGELENS_RUNNER/);
 });
 
 test('foreign source fails before project settings or volumes are created', t => {

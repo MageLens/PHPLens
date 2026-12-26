@@ -23,6 +23,7 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - run: npm ci --ignore-scripts
       - run: npm --prefix tests/shopware ci --ignore-scripts
       - name: Verify copyright notices
         run: node tests/check-copyright.cjs
@@ -34,11 +35,8 @@ jobs:
         run: |
           source bin/dependencies
           load_dependencies dependencies.yaml
-          base=https://storage.googleapis.com/chrome-for-testing-public
-          curl -fsSL "$base/$CHROME_VERSION/linux64/chrome-linux64.zip" -o "$RUNNER_TEMP/chrome.zip"
-          echo "$CHROME_LINUX_X64_SHA256  $RUNNER_TEMP/chrome.zip" | sha256sum -c
-          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          echo "CHROME_BIN=$RUNNER_TEMP/chrome-linux64/chrome" >> "$GITHUB_ENV"
+          bash node_modules/@magelens/core/browser-runner/install-chrome.sh "$RUNNER_TEMP/chrome"
+          echo "CHROME_BIN=$RUNNER_TEMP/chrome/chrome" >> "$GITHUB_ENV"
           echo "CHROME_VERSION=$CHROME_VERSION" >> "$GITHUB_ENV"
       - name: Verify fresh, adopted and restored shops
         run: bash tests/shopware/e2e.sh

@@ -66,6 +66,13 @@ execute() {
     const installCoverage = () => {
         const result = f.run('bin/install-coverage');
         assert.equal(result.status, 0, result.stderr);
+        const bootstrap = f.calls();
+        assert.equal(bootstrap.length, 1);
+        assert.equal(bootstrap[0].args[0], 'build');
+        assert.ok(bootstrap[0].args.includes('docker/shopware/runner.Dockerfile'));
+        assert.ok(bootstrap[0].args.includes('type=local,dest=.runtime/core'));
+        assert.match(f.read('calls'), /runner node \/opt\/magelens\/browser-smoke\.cjs/);
+        write('calls.jsonl', '');
         write('calls', '');
     };
     const runCoverage = (args = [], failure = '') => f.run('bin/run-coverage', args, {TEST_FAILURE: failure});
@@ -97,7 +104,8 @@ test('Shopware metadata uses the current coverage configuration or an empty obje
 });
 
 for (const runner of ['cypress', 'playwright']) {
-    for (const file of ['docker/shopware/twig-parser/composer.json', 'docker/shopware/twig-parser/composer.lock', 'docker/shopware/config/cache.yaml']) {
+    for (const file of ['package-lock.json', 'docker/shopware/runner.Dockerfile',
+        'docker/shopware/twig-parser/composer.json', 'docker/shopware/twig-parser/composer.lock', 'docker/shopware/config/cache.yaml']) {
         test(`${runner}: changing ${file} requires reinstall before touching reports or services`, t => {
             const f = coverageWorkspace(t, {runner});
             const previous = f.coverageFingerprint();
