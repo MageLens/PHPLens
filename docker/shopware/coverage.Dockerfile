@@ -5,22 +5,18 @@
 ARG SHOPWARE_IMAGE
 FROM ${SHOPWARE_IMAGE}
 USER root
-ARG PCOV_VERSION
-ARG PCOV_SOURCE_SHA256
-RUN curl -fsSL --retry 4 "https://codeload.github.com/VitaliyBoyko/pcov/tar.gz/refs/tags/v${PCOV_VERSION}" -o /tmp/pcov.tar.gz \
-    && echo "${PCOV_SOURCE_SHA256}  /tmp/pcov.tar.gz" | sha256sum -c \
-    && mkdir -p /opt/pcov-source /opt/pcov-tools \
-    && tar xzf /tmp/pcov.tar.gz --strip-components=1 -C /opt/pcov-source \
-    && cp /opt/pcov-source/tools/* /opt/pcov-tools/ \
-    && apk add --no-cache --virtual .pcov-build-deps $PHPIZE_DEPS \
-    && cd /opt/pcov-source && phpize && ./configure --enable-pcov && make -j2 && make install \
-    && docker-php-ext-enable pcov \
-    && php -r 'if (phpversion("pcov") !== $argv[1] || !function_exists("pcov\\export") || extension_loaded("xdebug")) exit(1);' "$PCOV_VERSION" \
+# bin/install-coverage stages the integrity-checked Core package for both images.
+COPY --chmod=0644 .runtime/core/php-coverage/v1/* /opt/php-coverage/
+RUN apk add --no-cache --virtual .pcov-build-deps $PHPIZE_DEPS \
+    && sh /opt/php-coverage/build-pcov.sh /opt/pcov \
+    && ln -s /opt/pcov/tools /opt/pcov-tools \
+    && echo 'extension=/opt/pcov/pcov.so' > "$PHP_INI_DIR/conf.d/pcov.ini" \
     && apk del .pcov-build-deps \
-    && rm -rf /tmp/pcov.tar.gz /opt/pcov-source
+    && php -r 'if (extension_loaded("xdebug")) exit(1);'
 WORKDIR /opt/report
-COPY docker/php/composer.json docker/php/composer.lock ./
-RUN composer install --no-dev --prefer-dist --no-interaction --no-progress
+RUN cp /opt/php-coverage/composer.json /opt/php-coverage/composer.lock ./ \
+    && composer install --no-dev --no-plugins --no-scripts --prefer-dist --no-interaction --no-progress \
+    && php /opt/php-coverage/verify.php /opt/report/vendor/autoload.php
 COPY --chmod=0644 docker/shopware/coverage.ini /usr/local/etc/php/conf.d/zz-coverage.ini
 RUN printf '[www]\nphp_admin_value[auto_prepend_file] = /application/docker/php/collect.php\n' > /usr/local/etc/php-fpm.d/zz-coverage.conf
 WORKDIR /var/www/html
