@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-CORE_VERSION: "0.9.0"
-CORE_SHA512: "b34f68a97d0d5f1a4ecbd6bb21b6e374138492b08001ebce6356ebdf844d5e0448f536809e2a0f384656c8ab64599ed74e786449e37deb59e98fd62296b4b81f"
+CORE_VERSION: "0.10.0"
+CORE_SHA512: "e46cb9224162a8aeb538482519967d18d9f170459785438f4a8a3b640e13c38555854d4cb4603c3460f6c7e913917929efe49b08e363263e90a5c47a9df7cb94"
 SHOPWARE_CLI_VERSION: "0.20.0"
 # The development image includes PHP, Composer, Caddy, Node and Shopware CLI.
 SHOPWARE_IMAGE: "ghcr.io/shopware/docker-dev:php8.4-node24-caddy@sha256:e0e3d7cd0018b30042aedbe9c621b44bd61bd0203b4cde6e9165f8522bec2afa"

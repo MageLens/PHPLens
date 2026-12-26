@@ -5,7 +5,7 @@
  */
 
 const fs = require('node:fs');
-const {validCounts} = require('@magelens/core/browser-suite/v1');
+const {testOutcome} = require('@magelens/core/browser-suite/v1');
 const path = require('node:path');
 const icons = {
     php: {file: 'php', color: '#a3a7d5', label: 'PHP lines'},
@@ -38,10 +38,8 @@ function badge(type, percent) {
     return renderBadge(type, value, color);
 }
 function cypressBadge(results, runner = 'cypress') {
-    if (!validCounts(results) || !results.totalTests) {
-        throw new Error('Invalid Cypress result counts');
-    }
-    const failed = results.totalFailed > 0 || results.failures > 0 || results.status === 'failed';
+    const failed = testOutcome(results).status === 'failed';
+    if (!results.totalTests) throw new Error('Invalid Cypress result counts');
     const passed = !failed && results.totalPassed === results.totalTests;
     const percent = Number((100 * results.totalPassed / results.totalTests).toFixed(2));
     const status = passed ? 'Passed' : failed ? 'Failed' : 'Incomplete';
