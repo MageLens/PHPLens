@@ -1,0 +1,70 @@
+# Copyright (c)  PHPLens
+# SPDX-License-Identifier: Elastic-2.0
+# License: see LICENSE in the repository root.
+
+# Qualifies the current commit of main and publishes it as the version in package.json.
+name: Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  prepare:
+    name: Validate candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: node tests/ci/release.cjs prepare "$RUNNER_TEMP/notes.md"
+  checks:
+    name: Checks
+    needs: prepare
+    uses: ./.github/workflows/checks.yml
+  installer:
+    name: Shopware installer
+    needs: prepare
+    uses: ./.github/workflows/shopware-install.yml
+  coverage:
+    name: Shopware coverage
+    needs: prepare
+    uses: ./.github/workflows/shopware-coverage.yml
+  publish:
+    name: Publish release
+    needs: [prepare, checks, installer, coverage]
+    environment: release
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # A called workflow can hide a skipped job, so check every job of this run.
+      - name: Verify every job of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          node tests/ci/release.cjs qualify "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/qualification.json"
+      # Approval can come days after the checks, so validate the candidate again.
+      - name: Validate candidate again
+        id: candidate
+        run: node tests/ci/release.cjs prepare "$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.candidate.outputs.tag }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"
+          gh release create "$TAG" "$RUNNER_TEMP/qualification.json" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"

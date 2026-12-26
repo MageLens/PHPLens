@@ -4,6 +4,7 @@
 
 name: Shopware coverage
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     types: [opened, reopened, synchronize, labeled]
