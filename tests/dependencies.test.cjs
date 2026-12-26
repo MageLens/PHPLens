@@ -91,3 +91,49 @@ test('Dependabot leaves the runner versions to Core', () => {
         assert.ok(npm.ignore.some(rule => rule['dependency-name'] === name), name);
     }
 });
+
+test('the host uses the same Core archive as npm and has no Compose implementation', () => {
+    const entry = require('../package-lock.json').packages['node_modules/@magelens/core'];
+    assert.equal(entry.version, configured('CORE_VERSION'));
+    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + entry.version);
+    assert.equal(entry.integrity, 'sha512-' + Buffer.from(configured('CORE_SHA512'), 'hex').toString('base64'));
+    const copies = spawnSync('git', ['grep', '-nE', '^[[:space:]]*core_[[:alnum:]_]+[(][)]', '--', '.', ':!tests'],
+        {cwd: root, encoding: 'utf8'});
+    assert.equal(copies.status, 1, copies.stderr || copies.stdout);
+});
+
+test('Core download, verification and cache failures stop before Docker and clean up temporary archives', t => {
+    const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'phplens-cache-'));
+    t.after(() => fs.rmSync(cache, {recursive: true, force: true}));
+    const run = command => spawnSync('bash', ['-eu', '-c', command + '; docker() { echo unexpected; }; source bin/common; dc up'],
+        {cwd: root, encoding: 'utf8', env: {...process.env, XDG_CACHE_HOME: cache}});
+    const cacheDir = path.join(cache, 'magelens/core');
+    const failed = run('curl() { return 7; }');
+    assert.notEqual(failed.status, 0);
+    assert.equal(failed.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+    const download = 'curl() { echo downloaded > "${!#}"; }';
+    const checksumFailure = download + '; openssl() { return 1; }';
+    const unverified = run(checksumFailure);
+    assert.notEqual(unverified.status, 0);
+    assert.equal(unverified.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+
+    const moveFailed = run(download + '; openssl() { echo "$CORE_SHA512"; }; mv() { echo "move failed" >&2; return 1; }');
+    assert.notEqual(moveFailed.status, 0);
+    assert.match(moveFailed.stderr, /move failed/);
+    assert.equal(moveFailed.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+
+    const archive = path.join(cacheDir, configured('CORE_SHA512') + '.tar.gz');
+    fs.writeFileSync(archive, 'invalid');
+    const cached = run(checksumFailure);
+    assert.notEqual(cached.status, 0);
+    assert.equal(cached.stdout, '');
+    assert.equal(fs.readFileSync(archive, 'utf8'), 'invalid');
+    const corrupt = run('curl() { return 7; }');
+    assert.notEqual(corrupt.status, 0);
+    assert.match(corrupt.stderr, /Core archive checksum mismatch/);
+    assert.equal(corrupt.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+});

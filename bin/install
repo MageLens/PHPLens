@@ -95,7 +95,7 @@ trap cleanup_install EXIT
 # Mount only the helper, before Compose can create application bind mounts.
 check_demo_database() {
     local volume running
-    volume=$(project_database_volume)
+    volume=$(core_compose_volume dbdata)
     [[ -n "$volume" ]] || return 0
     running=$(dc ps --status running -q db)
     if [[ -z "$running" ]]; then
@@ -108,7 +108,6 @@ check_demo_database() {
 if (( demo )); then check_demo_database; fi
 compose_settings
 touch .env
-source "$ROOT/bin/application-domain"
 configure_application_domain .env "$requested_domain"
 # Persist environment overrides so a later bin/start uses the same public origin.
 temp=$(mktemp .env.XXXXXX)

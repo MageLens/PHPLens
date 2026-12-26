@@ -6,7 +6,7 @@ License: see LICENSE in the repository root.
 
 # Shopware local development
 
-Docker with Compose 2.24.4 or newer, Bash, curl and tar are required. PHP, Shopware CLI, Composer and Node run in the application container.
+Docker with Compose 2.24.4 or newer, Bash, curl, OpenSSL and tar are required. PHP, Shopware CLI, Composer and Node run in the application container. The first Compose command downloads Core. Later runs verify and reuse the archive in `${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core`.
 
 ## Quick start
 
@@ -72,6 +72,8 @@ For automation, use `--container-only` to perform all HTTPS checks on the Compos
 APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
   ./install.sh --container-only --project-name client-shop client-shop.test
 ```
+
+Commands check every Compose service and the database volume against the checkout path. Removing the containers leaves the volume protected. Run commands from the owning checkout or choose a separate project for another shop.
 
 ## Work on the shop
 
