@@ -87,7 +87,7 @@ test('Dependabot updates every committed npm and Composer lockfile except the Tw
 test('Dependabot leaves the runner versions to Core', () => {
     const config = parseYaml(fs.readFileSync(path.join(root, '.github/dependabot.yml'), 'utf8'));
     const npm = config.updates.find(update => update['package-ecosystem'] === 'npm' && update.directory === '/');
-    for (const name of ['cypress', '@playwright/test', 'playwright', 'playwright-core']) {
+    for (const name of ['cypress', '@cypress/code-coverage', '@playwright/test', 'playwright', 'playwright-core']) {
         assert.ok(npm.ignore.some(rule => rule['dependency-name'] === name), name);
     }
 });

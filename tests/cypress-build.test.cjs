@@ -8,11 +8,11 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {runnerVersions, verifyCypress, verifyPlaywright} = require('@magelens/core/browser-runner/v1');
 
-test('only Core selects Cypress and Playwright versions for coverage and installer acceptance', () => {
+test('only Core selects Cypress, its coverage adapter and Playwright versions for coverage and installer acceptance', () => {
     const {devDependencies} = require('../package.json');
     const {packages} = require('../package-lock.json');
     const core = packages['node_modules/@magelens/core'];
-    for (const name of ['cypress', '@playwright/test']) {
+    for (const name of ['cypress', '@cypress/code-coverage', '@playwright/test']) {
         assert.equal(devDependencies[name], '*');
         assert.equal(packages[''].devDependencies[name], '*');
         assert.equal(core.peerDependencies[name], runnerVersions[name]);
