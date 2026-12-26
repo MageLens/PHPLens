@@ -16,7 +16,7 @@ Updated on 2026-12-25. The inherited Magento flows described below have been rep
 | --- | --- | --- |
 | SW-AUDIT-001 | Resolved in #1 and #40 | `bin/run-coverage` and `bin/runner` use the Shopware `app`, `db`, `redis` and `runner` services. `.runtime/coverage-profile` records the installed runner. |
 | SW-AUDIT-002 | Resolved in #40 | The upstream command exposer was removed; every command in `bin/` is tracked here. |
-| SW-AUDIT-003 | Resolved in #1 and #40 | `dependencies.yaml` pins the images, PCOV and Chrome. `docker/shopware/coverage.Dockerfile` and `docker/runner/Dockerfile` build locally. No images are published; distribution belongs to release qualification (#17). |
+| SW-AUDIT-003 | Resolved in #1, #40 and #45 | `dependencies.yaml` pins the images, PCOV and Chrome. `docker/shopware/coverage.Dockerfile` builds the coverage image locally. `docker/shopware/runner.Dockerfile` extracts the pinned Core package for the local browser runner build. Image distribution belongs to release qualification (#17). |
 | SW-AUDIT-004 | Resolved in #40 | The Magento download and installation scripts were removed. Shopware CLI and `docker/shopware/check-source.php` create or validate the source. |
 | SW-AUDIT-005 | Resolved in #40 | The Magento configuration, authentication and theme scripts were removed. |
 | SW-AUDIT-006 | Resolved in #1 and #40 | `docker/shopware/project.php` and `bin/platforms/shopware.cjs` discover extensions, themes and source roots. |

@@ -32,11 +32,10 @@ Run commands from the repository root. Docker with Compose 2.24.4+, Bash, curl a
 | Automated setup without host DNS or certificate changes | `--container-only [domain]` |
 | Separate Compose project | `--project-name NAME` |
 
-Combine options as needed. For an automated setup with Playwright:
+This command installs a fresh shop and runs the coverage demo with Playwright.
 
 ```bash
-./install.sh --container-only --playwright
-./bin/run-coverage
+./install.sh --container-only --playwright --demo
 ```
 
 Reinstalling keeps the saved domain, ports, Compose project and runner. Repeat `--container-only` if the environment was installed with it. Coverage and service commands use the saved selection. Keep an existing `COMPOSE_PROJECT_NAME` unchanged when reusing its database.
@@ -96,7 +95,7 @@ Pull requests run three workflows: `Checks` (`checks.yml`: static syntax and act
 
 Compare complete coverage outcomes between Cypress and Playwright for the same application. Include every measured application, extension and vendor file, PHP lines, JavaScript statements/functions/branches, Twig lines and blocks, source fingerprints and measurement warnings. Equal headline percentages are insufficient. Normalize only host paths, line endings, ordering, run metadata and repeated-hit frequencies; covered/uncovered outcomes, inventories and totals must match. Investigate discrepancies rather than excluding files or allowing a tolerance. The `compare` job of `Shopware coverage` runs this comparison; inspect its result before declaring CI complete.
 
-Local development and CI use the same runner Dockerfile and harness. Cypress 16.6.0 is rebuilt from its pinned upstream source with the cookie and response-timeout fixes in `docker/runner/cypress-source/`; do not duplicate it in CI scripts or application code. Each Cypress case must pass the eleven runner regressions (nine cookie/authorization journeys, document initialization and a delayed-response check) and record matching source/patch provenance. Review the patch when updating Cypress; remove the source build after an upstream release passes the retained regressions. Existing installations must rerun installation with their saved selections to rebuild the runner.
+Local development and CI use the same runner Dockerfile and harness. The pinned Core browser runner owns the Cypress version, source patch and regression suite in `@magelens/core/browser-runner`; do not duplicate it in CI scripts or application code. Each Cypress case must pass the eleven runner regressions (nine cookie/authorization journeys, document initialization and a delayed-response check) and record matching source/patch provenance. Review the patch when updating Cypress; remove the source build after an upstream release passes the retained regressions. Existing installations must rerun installation with their saved selections to rebuild the runner.
 
 CI runs on pull requests, including forks, against the exact merge candidate when a maintainer applies the `run-ci` label. `Shopware coverage` also runs when a pull request opens, reopens or receives a new commit. Remove and reapply the label to request a new run of the other workflows after changes. CI is optional for merging. Merges and release tags do not rerun the workflows. See [tests/README.md](tests/README.md) for the checks each workflow runs.
 
