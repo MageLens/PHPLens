@@ -12,6 +12,10 @@ The installer owns the root Compose project and runs Shopware CLI in the applica
 
 Follow the [engineering-discipline skill](.agents/skills/engineering-discipline/SKILL.md) for implementation, documentation updates, testing and releases.
 
+## Shared tools
+
+Load shared tools from the pinned Core package. When adopting a tool, delete the local implementation and any tracked copies or fallbacks. Keep only verified loading, project configuration and calls to the public API. Test the integration against the pinned release.
+
 ## Copyright notices
 
 For new and content-modified first-party files owned by Vitalii Boiko, use `Copyright (c)  PHPLens` (two spaces before `PHPLens`, no years). Keep the existing license identifier and license reference. Use a `/* ... */` block in PHP, JavaScript, TypeScript and stylesheets, and the file format's comment syntax or a `.license` sidecar elsewhere. Untouched MageLens and original SPDX copyright notices remain valid. Preserve third-party copyright notices, contributor credits, author metadata and license text.
@@ -20,7 +24,7 @@ For new and content-modified first-party files owned by Vitalii Boiko, use `Copy
 
 ## Choose an installation
 
-Run commands from the repository root. Docker with Compose 2.24.4+, Bash, curl and tar are required. PHP, Composer, Node and browsers run in containers.
+Run commands from the repository root. Docker with Compose 2.24.4+, Bash, curl, OpenSSL and tar are required. PHP, Composer, Node and browsers run in containers.
 
 | Selection | Installer option |
 | --- | --- |

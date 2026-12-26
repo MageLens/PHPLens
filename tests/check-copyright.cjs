@@ -21,8 +21,6 @@ const thirdParty = new Set([
 ]);
 
 function notice(file, copyright = currentCopyright) {
-    // The standalone Bash helper is bundled verbatim from the pinned Core package.
-    if (file === 'bin/core-compose.sh') copyright = 'Copyright (c)  MageLens';
     if (thirdParty.has(file)) {
         return 'SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko (MageLens packaging)\n' +
             'SPDX-FileCopyrightText: Simple Icons contributors\n' +

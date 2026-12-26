@@ -108,7 +108,6 @@ check_demo_database() {
 if (( demo )); then check_demo_database; fi
 compose_settings
 touch .env
-source "$ROOT/bin/application-domain"
 configure_application_domain .env "$requested_domain"
 # Persist environment overrides so a later bin/start uses the same public origin.
 temp=$(mktemp .env.XXXXXX)

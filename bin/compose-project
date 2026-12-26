@@ -3,9 +3,13 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-source "$(dirname "${BASH_SOURCE[0]}")/core-compose.sh"
+if ! declare -F load_dependencies >/dev/null; then
+    source "$(dirname "${BASH_SOURCE[0]}")/dependencies"
+    load_dependencies "$(dirname "${BASH_SOURCE[0]}")/../dependencies.yaml" || return 1
+fi
 
 resolve_compose_project() {
+    load_compose || return 1
     core_resolve_compose_project "$ROOT/.env" "$ROOT/.runtime/compose-project-name" shopware "${1:-}"
 }
 
@@ -14,9 +18,15 @@ verify_compose_project_checkout() {
 }
 
 resolve_compose_command_project() {
+    load_compose || return 1
     core_check_compose_command resolve_compose_project verify_compose_project_checkout "$@"
 }
 
 save_compose_project() {
     core_save_compose_project "$ROOT/.env" "$ROOT/.runtime/compose-project-name"
+}
+
+configure_application_domain() {
+    load_compose || return 1
+    core_configure_application_domain "$1" shopware.test "${2:-}"
 }

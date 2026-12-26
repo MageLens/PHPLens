@@ -19,8 +19,8 @@ const tooling = ['package.json', 'package-lock.json', 'compose.coverage.yaml', '
 function workspace(t, content = '') {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-project-')));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-    for (const file of ['install.sh', 'dependencies.yaml', 'bin/install', 'bin/common', 'bin/dependencies', 'bin/compose-project', 'bin/core-compose.sh',
-        'bin/application-domain', 'bin/application-compose', 'bin/start', 'bin/runner', 'bin/install-coverage', 'bin/run-coverage', ...tooling]) {
+    for (const file of ['install.sh', 'dependencies.yaml', 'bin/install', 'bin/common', 'bin/dependencies', 'bin/compose-project',
+        'bin/application-compose', 'bin/start', 'bin/runner', 'bin/install-coverage', 'bin/run-coverage', ...tooling]) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
     fs.mkdirSync(path.join(root, '.runtime'));

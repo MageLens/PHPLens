@@ -15,13 +15,11 @@
 # Upstream tools are installed locally; keep only our integration scripts tracked.
 /bin/*
 !/bin/application-compose
-!/bin/application-domain
 !/bin/badges.cjs
 !/bin/browser-navigation.cjs
 !/bin/cli-relay
 !/bin/common
 !/bin/compose-project
-!/bin/core-compose.sh
 !/bin/dependencies
 !/bin/deploy-production
 !/bin/export-coverage

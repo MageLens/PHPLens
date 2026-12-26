@@ -91,3 +91,31 @@ test('Dependabot leaves the runner versions to Core', () => {
         assert.ok(npm.ignore.some(rule => rule['dependency-name'] === name), name);
     }
 });
+
+test('the host uses the same Core archive as npm and has no Compose implementation', () => {
+    const entry = require('../package-lock.json').packages['node_modules/@magelens/core'];
+    assert.equal(entry.version, configured('CORE_VERSION'));
+    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + entry.version);
+    assert.equal(entry.integrity, 'sha512-' + Buffer.from(configured('CORE_SHA512'), 'hex').toString('base64'));
+    const copies = spawnSync('git', ['grep', '-nE', '^[[:space:]]*core_[[:alnum:]_]+[(][)]', '--', '.', ':!tests'],
+        {cwd: root, encoding: 'utf8'});
+    assert.equal(copies.status, 1, copies.stderr || copies.stdout);
+});
+
+test('a failed Core download cannot reach Docker or leave a usable archive', t => {
+    const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'phplens-cache-'));
+    t.after(() => fs.rmSync(cache, {recursive: true, force: true}));
+    const run = command => spawnSync('bash', ['-eu', '-c', command + '; source bin/common; dc up'],
+        {cwd: root, encoding: 'utf8', env: {...process.env, XDG_CACHE_HOME: cache}});
+    const cacheDir = path.join(cache, 'magelens/core');
+    const failed = run('curl() { return 7; }; docker() { echo unexpected; }');
+    assert.notEqual(failed.status, 0);
+    assert.equal(failed.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+    fs.writeFileSync(path.join(cacheDir, configured('CORE_SHA512') + '.tar.gz'), 'invalid');
+    const corrupt = run('curl() { return 7; }; docker() { echo unexpected; }');
+    assert.notEqual(corrupt.status, 0);
+    assert.match(corrupt.stderr, /Core archive checksum mismatch/);
+    assert.equal(corrupt.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+});

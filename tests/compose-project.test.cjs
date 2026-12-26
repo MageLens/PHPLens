@@ -186,11 +186,6 @@ for (const runner of ['cypress', 'playwright']) {
     });
 }
 
-test('the standalone installer bundles the pinned Core Compose helper byte for byte', () => {
-    const upstream = require.resolve('@magelens/core/compose-project/v1');
-    assert.deepEqual(fs.readFileSync(path.resolve(__dirname, '../bin/core-compose.sh')), fs.readFileSync(upstream));
-});
-
 test('a concurrent checkout winning volume creation blocks Compose before it can attach the database', t => {
     const f = workspace(t);
     const other = workspace(t);
