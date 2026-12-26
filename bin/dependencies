@@ -50,13 +50,19 @@ load_compose() {
             return 1
         fi
     fi
-    digest=$(openssl dgst -sha512 < "${download:-$archive}") || return 1
+    if ! digest=$(openssl dgst -sha512 < "${download:-$archive}"); then
+        [[ -z "$download" ]] || rm -f "$download"
+        return 1
+    fi
     if [[ "${digest##* }" != "$CORE_SHA512" ]]; then
         rm -f "${download:-$archive}"
         printf 'Core archive checksum mismatch. Retry to download it again.\n' >&2
         return 1
     fi
-    if [[ -n "${download:-}" ]]; then mv "$download" "$archive" || return 1; fi
+    if [[ -n "$download" ]] && ! mv "$download" "$archive"; then
+        rm -f "$download"
+        return 1
+    fi
     script=$(tar -xOzf "$archive" "Core-$CORE_VERSION/compose-project/v1/index.sh") || return 1
     source /dev/stdin <<< "$script"
 }

@@ -102,18 +102,36 @@ test('the host uses the same Core archive as npm and has no Compose implementati
     assert.equal(copies.status, 1, copies.stderr || copies.stdout);
 });
 
-test('a failed Core download cannot reach Docker or leave a usable archive', t => {
+test('Core download, verification and cache failures stop before Docker and clean up temporary archives', t => {
     const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'phplens-cache-'));
     t.after(() => fs.rmSync(cache, {recursive: true, force: true}));
-    const run = command => spawnSync('bash', ['-eu', '-c', command + '; source bin/common; dc up'],
+    const run = command => spawnSync('bash', ['-eu', '-c', command + '; docker() { echo unexpected; }; source bin/common; dc up'],
         {cwd: root, encoding: 'utf8', env: {...process.env, XDG_CACHE_HOME: cache}});
     const cacheDir = path.join(cache, 'magelens/core');
-    const failed = run('curl() { return 7; }; docker() { echo unexpected; }');
+    const failed = run('curl() { return 7; }');
     assert.notEqual(failed.status, 0);
     assert.equal(failed.stdout, '');
     assert.deepEqual(fs.readdirSync(cacheDir), []);
-    fs.writeFileSync(path.join(cacheDir, configured('CORE_SHA512') + '.tar.gz'), 'invalid');
-    const corrupt = run('curl() { return 7; }; docker() { echo unexpected; }');
+    const download = 'curl() { echo downloaded > "${!#}"; }';
+    const checksumFailure = download + '; openssl() { return 1; }';
+    const unverified = run(checksumFailure);
+    assert.notEqual(unverified.status, 0);
+    assert.equal(unverified.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+
+    const moveFailed = run(download + '; openssl() { echo "$CORE_SHA512"; }; mv() { echo "move failed" >&2; return 1; }');
+    assert.notEqual(moveFailed.status, 0);
+    assert.match(moveFailed.stderr, /move failed/);
+    assert.equal(moveFailed.stdout, '');
+    assert.deepEqual(fs.readdirSync(cacheDir), []);
+
+    const archive = path.join(cacheDir, configured('CORE_SHA512') + '.tar.gz');
+    fs.writeFileSync(archive, 'invalid');
+    const cached = run(checksumFailure);
+    assert.notEqual(cached.status, 0);
+    assert.equal(cached.stdout, '');
+    assert.equal(fs.readFileSync(archive, 'utf8'), 'invalid');
+    const corrupt = run('curl() { return 7; }');
     assert.notEqual(corrupt.status, 0);
     assert.match(corrupt.stderr, /Core archive checksum mismatch/);
     assert.equal(corrupt.stdout, '');

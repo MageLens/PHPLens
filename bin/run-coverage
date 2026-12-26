@@ -38,6 +38,7 @@ preflight
 [[ -f .runtime/installed && -f .runtime/coverage-profile ]] || fail 'Run ./install.sh to install the coverage runtime and browser runner.'
 read -r schema selected fingerprint < .runtime/coverage-profile
 [[ "$schema" == 1 && "$selected" == "$runner" && "$fingerprint" == "$(coverage_fingerprint)" ]] || fail 'Coverage tooling changed. Rerun ./install.sh with your saved runner selection.'
+load_compose || fail 'Could not load the pinned Core Compose helper.'
 lock_workflow
 check_cache_paths src
 report_ready=0 override_active=0
