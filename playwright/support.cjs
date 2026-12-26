@@ -16,9 +16,12 @@ function withCoverage(base = playwright.test) {
             testInfo.annotations.push({type: 'phplens-browser', description: JSON.stringify(await playwrightBrowser(browser))});
             await use();
         }, {auto: true}],
-        applicationErrors: [async ({context}, use) => {
+        applicationErrors: [async ({context}, use, testInfo) => {
             const errors = [];
-            const record = error => errors.push(error.message);
+            const record = error => {
+                if (!errors.length) testInfo.annotations.push({type: 'phplens-application-error'});
+                errors.push(error.message);
+            };
             const track = page => page.on('pageerror', record);
             context.on('page', track);
             for (const page of context.pages()) track(page);
@@ -29,7 +32,7 @@ function withCoverage(base = playwright.test) {
                 playwright.expect(errors, 'Uncaught application errors').toEqual([]);
             }
         }, {auto: true}],
-        context: async ({context, baseURL}, use) => {
+        context: async ({context, baseURL}, use, testInfo) => {
             const run = JSON.parse(fs.readFileSync('coverage/run.json'));
             await context.addInitScript(disablePageTransitions);
             await context.addCookies([{name: 'application_coverage', value: run.id,
@@ -44,10 +47,16 @@ function withCoverage(base = playwright.test) {
                 setInterval(() => publish().catch(() => {}), 250);
                 addEventListener('pagehide', () => publish().catch(() => {}));
             }, {binding});
+            // A failed page.close() flush can precede a successful final flush.
+            let flushFailed = false;
             const flush = async page => {
                 for (const frame of page.frames()) {
                     try { await frame.evaluate(key => window[key]?.(), binding + '_flush'); }
-                    catch (error) { if (!/closed|detached|destroyed|navigation/i.test(error.message)) throw error; }
+                    catch (error) {
+                        if (/closed|detached|destroyed|navigation/i.test(error.message)) continue;
+                        flushFailed = true;
+                        throw error;
+                    }
                 }
             };
             const closeMethods = new Map();
@@ -60,13 +69,14 @@ function withCoverage(base = playwright.test) {
             for (const page of context.pages()) track(page);
             try { await use(context); }
             finally {
-                for (const page of context.pages()) await flush(page);
                 context.off('page', track);
                 for (const [page, close] of closeMethods) page.close = close;
+                for (const page of context.pages()) await flush(page);
                 const coverage = createCoverageMap({});
                 for (const snapshot of snapshots.values()) coverage.merge(snapshot);
                 fs.mkdirSync('.nyc_output', {recursive: true});
                 fs.writeFileSync(`.nyc_output/playwright-${randomUUID()}.json`, JSON.stringify(coverage));
+                if (!flushFailed) testInfo.annotations.push({type: 'phplens-coverage-collected'});
             }
         }
     });

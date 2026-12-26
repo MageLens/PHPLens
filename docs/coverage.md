@@ -35,6 +35,8 @@ Add Cypress specs under `src/tests/e2e/cypress/` using `*.cy.js` or `*.cy.ts`, o
 
 Run `./bin/run-coverage` from the repository root. The command builds a disposable application copy, warms the configured pages before starting collection, and restores the normal application afterward. All configured tests must pass before the report is published.
 
+Playwright honors expected failures and successful retries. A skipped final attempt blocks publication. Every executed attempt must complete coverage collection without uncaught application errors, even with `test.fail()`.
+
 | Option | Effect |
 | --- | --- |
 | `--start` | Starts stopped application and runner services |
