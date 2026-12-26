@@ -5,16 +5,15 @@
  */
 
 const fs = require('node:fs');
+const {playwrightBrowser} = require('@magelens/core/browser-suite/v1');
 const {randomUUID} = require('node:crypto');
 const {createCoverageMap} = require('istanbul-lib-coverage');
 const playwright = require('@playwright/test');
-const {disablePageTransitions} = require('../bin/browser-navigation.cjs');
+const {disablePageTransitions} = require('@magelens/core/browser-suite/v1/browser');
 function withCoverage(base = playwright.test) {
     return base.extend({
         browserIdentity: [async ({browser}, use, testInfo) => {
-            testInfo.annotations.push({type: 'phplens-browser', description: JSON.stringify({
-                name: testInfo.project.use.channel, version: browser.version()
-            })});
+            testInfo.annotations.push({type: 'phplens-browser', description: JSON.stringify(await playwrightBrowser(browser))});
             await use();
         }, {auto: true}],
         applicationErrors: [async ({context}, use) => {

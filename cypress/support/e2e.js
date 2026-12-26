@@ -6,7 +6,7 @@
 
 require('./javascript-coverage');
 
-const {disablePageTransitions} = require('../../bin/browser-navigation.cjs');
+const {disablePageTransitions} = require('@magelens/core/browser-suite/v1/browser');
 Cypress.on('window:before:load', disablePageTransitions);
 
 beforeEach(() => {

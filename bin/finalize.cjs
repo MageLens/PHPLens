@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
-const path = require('node:path');
+const {suitePassed} = require('@magelens/core/browser-suite/v1');
 const {badge, cypressBadge} = require('./badges.cjs');
 const suites = require('./test-suites.cjs');
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -20,11 +20,7 @@ const runner = run.runner || 'cypress';
 assert.ok(['cypress', 'playwright'].includes(runner));
 const tests = read(`coverage/${runner}-results.json`);
 assert.equal(tests.run, run.id, 'Browser test results belong to a different coverage run');
-assert.ok(tests.totalTests > 0);
-assert.equal(tests.totalPassed, tests.totalTests);
-assert.equal(tests.totalFailed, 0);
-assert.equal(tests.totalPending, 0);
-assert.equal(tests.totalSkipped, 0);
+assert.ok(tests.runner === runner && suitePassed(tests, run.specs), 'The configured full suite did not pass');
 assert.equal(php.run, run.id);
 assert.ok(php.requests.length > 0, 'No current-run PHP requests were collected');
 if (php.collection === 'manifest') assert.ok(php.requests.every(request => request.mode === 'hit-only'), 'Expected validated native hit-only exports');
@@ -49,8 +45,6 @@ assert.deepEqual(deploymentSources(), run.deploymentSources, 'Original deploymen
 const javascript = read('coverage/javascript-summary.json');
 assert.equal(javascript.run, run.id);
 assert.deepEqual(javascript.groups.all.statements, js.total.statements);
-const normalize = file => path.relative(process.cwd(), path.resolve(file)).replaceAll(path.sep, '/');
-assert.deepEqual(tests.specs.map(spec => normalize(typeof spec === 'string' ? spec : spec.path)).sort(), run.specs, 'The configured full suite did not run');
 assert.equal(tests.browser?.version, run.browser.version, 'Pinned Chrome version did not run');
 assert.ok(['chrome', 'chrome-for-testing'].includes(tests.browser?.name), 'Expected Chrome for Testing');
 

@@ -7,34 +7,22 @@
 const fs = require('node:fs');
 const cypress = require('cypress');
 require('@magelens/core/browser-runner/v1').verifyInstalled();
-const {warmupPaths} = require('./project.cjs');
+const {cypressWarmupOptions, cypressResults, suitePassed} = require('@magelens/core/browser-suite/v1');
 const warmup = process.argv.includes('--warmup');
 const run = JSON.parse(fs.readFileSync('coverage/run.json'));
 const projectFixtures = JSON.parse(fs.readFileSync('coverage/project-fixtures.json'));
 // resolve() applies the same discovery rules as coverage preparation and names the searched patterns when empty.
 const expectedSpecs = warmup ? ['cypress/warmup/storefront.cy.js'] : (run.specs || require('./test-suites.cjs').resolve('cypress'));
 if (!expectedSpecs.length) throw new Error('The prepared Cypress suite is empty. Rerun ./bin/run-coverage.');
-const options = warmup ? {
-    expose: {warmup: true, coverageRun: null, projectFixtures, warmupPaths: warmupPaths(projectFixtures)},
-    config: {
-        specPattern: expectedSpecs, supportFile: 'cypress/support/warmup.js',
-        pageLoadTimeout: 180000, defaultCommandTimeout: 180000, responseTimeout: 180000,
-        retries: 0, screenshotsFolder: 'coverage/warmup-screenshots'
-    }
-} : {expose: {warmup: false, coverageRun: run.id, projectFixtures}, config: {specPattern: expectedSpecs}};
+const options = warmup ? cypressWarmupOptions({
+    projectFixtures, specPattern: expectedSpecs, supportFile: 'cypress/support/warmup.js',
+    screenshotsFolder: 'coverage/warmup-screenshots'
+}) : {expose: {warmup: false, coverageRun: run.id, projectFixtures}, config: {specPattern: expectedSpecs}};
 const resultsFile = warmup ? 'coverage/warmup-results.json' : 'coverage/cypress-results.json';
 cypress.run({browser: 'chrome-for-testing', headed: true, ...options}).then(results => {
-    fs.writeFileSync(resultsFile, JSON.stringify({
-        run: run.id, browser: {name: results.browserName, version: results.browserVersion},
-        totalTests: results.totalTests, totalPassed: results.totalPassed,
-        totalFailed: results.totalFailed, totalPending: results.totalPending,
-        totalSkipped: results.totalSkipped, failures: results.failures,
-        status: results.status, message: results.message,
-        specs: results.runs?.map(result => ({path: result.spec.relative, tests: result.tests.length})),
-        tests: results.runs?.flatMap(result => result.tests.map(test => ({title: test.title.at(-1), status: test.state})))
-    }, null, 2));
-    const actualSpecs = (results.runs || []).map(result => result.spec.relative).sort();
-    if (JSON.stringify(actualSpecs) !== JSON.stringify(expectedSpecs) || results.runs?.some(result => !result.tests.length) || results.failures || !(results.totalTests > 0) || results.totalPassed !== results.totalTests || results.totalFailed !== 0 || results.totalPending !== 0 || results.totalSkipped !== 0) {
+    const report = cypressResults(run.id, results);
+    fs.writeFileSync(resultsFile, JSON.stringify(report, null, 2));
+    if (!suitePassed(report, expectedSpecs)) {
         throw new Error(warmup
             ? 'Browser warm-up did not pass. Inspect coverage/warmup-results.json, coverage/warmup-diagnostics.json and coverage/warmup-screenshots.'
             : 'The full Cypress suite did not pass. Inspect coverage/cypress-results.json and cypress/screenshots.');
