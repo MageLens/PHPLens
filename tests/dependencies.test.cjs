@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
+const {load: parseYaml} = require('js-yaml');
 const root = path.resolve(__dirname, '..');
 const yaml = fs.readFileSync(path.join(root, 'dependencies.yaml'), 'utf8');
 const keys = [...yaml.matchAll(/^([A-Z][A-Z0-9_]*):/gm)].map(match => match[1]);
@@ -54,4 +55,31 @@ test('dependency YAML rejects missing, duplicate, unknown, unpinned and unsafe v
         if (message) assert.ok(result.stderr.includes(message), result.stderr);
     }
     assert.equal(fs.existsSync(path.join(root, 'must-not-execute')), false);
+});
+
+function dependabotUpdates(config) {
+    return parseYaml(config).updates
+        .filter(update => ['npm', 'composer'].includes(update['package-ecosystem']))
+        .map(update => `${update['package-ecosystem']} ${update.directory}`);
+}
+
+test('Dependabot entries accept CRLF, quoted paths and reordered keys', () => {
+    const config = [
+        'updates:',
+        '  - directory: "/tests/shopware"',
+        '    package-ecosystem: npm',
+        '    schedule: {interval: weekly}',
+    ].join('\r\n');
+    assert.deepEqual(dependabotUpdates(config), ['npm /tests/shopware']);
+});
+
+test('Dependabot updates every committed npm and Composer lockfile except the Twig parser', () => {
+    const config = fs.readFileSync(path.join(root, '.github/dependabot.yml'), 'utf8');
+    const updated = dependabotUpdates(config);
+    const listed = spawnSync('git', ['ls-files', '*package-lock.json', '*composer.lock'], {cwd: root, encoding: 'utf8'});
+    assert.equal(listed.status, 0, listed.stderr);
+    const locked = listed.stdout.trim().split('\n').map(file =>
+        `${file.endsWith('composer.lock') ? 'composer' : 'npm'} ${path.posix.join('/', path.posix.dirname(file))}`);
+    // The parser follows an unreleased branch; its locked commit is updated by hand.
+    assert.deepEqual(updated.sort(), locked.filter(entry => entry !== 'composer /docker/shopware/twig-parser').sort());
 });

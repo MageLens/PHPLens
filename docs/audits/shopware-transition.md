@@ -26,7 +26,7 @@ Updated on 2026-12-25. The inherited Magento flows described below have been rep
 | SW-AUDIT-010 | Resolved in #1 and #40 | `docker/shopware/hooks.php` runs `tests/coverage/hooks.php` from the project and active extensions. |
 | SW-AUDIT-011 | Resolved in #1, #32 and #40 | Coverage clears Shopware and Redis caches, builds assets with Shopware CLI and serves reports through Caddy. |
 | SW-AUDIT-012 | Resolved in #25 and #40 | Reports show Twig lines and blocks from server execution. The Magento template schema was removed. |
-| SW-AUDIT-013 | Open | #19 replaced the inherited workflows with `checks.yml`. Release qualification (#17) and Windows (#18) remain. Dependabot does not cover `tests/shopware/package.json` or `docker/shopware/twig-parser/composer.json`. |
+| SW-AUDIT-013 | Open | #19 replaced the inherited workflows with `checks.yml`. Release qualification (#17) and Windows (#18) remain. Dependabot covers every npm and Composer lockfile except `docker/shopware/twig-parser`, whose pinned commit is updated by hand until the parser has releases (#49). |
 | SW-AUDIT-014 | Resolved in #19 | The Magento harnesses were removed. Shopware journeys live in `tests/shopware/`. |
 | SW-AUDIT-015 | Resolved in #6 | The package name, runner variable, agent instructions and documentation use PHPLens names. Copyright notices, attribution, artwork and the changelog are preserved. The shared runner image keeps its MageLens names. |
 
