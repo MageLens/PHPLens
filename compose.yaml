@@ -11,6 +11,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     sysctls:
       net.ipv4.ip_unprivileged_port_start: 0
     environment:
@@ -28,6 +30,7 @@ services:
       RUNNER_VIEW_PORT: ${RUNNER_VIEW_PORT:-6080}
       DATABASE_URL: mysql://shopware:shopware@db:3306/shopware
       DATABASE_REPLICA_0_URL: ""
+      PHPLENS_REDIS_URL: redis://redis:6379/0
       SHOPWARE_SKIP_WEBINSTALLER: "1"
       MAILER_DSN: "null://null"
       COMPOSER_HOME: /cache
@@ -42,6 +45,8 @@ services:
         aliases: ["${APPLICATION_DOMAIN:-shopware.test}"]
     volumes:
       - ./src:/var/www/html
+      # Loaded after the project's own cache configuration.
+      - ./docker/shopware/config:/var/www/html/config/packages/dev/zz-phplens:ro
       - ./docker/shopware:/tools:ro
       - ./.runtime/caddy:/state
       - ./.runtime/composer:/cache
@@ -93,6 +98,15 @@ services:
       interval: 3s
       timeout: 5s
       retries: 45
+  redis:
+    image: ${REDIS_IMAGE:?Use-bin/application-compose}
+    # The cache is disposable: stopping the service empties it.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
 volumes:
   runner_modules:
   dbdata:

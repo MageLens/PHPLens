@@ -33,6 +33,9 @@ for shop in fresh restored; do
 done
 sql() { ./bin/application-compose exec -T db mariadb -ushopware -pshopware --batch --skip-column-names shopware "$@"; }
 
+verify_cache() { ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/cache-pools.php"; }
+redis_keys() { ./bin/application-compose exec -T redis redis-cli -e -n "$1" --scan | sort; }
+
 configure_asset_specs() {
     node -e '
         const config = require("./coverage.config.json");
@@ -47,8 +50,19 @@ qualify_coverage() {
     local label=$1
     shift
     local theme_state
+    local prefix
     theme_state=$(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint)
+    # Mark every key prefix of the regular shop's cache. Clearing a pool removes its marker.
+    ./bin/application-compose exec -T app php /tools/ready.php
+    redis_keys 0 | cut -d: -f1 | sort -u > "$work/cache-prefixes"
+    [[ -s "$work/cache-prefixes" ]]
+    while read -r prefix; do
+        ./bin/application-compose exec -T redis redis-cli -e set "$prefix:phplens-marker" 1 < /dev/null > /dev/null
+    done < "$work/cache-prefixes"
     ./bin/run-coverage "$@"
+    redis_keys 0 | sed -n 's/:phplens-marker$//p' | sort | diff "$work/cache-prefixes" - ||
+        { echo 'Coverage cleared the regular shop cache' >&2; return 1; }
+    [[ -n $(redis_keys 1) ]]
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$theme_state" ]]
     verify_report "$label"
 }
@@ -142,6 +156,7 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
 fi
 APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 env -u MAGELENS_RUNNER ./install.sh ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
+verify_cache
 verify_twig_parser
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
@@ -247,6 +262,20 @@ mkdir -p src/custom/plugins/LocalFixture
 printf 'local fixture\n' > src/custom/plugins/LocalFixture/README.md
 # This unreachable host must never win over the local DB for Composer, console or web.
 printf '\nDATABASE_URL=mysql://fixture:fixture@remote.invalid/shop\n' >> src/.env.local
+# The same applies to the cache server of a copied project.
+cat > src/config/packages/cache.yaml <<'EOF'
+framework:
+    cache:
+        app: cache.adapter.redis_tag_aware
+        default_redis_provider: redis://fixture:fixture@remote.invalid
+        pools:
+            cache.object: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.http: {adapter: cache.adapter.redis_tag_aware, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.double_submit: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+            cache.app_url_verification: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+            # Setup must not clear a project's own pool on its server.
+            fixture.custom: {adapter: cache.adapter.redis, provider: 'redis://fixture:fixture@remote.invalid'}
+EOF
 export COMPOSE_PROJECT_NAME="$suffix-restored" APPLICATION_PORT=18081 APPLICATION_HTTPS_PORT=18444 RUNNER_VIEW_PORT=16081
 ./bin/application-compose up -d --wait db
 sql -e 'CREATE TABLE incomplete_fixture(id INT)'
@@ -258,7 +287,8 @@ grep -F 'Incomplete local Shopware database' "$work/partial.log"
 [[ ! -f .runtime/installed && $(sql -e 'SHOW TABLES') == incomplete_fixture ]]
 sql -e 'DROP TABLE incomplete_fixture'
 # Prove the copied code can independently install against an empty database.
-./install.sh --container-only restore-shop.test
+./install.sh --container-only restore-shop.test 2>&1 | tee "$work/adopted-install.log"
+grep -Fx 'config/packages/cache.yaml:4' "$work/adopted-install.log"
 [[ $(sql -e "SELECT COUNT(*) FROM product WHERE product_number='SW-LOCAL-FIXTURE'") == 0 ]]
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/console plugin:refresh --no-interaction
@@ -288,7 +318,9 @@ rm .runtime/installed
 [[ $(tail -n 1 "$work/restored-install.log") == 'Administration  https://restore-shop.test:18444/admin' ]]
 ./bin/application-compose stop
 ./bin/start
+verify_cache
 ./install.sh --container-only
+verify_cache
 [[ $(sha256sum src/composer.lock | cut -d' ' -f1) == "$lock" ]]
 verify_twig_parser
 [[ $(cat src/custom/plugins/LocalFixture/README.md) == 'local fixture' ]]

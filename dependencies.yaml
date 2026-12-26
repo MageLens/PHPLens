@@ -1,4 +1,4 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
@@ -6,6 +6,7 @@ SHOPWARE_CLI_VERSION: "0.20.0"
 # The development image includes PHP, Composer, Caddy, Node and Shopware CLI.
 SHOPWARE_IMAGE: "ghcr.io/shopware/docker-dev:php8.4-node24-caddy@sha256:e0e3d7cd0018b30042aedbe9c621b44bd61bd0203b4cde6e9165f8522bec2afa"
 DATABASE_IMAGE: "mariadb:11.4@sha256:5e73baf8179b29f115101bb102763a47a017361f3e9792daccba6646c3ab1532"
+REDIS_IMAGE: "redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
 CHROME_VERSION: "157.0.8103.78"
 CHROME_LINUX_X64_SHA256: "9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb"
 PCOV_VERSION: "2.1.2"
