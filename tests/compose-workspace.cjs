@@ -74,7 +74,8 @@ process.exit(Number(process.env.TEST_DOCKER_EXIT || 0));
         }
         write('.runtime/installed', '6.7.16.1\n');
         write('.runtime/compose-project-name', 'client-shop\n');
-        write('.runtime/coverage-profile', `1 cypress ${coverageFingerprint()}\n`);
+        write('.runtime/coverage-build', `cypress ${coverageFingerprint()}\n`);
+        write('.runtime/coverage-profile', `1 application cypress managed\n${root}\n`);
     };
     return {root, run, read, write, exists, resolve, install, calls, installed, coverageFingerprint};
 }

@@ -72,11 +72,16 @@ function deploymentSources(source = 'src') {
     return result;
 }
 
-function prepare() {
+function prepare(selectionFile) {
     const runner = process.env.MAGELENS_RUNNER || 'cypress';
     const config = suites.configuration();
-    const {specs, testFiles, testDirectories} = suites.discover(runner, config);
-    const metadata = adapter.project(JSON.parse(fs.readFileSync('.runtime/shopware-project.json')));
+    const {specs, testFiles, testDirectories} = suites.discover(runner, config, selectionFile);
+    const inputs = JSON.parse(fs.readFileSync('.runtime/shopware-project.json'));
+    const vendors = require('@magelens/core/coverage-command/v1').vendorRoots('src', config);
+    if (vendors.length !== (config.vendorRoots?.length ?? 0)) throw new Error('Missing vendor coverage root');
+    inputs.roots.push(...vendors);
+    inputs.twigRoots.push(...vendors);
+    const metadata = adapter.project(inputs);
     const testAssets = [];
     const generalSources = inventory(metadata.roots, {testDirectories, testAssets, exclude: config.javascript?.exclude});
     const twigFiles = inventory(metadata.twigRoots, {testDirectories, twigOnly: true});
@@ -136,11 +141,11 @@ function prepare() {
 
 if (require.main === module) {
     try {
-        prepare();
+        prepare(process.argv[2]);
     } catch (error) {
         if (!(error instanceof suites.NoBrowserTestsError)) throw error;
         console.error(error.message);
-        process.exitCode = 1;
+        process.exitCode = error.exitCode;
     }
 }
 module.exports = {inventory, mirror, prepare, deploymentSources};

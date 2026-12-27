@@ -11,8 +11,7 @@ const {cypressWarmupOptions, cypressResults, suitePassed} = require('@magelens/c
 const warmup = process.argv.includes('--warmup');
 const run = JSON.parse(fs.readFileSync('coverage/run.json'));
 const projectFixtures = JSON.parse(fs.readFileSync('coverage/project-fixtures.json'));
-// resolve() applies the same discovery rules as coverage preparation and names the searched patterns when empty.
-const expectedSpecs = warmup ? ['cypress/warmup/storefront.cy.js'] : (run.specs || require('./test-suites.cjs').resolve('cypress'));
+const expectedSpecs = warmup ? ['cypress/warmup/storefront.cy.js'] : run.specs;
 if (!expectedSpecs.length) throw new Error('The prepared Cypress suite is empty. Rerun ./bin/run-coverage.');
 const options = warmup ? cypressWarmupOptions({
     projectFixtures, specPattern: expectedSpecs, supportFile: 'cypress/support/warmup.js',

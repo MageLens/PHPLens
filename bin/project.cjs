@@ -4,11 +4,7 @@
  * License: see LICENSE in the repository root.
  */
 
-const fs = require('node:fs');
-
-function readCoverageConfig() {
-    return fs.existsSync('coverage.config.json') ? JSON.parse(fs.readFileSync('coverage.config.json', 'utf8')) : {};
-}
+const {readConfig: readCoverageConfig} = require('@magelens/core/coverage-command/v1');
 
 // Runner configurations and ./bin/run-coverage share these discovery rules.
 function specPatterns(runner = 'cypress') {

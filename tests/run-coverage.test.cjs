@@ -8,6 +8,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const {workspace} = require('./compose-workspace.cjs');
 
 function coverageWorkspace(t, {runner = 'cypress', config, interrupted = false} = {}) {
@@ -16,6 +17,8 @@ function coverageWorkspace(t, {runner = 'cypress', config, interrupted = false} 
     for (const name of ['.runtime/pcov', 'coverage']) fs.mkdirSync(path.join(root, name));
     write('.runtime/installed', '6.7.16.1\n');
     write('.runtime/runner', `${runner}\n`);
+    fs.copyFileSync(path.join(__dirname, '../bin/test-suites.cjs'), path.join(root, 'bin/test-suites.cjs'));
+    fs.symlinkSync(path.join(__dirname, '../node_modules'), path.join(root, 'node_modules'), 'dir');
     if (config) write('coverage.config.json', JSON.stringify(config));
     write('coverage/.published', 'old');
     write('coverage/index.html', '<html>previous report</html>');
@@ -37,8 +40,12 @@ execute() {
         *runner\\ true) [[ "$TEST_FAILURE" != stopped ]] || return 1 ;;
         *flushdb) [[ "$TEST_FAILURE" != redis-stopped ]] || return 1 ;;
         */tools/cache.php) [[ "$TEST_FAILURE" != redis-cache ]] || return 1 ;;
-        *project.php) [[ "$TEST_FAILURE" != metadata ]] || return 1; cat > metadata-input.json; echo '{}' ;;
-        *prepare.cjs)
+        *project.php) [[ "$TEST_FAILURE" != metadata ]] || return 1; echo '{}' ;;
+        *test-suites.cjs*)
+            if [[ "$TEST_FAILURE" == empty ]]; then
+                node bin/test-suites.cjs "$PHPLENS_RUNNER" .runtime/browser-spec-selection.json || return $?
+            fi ;;
+        *prepare.cjs*)
             [[ "$TEST_FAILURE" != prepare ]] || return 1
             rm -rf coverage; mkdir coverage
             printf '{"id":"0123456789abcdef0123456789abcdef"}' > coverage/run.json ;;
@@ -94,6 +101,31 @@ function workflow(t, {failure, args, profile = true, ...options} = {}) {
     return {...result, root, calls, exists};
 }
 
+test('help, unsupported flags and runner conflicts work before loading Core or Docker', t => {
+    const f = workspace(t);
+    for (const command of ['curl', 'docker']) {
+        fs.writeFileSync(path.join(f.root, 'commands', command), '#!/bin/sh\ntouch invoked\nexit 1\n', {mode: 0o755});
+    }
+    for (const [option, status, message] of [['--help', 0, /Usage/], ['--unknown', 1, /Unknown option/],
+        ['--runner=playwright', 1, /not installed/]]) {
+        const result = f.run('bin/run-coverage', [option], {XDG_CACHE_HOME: path.join(f.root, 'cache')});
+        assert.equal(result.status, status);
+        assert.match(result.stdout + result.stderr, message);
+    }
+    assert.equal(f.exists('invoked'), false);
+});
+
+test('a profile copied from another checkout cannot start services or invalidate reports', t => {
+    const f = coverageWorkspace(t);
+    f.installCoverage();
+    f.write('.runtime/coverage-profile', `1 application cypress managed\n${fs.realpathSync(os.tmpdir())}\n`);
+    const result = f.runCoverage(['--start']);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /conflicts with the installed target/);
+    assert.equal(f.read('calls'), '');
+    assert.equal(f.read('coverage/.published'), 'old');
+});
+
 test('a failed Core download preserves the published report before checking or starting services', t => {
     const f = workspace(t);
     f.installed();
@@ -114,23 +146,39 @@ test('a failed Core download preserves the published report before checking or s
     }
 });
 
-test('Shopware metadata uses the current coverage configuration or an empty object without creating the file', t => {
+test('Shopware metadata leaves existing or absent coverage configuration untouched', t => {
     for (const config of [undefined, {vendorRoots: ['vendor/shopware/storefront/Controller']}]) {
         const r = workflow(t, {config});
         assert.equal(r.status, 0, r.stderr);
-        assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.root, 'metadata-input.json'))), config ?? {});
+        if (config) assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.root, 'coverage.config.json'))), config);
         assert.equal(r.exists('coverage.config.json'), !!config);
     }
 });
 
 for (const runner of ['cypress', 'playwright']) {
+    test(`${runner}: empty selection preserves reports, services, Redis and pending cleanup`, t => {
+        const f = coverageWorkspace(t, {runner, interrupted: true});
+        f.installCoverage();
+        assert.equal(f.read('.runtime/coverage-profile'), `1 application ${runner} managed\n${f.root}\n`);
+        for (const args of [[], ['--start', '--refresh-cache', '--refresh-assets', '--restart-php']]) {
+            f.write('calls', '');
+            const result = f.runCoverage(args, 'empty');
+            assert.equal(result.status, 3, result.stderr);
+            assert.match(result.stdout, /Searched:/);
+            assert.equal(f.read('calls').trim().split('\n').length, 1);
+            assert.match(f.read('calls'), args.length ? /run --rm --no-deps -T runner/ : /exec -T runner/);
+            assert.equal(f.read('coverage/.published'), 'old');
+            assert.equal(f.read('coverage/index.html'), '<html>previous report</html>');
+            assert.ok(f.exists('.runtime/hooks-active') && !f.exists('.runtime/workflow.lock'));
+        }
+    });
     for (const file of ['package-lock.json', 'docker/shopware/runner.Dockerfile',
         'docker/shopware/twig-parser/composer.json', 'docker/shopware/twig-parser/composer.lock', 'docker/shopware/config/cache.yaml']) {
         test(`${runner}: changing ${file} requires reinstall before touching reports or services`, t => {
             const f = coverageWorkspace(t, {runner});
             const previous = f.coverageFingerprint();
             f.installCoverage();
-            assert.equal(f.read('.runtime/coverage-profile'), `1 ${runner} ${previous}\n`);
+            assert.equal(f.read('.runtime/coverage-build'), `${runner} ${previous}\n`);
 
             f.write(file, f.read(file) + '\n');
             const updated = f.coverageFingerprint();
@@ -142,12 +190,12 @@ for (const runner of ['cypress', 'playwright']) {
             assert.equal(f.read('calls'), '', 'No service commands, fixture hooks or asset builds');
             assert.deepEqual(f.calls(), [], 'No direct Docker service commands');
             assert.equal(f.exists('.runtime/workflow.lock'), false);
-            assert.equal(f.read('.runtime/coverage-profile'), `1 ${runner} ${previous}\n`);
+            assert.equal(f.read('.runtime/coverage-build'), `${runner} ${previous}\n`);
             assert.equal(f.read('coverage/index.html'), '<html>previous report</html>');
             assert.equal(f.read('coverage/.published'), 'old');
 
             f.installCoverage();
-            assert.equal(f.read('.runtime/coverage-profile'), `1 ${runner} ${updated}\n`);
+            assert.equal(f.read('.runtime/coverage-build'), `${runner} ${updated}\n`);
             const resumed = f.runCoverage(args);
             assert.equal(resumed.status, 0, resumed.stderr);
             assert.match(f.read('calls'), runner === 'cypress' ? /node bin\/run-browser\.cjs\n/ : /node bin\/run-playwright\.cjs\n/);

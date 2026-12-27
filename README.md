@@ -145,12 +145,12 @@ Application tests default to:
 
 | Runner | Default locations |
 | --- | --- |
-| Cypress | `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
-| Playwright | `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
+| Cypress | `cypress/e2e/**/*.cy.js`, `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
+| Playwright | `playwright/e2e/**/*.spec.{js,ts}`, `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
 
 `./bin/run-coverage` and both browser configurations use these defaults when `coverage.config.json`, its `tests` section or the selected runner's entry is missing. A runner's entry replaces its defaults. The root `tests/` directory is reserved for PHPLens tooling and is excluded from discovery.
 
-Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
+Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage lists the patterns it searched and exits with status 3. Services, Redis, fixtures and the last published report stay unchanged, even with `--start`.
 
 Coverage excludes the specs discovered for both runners. Narrowing a glob from `src/**/*.e2e.js` to `src/assets/**/*.e2e.js` leaves neighboring application files in scope.
 

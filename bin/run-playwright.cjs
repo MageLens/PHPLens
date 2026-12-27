@@ -23,7 +23,8 @@ async function main() {
         return;
     }
     const run = JSON.parse(fs.readFileSync('coverage/run.json'));
-    const expectedSpecs = run.specs || require('./test-suites.cjs').resolve('playwright');
+    const expectedSpecs = run.specs;
+    if (!expectedSpecs?.length) throw new Error('Missing prepared Playwright suite');
     const result = spawnSync(process.execPath, [require.resolve('@playwright/test/cli'), 'test', '--config=playwright.config.cjs'], {stdio: 'inherit'});
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error('Playwright failed. Inspect coverage/playwright-results.json and coverage/playwright-artifacts.');

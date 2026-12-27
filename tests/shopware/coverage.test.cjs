@@ -87,18 +87,21 @@ test('Cypress and Playwright configurations use the same discovery rules as cove
                 assert.equal(playwright.testIgnore.some(pattern =>
                     path.matchesGlob(path.join(${JSON.stringify(repo)}, file, 'playwright/shopware.js'), pattern)), excluded);
             }
-            console.log(JSON.stringify({cypress: cypress.e2e.specPattern, playwright: playwright.testMatch}));`],
+            console.log(JSON.stringify({cypress: cypress.e2e.specPattern, playwright: playwright.testMatch.map(String)}));`],
         {cwd: f.root, encoding: 'utf8', env: {...process.env, PHPLENS_PLATFORM: ''}});
         assert.equal(result.status, 0, result.stderr);
         return JSON.parse(result.stdout);
     };
+    const match = config => require('@magelens/core/coverage-command/v1').playwrightSpecMatch({
+        root: f.root, config: {tests: {playwright: suites.patterns('playwright', config)}}
+    }).map(String);
     for (const config of [undefined, {}, {tests: {playwright: ['src/acceptance/*.spec.js']}}, {tests: {cypress: ['src/acceptance/*.cy.js']}}]) {
-        const expected = {cypress: suites.patterns('cypress', config || {}), playwright: suites.patterns('playwright', config || {})};
+        const expected = {cypress: suites.patterns('cypress', config || {}), playwright: match(config || {})};
         assert.deepEqual(load(config), expected, JSON.stringify(config));
     }
     // A Magento-shaped checkout no longer switches the runners to Magento module discovery.
     f.write('src/app/code/Acme/Blog/etc/module.xml', '<module name="Acme_Blog"/>');
-    assert.deepEqual(load(undefined), {cypress: suites.patterns('cypress', {}), playwright: suites.patterns('playwright', {})});
+    assert.deepEqual(load(undefined), {cypress: suites.patterns('cypress', {}), playwright: match({})});
 });
 
 test('Playwright discovers current application specs after a previous coverage run', t => {
@@ -123,16 +126,28 @@ test('coverage preparation reports the paths it searched when the suite is empty
     const result = spawnSync(process.execPath, [path.join(repo, 'bin/coverage/prepare.cjs')], {
         cwd: root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: 'cypress'}
     });
-    assert.equal(result.status, 1);
-    assert.equal(result.stderr, 'No cypress browser tests found. Searched: src/tests/e2e/cypress/**/*.cy.{js,ts}, src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}\n'
-        + 'Add a spec at a matching path or update tests.cypress in coverage.config.json.\n');
+    assert.equal(result.status, 3);
+    assert.equal(result.stderr, 'No Cypress tests available. Searched: ' + suites.patterns('cypress', {}).join(', ') + '\n');
+});
+
+test('root and Shopware specs coexist unless the runner has an explicit replacement', t => {
+    const f = workspace(t);
+    defaultSuites(f);
+    for (const [runner, spec, defaults] of [['cypress', 'cypress/e2e/demo.cy.js', defaultCypress],
+        ['playwright', 'playwright/e2e/nested/demo.spec.ts', defaultPlaywright]]) {
+        f.write(spec, '');
+        f.write('nested/' + spec, '');
+        assert.deepEqual(suites.resolve(runner, {root: f.root}), [spec, ...defaults]);
+        const config = {tests: {[runner]: [spec]}};
+        assert.deepEqual(suites.resolve(runner, {root: f.root, config}), [spec]);
+    }
 });
 
 test('coverage configuration rejects non-object JSON roots', t => {
     const f = workspace(t);
     for (const value of [null, [], true, 42, 'tests']) {
         f.write('coverage.config.json', JSON.stringify(value));
-        assert.throws(() => suites.configuration(f.root), /must contain a JSON object/);
+        assert.throws(() => suites.configuration(f.root), /configuration must be an object/);
     }
 });
 
@@ -153,7 +168,7 @@ test('invalid, empty, escaping and symlinked suite discovery fails explicitly', 
     for (const patterns of [[], null, 'tests/*.js', ['../outside/*.spec.js'], ['/tmp/*.spec.js'], ['C:/tests/*.spec.js'], ['src/{broken.spec.js'], ['src/**/../*.spec.js']]) {
         assert.throws(() => suites.resolve('playwright', {root: f.root, config: {tests: {playwright: patterns}}}), /test|glob|pattern/i);
     }
-    assert.throws(() => suites.resolve('cypress', {root: f.root}), /No cypress browser tests/);
+    assert.throws(() => suites.resolve('cypress', {root: f.root}), /No Cypress tests available/);
     f.write('outside.spec.js', '');
     fs.mkdirSync(path.join(f.root, 'src/tests/e2e/playwright'), {recursive: true});
     fs.symlinkSync(path.join(f.root, 'outside.spec.js'), path.join(f.root, 'src/tests/e2e/playwright/link.spec.js'));
@@ -173,8 +188,8 @@ for (const runner of ['cypress', 'playwright']) {
         const result = spawnSync(process.execPath, [path.join(repo, 'bin/coverage/prepare.cjs')], {
             cwd: f.root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: runner}
         });
-        assert.equal(result.status, 1);
-        assert.ok(result.stderr.includes('No ' + runner + ' browser tests found. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
+        assert.equal(result.status, 3);
+        assert.ok(result.stderr.includes('tests available. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
     });
 
     test(runner + ': overlapping patterns prepare each application and installed demo spec once', t => {
@@ -192,6 +207,17 @@ for (const runner of ['cypress', 'playwright']) {
         assert.deepEqual(suites.resolve(runner, {root}), expected);
     });
 }
+
+test('coverage configuration adds verified vendor directories to PHP and Twig scope', t => {
+    const f = prepared(t, 'cypress', fixture => {
+        fixture.write('coverage.config.json', {vendorRoots: ['vendor/shop/core']});
+        fixture.write('src/vendor/shop/core/Controller.php', '<?php');
+    });
+    const run = f.read('coverage/run.json');
+    assert.ok(run.roots.includes('vendor/shop/core') && run.twigRoots.includes('vendor/shop/core'));
+    f.write('coverage.config.json', {vendorRoots: ['vendor/shop/missing']});
+    assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Missing vendor coverage root/);
+});
 
 function prepared(t, runner = 'playwright', setup = () => {}) {
     const f = workspace(t);

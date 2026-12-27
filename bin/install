@@ -5,7 +5,7 @@
 
 source "$(dirname "$0")/common"
 usage='Usage: ./install.sh [--version 6.7.x.y] [--playwright] [--demo] [--container-only] [--project-name NAME] [--domain-id ID] [domain]'
-demo=0
+shared_options=() runner_requested=0
 requested_domain='' requested_project='' requested_version='' domain_id='' container_only=0
 while (( $# )); do
     case "$1" in
@@ -14,10 +14,10 @@ while (( $# )); do
             echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
             echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
             exit 0 ;;
-        --demo) demo=1 ;;
-        --playwright) PHPLENS_RUNNER=playwright ;;
+        --demo) shared_options+=("$1") ;;
+        --playwright) shared_options+=("$1"); runner_requested=1 ;;
         --container-only) container_only=1 ;;
-        --runner=cypress|--runner=playwright) PHPLENS_RUNNER=${1#*=}; export PHPLENS_RUNNER ;;
+        --runner=cypress|--runner=playwright) shared_options+=("--${1#*=}"); runner_requested=1 ;;
         --project-name|--domain-id|--version)
             [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail "$usage"
             case "$1" in
@@ -45,15 +45,26 @@ if (( ${#source_files[@]} )); then
     done
 fi
 resolve_compose_project "$requested_project"
+# Reinstallation retains the saved runner unless explicitly changed.
+if (( ! runner_requested )); then shared_options+=("--$PHPLENS_RUNNER"); fi
+core_install_options "${shared_options[@]}"
+export PHPLENS_RUNNER=$CORE_RUNNER
+demo=0
+[[ $CORE_KIND != demo ]] || demo=1
 preflight
 verify_compose_project_checkout
 lock_workflow
 resolve_compose_project "$requested_project"
 source_files=(src/*)
 
+# The first demo check runs before the runner volume exists. Use the same
+# locked tools stage as the runner bootstrap, with the network disabled at runtime.
+if (( demo )); then
+    demo_image=$(docker build -q --target tools --build-arg "RUNNER_IMAGE=$RUNNER_IMAGE" --file docker/shopware/runner.Dockerfile .)
+fi
 demo_files() {
     docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
-        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$PHPLENS_RUNNER" "$@"
+        -v "$ROOT/bin:/tools/bin:ro" "$demo_image" node /tools/bin/install-demo.cjs "$PHPLENS_RUNNER" "$@"
 }
 if (( demo )); then demo_files --check; fi
 
@@ -201,7 +212,7 @@ dc exec -T app "${setup_php[@]}" /tools/cache.php
 if (( ! container_only )); then
     "$ROOT/bin/setup-domain" "$APPLICATION_DOMAIN" "$ROOT/.runtime/caddy/caddy/pki/authorities/local/root.crt"
 fi
-"$ROOT/bin/install-coverage"
+"$ROOT/bin/install-coverage" "$CORE_KIND"
 printf '%s\n' "$version" > .runtime/installed.tmp
 mv .runtime/installed.tmp .runtime/installed
 [[ ! -f .runtime/phplens-version ]] || printf 'PHPLens  %s\n' "$(cat .runtime/phplens-version)"

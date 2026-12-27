@@ -21,7 +21,6 @@ $loader = require "$root/vendor/autoload.php";
 (new Dotenv())->bootEnv("$root/.env");
 $kernel = KernelFactory::create(environment: 'dev', debug: false, classLoader: $loader);
 $kernel->boot();
-$config = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
 $roots = [];
 $modules = [];
 foreach (['src', 'assets', 'templates'] as $path) if (is_dir("$root/$path")) $roots[] = $path;
@@ -90,12 +89,6 @@ if ($themes === []) {
         return json_decode(file_get_contents($themeFiles[$name]), true, flags: JSON_THROW_ON_ERROR)['views'] ?? [];
     };
     array_push($twigRoots, ...scopedTwigExtensions($extensions, $themes, $assignedThemes, $themeViews));
-}
-foreach ($config['vendorRoots'] ?? [] as $relative) {
-    if (!is_string($relative) || !preg_match('~^vendor/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_-]+)*$~D', $relative)
-        || in_array('..', explode('/', $relative), true) || !is_dir("$root/$relative")) throw new RuntimeException('Invalid or missing vendor coverage root');
-    $roots[] = $relative;
-    $twigRoots[] = $relative;
 }
 $roots = array_values(array_unique($roots));
 sort($roots);

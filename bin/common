@@ -92,15 +92,10 @@ coverage_fingerprint() {
 say() { printf '\n==> %s\n' "$*"; }
 fail() { printf '\nError: %s\n' "$*" >&2; exit 1; }
 preflight() {
-    command -v docker >/dev/null || fail 'Install Docker with Compose v2.24.4 or newer, then rerun ./install.sh.'
-    docker info >/dev/null 2>&1 || fail 'Docker is unavailable. Start Docker and ensure your user can run docker info.'
-    local version
-    version=$(docker compose version --short | sed 's/^v//')
-    [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]] || fail 'Cannot determine Docker Compose version.'
-    (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && (BASH_REMATCH[2] > 24 || (BASH_REMATCH[2] == 24 && BASH_REMATCH[3] >= 4))) )) || fail 'Docker Compose v2.24.4+ is required for Shopware services.'
+    load_compose || fail 'Could not load the pinned Core tools.'
+    core_docker_preflight
 }
 lock_workflow() {
     mkdir -p .runtime
-    mkdir .runtime/workflow.lock 2>/dev/null || fail 'Another installation is active. If interrupted, remove .runtime/workflow.lock after checking Docker.'
-    trap 'rmdir "$ROOT/.runtime/workflow.lock"' EXIT
+    core_acquire_workflow_lock "$ROOT/.runtime/workflow.lock"
 }

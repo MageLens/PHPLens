@@ -39,7 +39,7 @@ load_dependencies() {
 
 # Load the pinned Compose helper on first use, including before npm is available.
 load_compose() {
-    declare -F core_resolve_compose_project >/dev/null && return 0
+    declare -F core_resolve_compose_project >/dev/null && declare -F core_install_options >/dev/null && return 0
     local cache="${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core" archive download= digest script
     archive="$cache/$CORE_SHA512.tar.gz"
     if [[ ! -f "$archive" ]]; then
@@ -63,6 +63,7 @@ load_compose() {
         rm -f "$download"
         return 1
     fi
-    script=$(tar -xOzf "$archive" "Core-$CORE_VERSION/compose-project/v1/index.sh") || return 1
+    script=$(tar -xOzf "$archive" "Core-$CORE_VERSION/compose-project/v1/index.sh" \
+        "Core-$CORE_VERSION/coverage-command/v1/command.sh") || return 1
     source /dev/stdin <<< "$script"
 }

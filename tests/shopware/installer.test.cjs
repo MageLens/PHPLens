@@ -24,6 +24,7 @@ set -eu
 printf '%s\\n' "$*" >> docker-calls
 case "$1" in
     info) exit 0 ;;
+    build) [[ "$*" == *"--target tools"* ]] || exit 73; echo tools ;;
     ps) if [[ -n \${FOREIGN_CHECKOUT:-} ]]; then printf 'db\\t%s\\n' "$FOREIGN_CHECKOUT"; fi ;;
     volume)
         if [[ -n \${FOREIGN_VOLUME:-} ]]; then
@@ -44,10 +45,11 @@ case "$1" in
         elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
     run)
         if [[ "$*" == *redis-settings.php* ]]; then printf '%s' "\${REDIS_SETTINGS:-}"; exit 0; fi
-        if [[ "$*" == *" node bin/install-demo.cjs "* ]]; then
+        if [[ "$*" == *" node /tools/bin/install-demo.cjs "* ]]; then
             [[ -d .runtime/workflow.lock ]] || exit 81
             while [[ "$1" != node ]]; do shift; done
-            exec "$@"
+            shift 2
+            exec node bin/install-demo.cjs "$@"
         fi
         case "\${*: -1}" in
             demo)
@@ -70,7 +72,7 @@ esac
 `, {mode: 0o755});
     const run = (args, env = {}) => spawnSync('bash', ['install.sh', ...args], {
         cwd: root, encoding: 'utf8', env: {
-            ...process.env, PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
+            ...process.env, NODE_PATH: path.join(repo, 'node_modules'), PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
             APPLICATION_HTTPS_PORT: '', PATH: path.join(root, 'commands') + ':' + process.env.PATH, ...env,
         },
     });
@@ -323,7 +325,7 @@ test('an active workflow lock protects source and readiness state', t => {
     const f = workspace(t);
     fs.mkdirSync(path.join(f.root, '.runtime/workflow.lock'), {recursive: true});
     fs.writeFileSync(path.join(f.root, '.runtime/installed'), 'previous');
-    assert.match(f.run([]).stderr, /installation is active/);
+    assert.match(f.run([]).stderr, /workflow\.lock.*active install/);
     assert.ok(f.exists('.runtime/installed') && f.exists('.runtime/workflow.lock') && !f.exists('.env'));
 });
 
