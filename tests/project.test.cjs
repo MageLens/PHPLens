@@ -5,11 +5,12 @@
  */
 
 const {test} = require('node:test');
+const {warmupPaths} = require('@magelens/core/browser-suite/v1');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {isCoverageExcluded, warmupPaths} = require('../bin/project.cjs');
+const {isCoverageExcluded} = require('../bin/project.cjs');
 
 test('warm-up visits the homepage and each fixture page once, without assuming an Admin path', () => {
     assert.deepEqual(warmupPaths({}), ['/']);

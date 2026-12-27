@@ -327,8 +327,9 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const run = f.read('coverage/run.json');
     f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
     f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, requests: [{run: run.id}]});
-    f.write(`coverage/${runner}-results.json`, {run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0,
-        totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file})) : run.specs,
+    f.write(`coverage/${runner}-results.json`, {schema: 1, runner, status: runner === 'cypress' ? 'finished' : 'passed',
+        run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0, tests: [{title: 'storefront', status: 'passed'}],
+        totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file, tests: 1})) : run.specs,
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
     assert.equal(f.execute('bin/report-browser.cjs').status, 0);
     const [twig] = run.twigSources;
@@ -359,6 +360,18 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const twigSummary = f.read('coverage/twig/coverage-summary.json');
     assert.deepEqual(twigSummary.files[twig], {1: 1, 2: 0});
     assert.deepEqual(twigSummary.blocks[twig][block], {name: '<probe>', line: 1, column: 1, covered: 1});
+    const file = 'coverage/' + runner + '-results.json';
+    const results = f.read(file);
+    const tests = status => [{...results.tests[0], status}];
+    for (const change of [{specs: []}, {tests: tests('failed')}, {tests: []}, {schema: 2},
+        {totalPassed: 0, totalSkipped: 1, tests: tests('skipped')},
+        {totalPassed: 0, totalPending: 1, tests: tests('pending')},
+        {totalPassed: 0, totalFailed: 1, tests: tests('failed')}]) {
+        f.write(file, {...results, ...change});
+        assert.match(f.execute('bin/finalize.cjs').stderr, /The configured full suite did not pass/);
+        assert.ok(!fs.existsSync(path.join(f.root, 'coverage/summary.json')));
+    }
+    f.write(file, results);
     const report = f.execute('bin/finalize.cjs');
     assert.equal(report.status, 0, report.stderr);
     const inactiveSpec = runner === 'cypress' ? 'src/tests/e2e/playwright/added.spec.js' : 'src/tests/e2e/cypress/added.cy.js';
@@ -407,8 +420,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     assert.match(fs.readFileSync(path.join(f.root, 'coverage/index.html'), 'utf8'), /Inline scripts and client-side templates are excluded/);
     assert.match(fs.readFileSync(path.join(f.root, 'coverage/index.html'), 'utf8'), /JavaScript measurement is partial/);
     assert.ok(!fs.existsSync(path.join(f.root, 'coverage/badges/templates.svg')));
-    const results = f.read(`coverage/${runner}-results.json`);
-    for (const change of [{totalSkipped: 1}, {specs: []}, {browser: {name: 'chromium', version: run.browser.version}}, {run: 'stale'}]) {
+    for (const change of [{totalSkipped: 1}, {browser: {name: 'chromium', version: run.browser.version}}, {run: 'stale'}]) {
         f.write(`coverage/${runner}-results.json`, {...results, ...change});
         assert.notEqual(f.execute('bin/finalize.cjs').status, 0);
     }

@@ -5,22 +5,37 @@
  */
 
 const fs = require('node:fs');
+const {playwrightResults} = require('@magelens/core/browser-suite/v1');
+
+// Playwright can accept a fixture failure under test.fail() or after a retry.
+function publicationError(tests) {
+    for (const test of tests) {
+        for (const attempt of test.results) {
+            const annotations = attempt.annotations ?? [];
+            if (annotations.some(item => item.type === 'phplens-application-error')) {
+                return `Uncaught application errors in "${test.title}" prevent coverage publication.`;
+            }
+            if (attempt.status !== 'skipped' && !annotations.some(item => item.type === 'phplens-coverage-collected')) {
+                return `Incomplete coverage collection in "${test.title}" prevents coverage publication.`;
+            }
+        }
+        if (test.results.at(-1)?.status === 'skipped') return 'A skipped final attempt prevents coverage publication.';
+    }
+}
+
 class CoverageReporter {
     onBegin(_config, suite) { this.tests = suite.allTests(); }
     onEnd(result) {
-        const tests = this.tests || [];
-        const count = status => tests.filter(test => test.results.at(-1)?.status === status).length;
         const run = JSON.parse(fs.readFileSync('coverage/run.json'));
-        const browsers = tests.map(test => test.annotations?.find(annotation => annotation.type === 'phplens-browser')?.description);
-        const browser = browsers.length && browsers.every(value => value && value === browsers[0]) ? JSON.parse(browsers[0]) : null;
-        fs.writeFileSync('coverage/playwright-results.json', JSON.stringify({
-            run: run.id, runner: 'playwright', status: result.status, browser,
-            totalTests: tests.length, totalPassed: count('passed'), totalFailed: count('failed') + count('timedOut') + count('interrupted'),
-            totalPending: tests.filter(test => !test.results.length).length,
-            totalSkipped: count('skipped'),
-            specs: [...new Set(tests.map(test => test.location.file))].sort(),
-            tests: tests.map(test => ({title: test.title, status: test.results.at(-1)?.status || 'pending'}))
-        }, null, 2));
+        const tests = this.tests || [];
+        const report = playwrightResults(run.id, result.status, tests, {annotation: 'phplens-browser', useOutcome: true});
+        report.message = publicationError(tests);
+        if (report.message && report.status === 'passed') report.status = 'failed';
+        fs.writeFileSync('coverage/playwright-results.json', JSON.stringify(report, null, 2));
+        if (report.message) {
+            console.error(report.message);
+            return {status: report.status};
+        }
     }
 }
 module.exports = CoverageReporter;
