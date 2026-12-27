@@ -3,7 +3,7 @@
 # License: see LICENSE in the repository root.
 
 CORE_VERSION: "0.12.0"
-CORE_SHA512: "f5a92e649a894710417e9ad61ae652acfd630cfbd9c9c5b4ae06ff2bc0ce04a2b362cf52b553bc7b74bee7c6035f0d6550c1d977679dd2011cb6f11a3d1b9449"
+CORE_SHA512: "f10b649b6cbede5f415f1df6c2af8b8964ed29788cdd1e18767b8d1ca9398ff3eff42e51a7c2731d00de4377b1c9ab4fe9af2014a95717c67f963013c4e3bc5a"
 SHOPWARE_CLI_VERSION: "0.20.0"
 # The development image includes PHP, Composer, Caddy, Node and Shopware CLI.
 SHOPWARE_IMAGE: "ghcr.io/shopware/docker-dev:php8.4-node24-caddy@sha256:e0e3d7cd0018b30042aedbe9c621b44bd61bd0203b4cde6e9165f8522bec2afa"
