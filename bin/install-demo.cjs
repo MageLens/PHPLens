@@ -14,9 +14,8 @@ SPDX-License-Identifier: Elastic-2.0
 License: see LICENSE in the repository root.
 `;
 
-function installDemo(runner, checkOnly = false) {
-    const source = 'examples/shopware';
-    const plugin = 'src/custom/plugins/CoverageProbe';
+function installDemo(runner, source, checkOnly = false) {
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
     const marker = plugin + '/.magelens-demo';
     const patterns = suites.patterns(runner);
     const missing = [];
@@ -37,11 +36,11 @@ function installDemo(runner, checkOnly = false) {
         }
         if (!input.isFile()) throw new Error('Invalid demo file: ' + from);
         const content = fs.readFileSync(from);
-        if (digest) digest.update(from + '\0' + content.length + '\0').update(content);
+        if (digest) digest.update(path.relative(source, from) + '\0' + content.length + '\0').update(content);
         if (existing?.isFile() && content.equals(fs.readFileSync(to))) return;
         // An older, unmarked installation must match every bundled plugin file.
         if (digest && installed && !owned) {
-            throw new Error('CoverageProbe already exists. Use a separate project for --demo.');
+            throw new Error('OpenBlogware already exists. Use a separate project for --demo.');
         }
         if (existing) throw new Error(to + ' differs from the demo. Use a separate project for --demo.');
         missing.push([from, to]);
@@ -58,21 +57,21 @@ function installDemo(runner, checkOnly = false) {
     if (owned && !owned.isFile()) throw new Error('Invalid demo installation marker.');
     // Identify the bundled plugin independently of the selected runner and checkout.
     const digest = createHash('sha256');
-    plan(source + '/CoverageProbe', plugin, digest);
+    plan(source + '/plugin', plugin, digest);
     const revision = digest.digest('hex') + '\n';
     if (owned && fs.readFileSync(marker, 'utf8') !== revision) {
-        throw new Error('CoverageProbe belongs to a different demo revision. Use a separate project for --demo.');
+        throw new Error('OpenBlogware belongs to a different demo revision. Use a separate project for --demo.');
     }
     const license = stat(marker + '.license');
     if (license && (!license.isFile() || fs.readFileSync(marker + '.license', 'utf8') !== markerLicense)) {
         throw new Error(marker + '.license differs from the demo. Use a separate project for --demo.');
     }
-    for (const name of ['shopware', 'twig-products']) {
+    for (const name of ['blog-baseline', 'blog-pagination']) {
         const spec = specs + '/' + name + (runner === 'playwright' ? '.spec.js' : '.cy.js');
         if (!patterns.some(pattern => path.matchesGlob(spec, pattern))) {
             throw new Error('coverage.config.json excludes ' + spec + '. Use a separate project for --demo.');
         }
-        plan(source + '/e2e/' + runner + '/' + name + '.js', spec);
+        plan(source + '/samples/' + runner + '/' + path.basename(spec), spec);
     }
     if (checkOnly) return;
     if (!owned) {
@@ -87,7 +86,7 @@ function installDemo(runner, checkOnly = false) {
 }
 
 try {
-    installDemo(process.argv[2], process.argv[3] === '--check');
+    installDemo(process.argv[2], process.argv[3], process.argv[4] === '--check');
 } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

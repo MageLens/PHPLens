@@ -8,11 +8,15 @@ License: see LICENSE in the repository root.
 
 We added a small product catalog to a Shopware test plugin and ran six Cypress scenarios. Change the data sent to the same Twig template and you can see exactly which lines turn blue. In the first demo, three requests each produce a different heading from the same `if` / `elseif` / `else`.
 
-## Run the demo or use it on your shop
+## Run the OpenBlogware demo
 
-[Install the demo](../README.md#run-the-coverage-demo) from an empty directory, or run `./install.sh --demo` from your installation. For Playwright, use `./install.sh --playwright --demo`.
+[Install the OpenBlogware demo](../README.md#run-the-coverage-demo) to see Twig coverage from a third-party plugin. The [sample repository](https://github.com/MageLens/ShopwareSampleTests) contains the fixtures and browser tests. In the combined report, look for the listing template, the post card, and `cms-element-blog-detail.html.twig` under **Twig lines**.
 
-Rerun the tests with `./bin/run-coverage`. If services are stopped, use `./bin/run-coverage --start`. Open the printed report URL or `coverage/index.html` and select **Twig lines** under **Coverage by report**. For your own shop, [use your browser tests](../README.md#run-browser-tests-with-coverage).
+The baseline scenario opens a post from a one-page listing. The pagination scenario clicks through to a second page and checks the teaser in that page's post card. Run the two [comparison commands](../README.md#run-the-coverage-demo) to see the teaser line covered only by the pagination scenario. For your own shop, [use your browser tests](../README.md#run-browser-tests-with-coverage).
+
+## CoverageProbe regression examples
+
+The examples below use the product catalog fixture that PHPLens keeps for regression tests.
 
 Each demo shows the Twig code, what the test checks, and what the coverage proves. The **request comparison** images show selected source lines from the saved Cypress requests. Each column uses the hits from one HTTP request. The **combined report** images show the hits merged across the suite. Blue `1` means the line ran, orange `0` means the request did not reach a measured line, and `—` means the line is unmeasured. [Saved Cypress results and raw Twig request evidence](evidence/shopware-twig-demo.json)
 

@@ -78,7 +78,7 @@ function resolve(runner, {root = process.cwd(), config = configuration(root), al
     return [...matches].sort();
 }
 
-function discover(runner, config = configuration()) {
+function discover(runner, config = configuration(), scenario) {
     const specs = resolve(runner, {config});
     const testFiles = new Set(specs);
     for (const other of Object.keys(defaults)) {
@@ -95,6 +95,12 @@ function discover(runner, config = configuration()) {
                 testDirectories.add(dir);
             }
         }
+    }
+    if (scenario) {
+        const suffix = runner === 'playwright' ? 'spec.js' : 'cy.js';
+        const expected = `src/tests/e2e/${runner}/blog-${scenario}.${suffix}`;
+        if (!specs.includes(expected)) throw new Error(`The OpenBlogware ${scenario} spec is missing or excluded by coverage.config.json.`);
+        return {specs: [expected], testFiles: [...testFiles].sort(), testDirectories};
     }
     return {specs, testFiles: [...testFiles].sort(), testDirectories};
 }

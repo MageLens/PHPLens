@@ -45,6 +45,24 @@ test('defaults select application and plugin browser suites and never tooling te
     assert.deepEqual(suites.resolve('playwright', {root: f.root}), defaultPlaywright);
 });
 
+test('a demo comparison selects one spec and still excludes the full suite from coverage', t => {
+    const f = workspace(t);
+    const baseline = 'src/tests/e2e/cypress/blog-baseline.cy.js';
+    const pagination = 'src/tests/e2e/cypress/blog-pagination.cy.js';
+    f.write(baseline, '');
+    f.write(pagination, '');
+    const result = spawnSync(process.execPath, ['-e', `
+        const assert = require('node:assert/strict');
+        const suites = require(${JSON.stringify(path.join(repo, 'bin/test-suites.cjs'))});
+        const run = suites.discover('cypress', {}, 'pagination');
+        assert.deepEqual(run.specs, [${JSON.stringify(pagination)}]);
+        assert.deepEqual(run.testFiles, [${JSON.stringify(baseline)}, ${JSON.stringify(pagination)}]);
+        const config = {tests: {cypress: [${JSON.stringify(baseline)}]}};
+        assert.throws(() => suites.discover('cypress', config, 'pagination'), /missing or excluded/);
+    `], {cwd: f.root, encoding: 'utf8'});
+    assert.equal(result.status, 0, result.stderr);
+});
+
 test('broad application patterns exclude repository tooling for both runners', t => {
     const f = workspace(t);
     defaultSuites(f);

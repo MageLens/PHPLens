@@ -78,6 +78,31 @@ verify_report() {
     ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
     ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/viewer-url.php"
 }
+verify_blog_report() {
+    local label=$1
+    node "$root/tests/shopware/verify-openblogware.cjs" coverage
+    mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
+    cp -R coverage/. "$root/shopware-reports/$MAGELENS_RUNNER/$label/"
+    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
+}
+
+install_probe_regressions() {
+    # This application is disposable. Switch it to the retained tooling fixture
+    # after checking the public OpenBlogware install and report.
+    ./bin/console plugin:uninstall WerklOpenBlogware --no-interaction
+    rm -rf src/custom/plugins/WerklOpenBlogware
+    rm -f ".runtime/openblogware-demo"
+    local suffix
+    [[ "$MAGELENS_RUNNER" == cypress ]] && suffix=cy.js || suffix=spec.js
+    local suite="src/tests/e2e/$MAGELENS_RUNNER"
+    rm -f "$suite/blog-baseline.$suffix" "$suite/blog-pagination.$suffix"
+    cp -R "$root/examples/shopware/CoverageProbe" src/custom/plugins/
+    for spec in shopware twig-products; do
+        cp "$root/examples/shopware/e2e/$MAGELENS_RUNNER/$spec.js" "$suite/$spec.$suffix"
+    done
+    ./bin/console plugin:refresh --no-interaction
+    ./bin/console plugin:install --activate CoverageProbe --no-interaction
+}
 verify_twig_parser() {
     local template
     template=$(mktemp src/var/phplens-twig.XXXXXX)
@@ -167,10 +192,10 @@ if (( ${#demo[@]} )); then
     grep -Fx 'Administration  https://ci-shop.test:18443/admin' "$work/fresh-install.log"
     grep -Fx 'Username  admin' "$work/fresh-install.log"
     grep -Fx 'Password  shopware' "$work/fresh-install.log"
-    verify_report demo
+    verify_blog_report demo
 else
     [[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
-    [[ ! -e src/custom/plugins/CoverageProbe && ! -e coverage/.published ]]
+    [[ ! -e src/custom/plugins/WerklOpenBlogware && ! -e coverage/.published ]]
 fi
 SHOPWARE_ORIGIN=https://ci-shop.test:18443 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
@@ -193,7 +218,16 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     config_hash=$(sha256sum coverage.config.json)
     env -u MAGELENS_RUNNER ./install.sh --container-only --demo
     [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
-    verify_report reinstall
+    verify_blog_report reinstall
+    for scenario in baseline pagination; do
+        ./bin/run-coverage --demo-scenario="$scenario"
+        run_id=$(cat coverage/.published)
+        report=".runtime/demo-reports/$scenario-$run_id"
+        node "$root/tests/shopware/verify-openblogware.cjs" "$report" "$scenario"
+        mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$scenario"
+        cp -R "$report/." "$root/shopware-reports/$MAGELENS_RUNNER/$scenario/"
+    done
+    install_probe_regressions
     qualify_coverage rerun
     [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$MAGELENS_RUNNER/reinstall/.published")" ]]
     [[ $(sha256sum coverage.config.json) == "$config_hash" ]]
@@ -348,6 +382,6 @@ else
     grep -F 'Use a fresh shop for --demo or reinstall without --demo.' "$work/incompatible.log"
     [[ $(sql -e 'CHECKSUM TABLE user, sales_channel_domain, product') == "$before" ]]
     [[ $(sha256sum .env .runtime/installed .runtime/runner src/composer.lock) == "$settings" ]]
-    [[ ! -e src/custom/plugins/CoverageProbe && ! -e .runtime/demo-enabled && ! -e .runtime/workflow.lock ]]
+    [[ ! -e src/custom/plugins/WerklOpenBlogware && ! -e .runtime/openblogware-demo && ! -e .runtime/workflow.lock ]]
 fi
 echo 'Copied source, restored data, local domains and administrator login verified.'

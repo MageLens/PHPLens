@@ -145,7 +145,7 @@ test('failed scaffolding leaves src available for a retry under the saved projec
         const result = f.run(['--container-only', ...args], {APPLICATION_HTTPS_PORT: '18443', RUNNER_VIEW_PORT: '16080'});
         assert.equal(result.status, 130, result.stderr);
         assert.ok(!f.exists('src') && !f.exists('.runtime/installed') && !f.exists('.runtime/workflow.lock'));
-        assert.ok(!fs.readdirSync(path.join(f.root, '.runtime')).some(name => name.startsWith('create.')));
+        assert.ok(!fs.readdirSync(path.join(f.root, '.runtime')).some(name => name.startsWith('create.') || name.startsWith('demo.')));
     }
     const settings = fs.readFileSync(path.join(f.root, '.env'), 'utf8');
     assert.match(settings, /^APPLICATION_DOMAIN=client.test$/m);
@@ -310,14 +310,38 @@ for (const version of ['main (eeeb94118572b0675cbcf4a425c5513d8860125a)', undefi
     });
 }
 
-function demoWorkspace(t) {
+function demoWorkspace(t, adopted = true) {
     const f = workspace(t);
     const file = name => path.join(f.root, name);
     const write = (name, value) => {
         fs.mkdirSync(path.dirname(file(name)), {recursive: true});
         fs.writeFileSync(file(name), value);
     };
-    for (const name of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) write('src/' + name, '');
+    write('commands/curl', `#!/usr/bin/env bash
+set -eu
+while [[ "$1" != -o ]]; do previous=$1; shift; done
+case "$2" in
+    .runtime/*|*/.runtime/*) ;;
+    *) exit 83 ;;
+esac
+case "$previous" in
+    *Werkstattl/OpenBlogware/tar.gz/*) source=demo-fixtures/plugin ;;
+    *MageLens/ShopwareSampleTests/tar.gz/*) source=demo-fixtures/samples ;;
+    *) exit 84 ;;
+esac
+tar -czf "$2" -C "$(dirname "$source")" "$(basename "$source")"
+`);
+    fs.chmodSync(file('commands/curl'), 0o755);
+    write('demo-fixtures/plugin/composer.json', '{"name":"werkstattl/openblogware"}');
+    write('demo-fixtures/plugin/src/WerklOpenBlogware.php', '<?php');
+    write('demo-fixtures/samples/seed.php', '<?php');
+    for (const runner of ['cypress', 'playwright']) {
+        for (const scenario of ['baseline', 'pagination']) {
+            const suffix = runner === 'cypress' ? 'cy.js' : 'spec.js';
+            write('demo-fixtures/samples/' + runner + '/blog-' + scenario + '.' + suffix, scenario);
+        }
+    }
+    if (adopted) adoptProject(f);
     write('bin/install-coverage', '#!/usr/bin/env bash\n');
     write('bin/run-coverage', `#!/usr/bin/env bash
 set -eu
@@ -333,16 +357,16 @@ for (const runner of ['cypress', 'playwright']) {
     test(runner + ': demo installs only its suite, hands off to coverage and safely repairs missing files', t => {
         const f = demoWorkspace(t);
         const args = runner === 'playwright' ? ['--playwright', '--demo'] : ['--demo'];
-        const spec = 'src/tests/e2e/' + runner + '/twig-products.' + (runner === 'playwright' ? 'spec' : 'cy') + '.js';
-        const plugin = 'src/custom/plugins/CoverageProbe';
+        const spec = 'src/tests/e2e/' + runner + '/blog-baseline.' + (runner === 'playwright' ? 'spec' : 'cy') + '.js';
+        const plugin = 'src/custom/plugins/WerklOpenBlogware';
         f.write('src/tests/coverage/hooks.php', 'custom hook');
         f.write('src/tests/e2e/' + runner + '/local.js', 'custom file');
         const result = f.install(args);
         assert.equal(result.status, 0, result.stderr);
-        assert.equal(f.read(spec), f.read('examples/shopware/e2e/' + runner + '/twig-products.js'));
-        assert.ok(f.exists(plugin + '/tests/coverage/hooks.php'));
+        assert.equal(f.read(spec), 'baseline');
+        assert.ok(f.exists(plugin + '/src/WerklOpenBlogware.php'));
         assert.ok(!f.exists('src/tests/e2e/' + (runner === 'playwright' ? 'cypress' : 'playwright')));
-        assert.match(f.read('docker-calls'), /plugin:refresh.*plugin:install --activate CoverageProbe.*project storefront-build.*project admin-build/s);
+        assert.match(f.read('docker-calls'), /plugin:refresh.*plugin:install --activate WerklOpenBlogware.*project storefront-build.*project admin-build/s);
         assert.doesNotMatch(f.read('docker-calls'), /stop db/);
         fs.unlinkSync(f.file(spec));
         const repeat = f.install(['--demo'], {COVERAGE_STATUS: '23'});
@@ -368,8 +392,8 @@ for (const runner of ['cypress', 'playwright']) {
 
 test('demo installation ignores .DS_Store when copying files and checking the plugin revision', t => {
     const f = demoWorkspace(t);
-    const source = 'examples/shopware/CoverageProbe';
-    const plugin = 'src/custom/plugins/CoverageProbe';
+    const source = 'demo-fixtures/plugin';
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
     f.write(source + '/.DS_Store', 'Finder metadata');
     const initial = f.install(['--demo']);
     assert.equal(initial.status, 0, initial.stderr);
@@ -388,7 +412,7 @@ test('demo installation ignores .DS_Store when copying files and checking the pl
 
 test('demo ownership survives restoring src alone and switching runners, while protecting local edits', t => {
     const original = demoWorkspace(t);
-    const plugin = 'src/custom/plugins/CoverageProbe';
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
     const marker = plugin + '/.magelens-demo';
     assert.equal(original.install(['--demo']).status, 0);
     const revision = original.read(marker);
@@ -396,28 +420,28 @@ test('demo ownership survives restoring src alone and switching runners, while p
     assert.match(original.read(marker + '.license'), /^Copyright \(c\)  PHPLens\n/);
     const restored = demoWorkspace(t);
     fs.cpSync(original.file('src'), restored.file('src'), {recursive: true});
-    fs.unlinkSync(restored.file(plugin + '/tests/coverage/hooks.php'));
+    fs.unlinkSync(restored.file(plugin + '/src/WerklOpenBlogware.php'));
     const result = restored.install(['--playwright', '--demo']);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(restored.read(marker), revision);
-    assert.equal(restored.read(plugin + '/tests/coverage/hooks.php'), original.read(plugin + '/tests/coverage/hooks.php'));
-    restored.write('examples/shopware/CoverageProbe/new.php', 'new revision');
+    assert.equal(restored.read(plugin + '/src/WerklOpenBlogware.php'), original.read(plugin + '/src/WerklOpenBlogware.php'));
+    restored.write('demo-fixtures/plugin/new.php', 'new revision');
     assert.match(restored.install(['--demo']).stderr, /different demo revision/);
     assert.ok(!restored.exists(plugin + '/new.php'));
-    fs.unlinkSync(restored.file('examples/shopware/CoverageProbe/new.php'));
-    restored.write(plugin + '/src/CoverageProbe.php', 'customized');
+    fs.unlinkSync(restored.file('demo-fixtures/plugin/new.php'));
+    restored.write(plugin + '/src/WerklOpenBlogware.php', 'customized');
     assert.match(restored.install(['--demo']).stderr, /differs from the demo/);
-    assert.equal(restored.read(plugin + '/src/CoverageProbe.php'), 'customized');
+    assert.equal(restored.read(plugin + '/src/WerklOpenBlogware.php'), 'customized');
 });
 
 test('a stale runtime marker cannot authorize a replacement plugin or an incomplete unmarked copy', t => {
     const f = demoWorkspace(t);
-    const plugin = 'src/custom/plugins/CoverageProbe';
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
     f.write('.runtime/demo-enabled', '');
     f.write(plugin + '/README.md', 'unrelated');
-    assert.match(f.install(['--demo']).stderr, /CoverageProbe already exists/);
+    assert.match(f.install(['--demo']).stderr, /OpenBlogware already exists/);
     assert.deepEqual(fs.readdirSync(f.file(plugin)), ['README.md']);
-    f.write(plugin + '/composer.json', f.read('examples/shopware/CoverageProbe/composer.json'));
+    f.write(plugin + '/composer.json', f.read('demo-fixtures/plugin/composer.json'));
     assert.equal(f.install(['--demo']).status, 1);
     assert.ok(!f.exists(plugin + '/src') && !f.exists('.env'));
     assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
@@ -425,9 +449,9 @@ test('a stale runtime marker cannot authorize a replacement plugin or an incompl
 
 test('only an intact legacy demo is adopted and invalid or symlinked revisions are refused', t => {
     const f = demoWorkspace(t);
-    const plugin = 'src/custom/plugins/CoverageProbe';
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
     const marker = plugin + '/.magelens-demo';
-    fs.cpSync(f.file('examples/shopware/CoverageProbe'), f.file(plugin), {recursive: true});
+    fs.cpSync(f.file('demo-fixtures/plugin'), f.file(plugin), {recursive: true});
     assert.equal(f.install(['--demo'], {DEMO_LOGIN_STATUS: '1'}).status, 1);
     assert.ok(!f.exists(marker), 'preflight must not write the marker');
     const result = f.install(['--demo']);
@@ -459,12 +483,12 @@ test('invalid demo domain restores the database state after a successful login c
 });
 
 test('interrupted demo scaffolding cleans up both the staging directory and temporary database startup', t => {
-    const f = workspace(t);
+    const f = demoWorkspace(t, false);
     const result = f.run(['--demo', 'shop.test'], {DATABASE_STATE: 'installed'});
     assert.equal(result.status, 130, result.stderr);
     assert.match(fs.readFileSync(path.join(f.root, 'docker-calls'), 'utf8'), /database.php demo.*project create.*stop db/s);
     assert.ok(!f.exists('.runtime/workflow.lock') && !f.exists('src'));
-    assert.ok(!fs.readdirSync(path.join(f.root, '.runtime')).some(name => name.startsWith('create.')));
+    assert.ok(!fs.readdirSync(path.join(f.root, '.runtime')).some(name => name.startsWith('create.') || name.startsWith('demo.')));
 });
 
 test('incompatible demo login preserves the installed shop, saved selection and stopped database', t => {
@@ -490,9 +514,9 @@ test('incompatible demo login preserves the installed shop, saved selection and 
 
 test('demo rejects foreign plugins, symlinks and incompatible suites before changing an existing shop', t => {
     const f = demoWorkspace(t);
-    const plugin = 'src/custom/plugins/CoverageProbe';
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
     f.write(plugin + '/composer.json', 'existing');
-    assert.match(f.install(['--demo']).stderr, /CoverageProbe already exists/);
+    assert.match(f.install(['--demo']).stderr, /OpenBlogware already exists/);
     assert.equal(f.read(plugin + '/composer.json'), 'existing');
     fs.renameSync(f.file(plugin), f.file('other'));
     fs.symlinkSync(f.file('other'), f.file('src/tests'), 'dir');

@@ -34,17 +34,23 @@ To **install the demo** in an empty directory, add `--demo` to the development c
 bootstrap=$(curl -fsSL https://raw.githubusercontent.com/MageLens/PHPLens/main/bootstrap.sh) && bash -c "$bootstrap" -- --dev --demo
 ```
 
-From a checkout or an existing installation, run the following command in the directory containing `install.sh`.
+From a checkout, run one of these commands with a fresh local Shopware project.
 
 ```bash
-./install.sh --demo
+./install.sh shopware.test --demo
+./install.sh shopware.test --demo --runner=playwright
 ```
 
-Use a disposable local shop with the default Shopware administrator login. The installer adds CoverageProbe, runs the sample tests and prints the coverage report URL. Cypress is the default. For Playwright, use `./install.sh --playwright --demo` or add `--playwright` before `--demo` in the bootstrap command.
+Cypress is the default. Add `--runner=playwright` to the bootstrap command to select Playwright. The installer activates OpenBlogware, prepares local blog posts, runs the selected [sample suite](https://github.com/MageLens/ShopwareSampleTests), and prints the coverage report URL.
 
-To rerun the demo, use `./bin/run-coverage` or `./bin/run-coverage --start` if services are stopped.
+To rerun the demo, use `./bin/run-coverage` or `./bin/run-coverage --start` if services are stopped. To compare a one-page blog listing with a paginated listing, run each scenario separately.
 
-Open the printed URL or `coverage/index.html`. Under **Coverage by report**, select **Twig lines** and open `probe-products.html.twig`. All three headings on lines 8, 10 and 12 should be covered. [See the Twig demo](docs/shopware-twig-coverage.md).
+```bash
+./bin/run-coverage --demo-scenario=baseline
+./bin/run-coverage --demo-scenario=pagination
+```
+
+Open the saved report paths printed by the commands. Under **Coverage by report**, select **Twig lines** and find the OpenBlogware templates. In the pagination report, look for the teaser rendered by the post on page two in `storefront/component/blog/card/box.html.twig`. [See the Twig walkthrough](docs/shopware-twig-coverage.md).
 
 ### Installation options
 
