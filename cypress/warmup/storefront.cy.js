@@ -4,8 +4,4 @@
  * License: see LICENSE in the repository root.
  */
 
-const {visitWarmupPages} = require('@magelens/core/browser-suite/v1/browser');
-
-describe('Storefront warm-up', () => {
-    it('loads the homepage and fixture pages with their dynamic assets', visitWarmupPages);
-});
+require('@magelens/core/browser-suite/v1/browser').registerCypressWarmup();
