@@ -26,14 +26,26 @@ function fetchReport(string $path, int $expected): string
 }
 
 $expected = (int) (getenv('EXPECTED_REPORT_STATUS') ?: '200');
+$fixtures = [
+    'coverage-probe' => [
+        'php' => 'custom/plugins/CoverageProbe/src/Controller/ProbeController.php',
+        'js' => 'custom/plugins/CoverageProbe/src/Resources/app/storefront/src/main.js',
+        'twig' => 'custom/plugins/CoverageProbe/src/Resources/views/storefront/probe.html.twig',
+    ],
+    'openblogware' => [
+        'php' => 'custom/plugins/WerklOpenBlogware/src/Controller/BlogController.php',
+        'js' => 'custom/plugins/WerklOpenBlogware/src/Resources/app/administration/src/init/cms-page-type.init.js',
+        'twig' => 'custom/plugins/WerklOpenBlogware/src/Resources/views/storefront/component/blog/listing.html.twig',
+    ],
+];
+$fixture = getenv('REPORT_FIXTURE') ?: 'coverage-probe';
+if (!isset($fixtures[$fixture])) {
+    throw new RuntimeException("Unknown report fixture: $fixture");
+}
 $overview = fetchReport('/coverage/index.html', $expected);
 fetchReport('/coverage/report.css', $expected);
 fetchReport('/coverage/tree.js', $expected);
-$sources = [
-    'php' => 'src/Controller/ProbeController.php',
-    'js' => 'src/Resources/app/storefront/src/main.js',
-    'twig' => 'src/Resources/views/storefront/probe.html.twig',
-];
+$sources = $fixtures[$fixture];
 foreach (['php', 'js', 'js-application', 'js-libraries', 'twig'] as $report) {
     $index = fetchReport("/coverage/$report/index.html", $expected);
     if ($expected === 200 && (!str_contains($index, 'href="../report.css"')
@@ -45,15 +57,15 @@ foreach (['php', 'js', 'js-application', 'js-libraries', 'twig'] as $report) {
     }
 
     $prefix = $report === 'twig' ? 'template' : 'source';
-    $source = $prefix . '-' . hash('sha256', 'custom/plugins/CoverageProbe/' . $sources[$report]) . '.html';
+    $source = $prefix . '-' . hash('sha256', $sources[$report]) . '.html';
     $body = fetchReport("/coverage/$report/$source", $expected);
     if ($expected === 200) {
         preg_match('~<script type="application/json" id="coverage-data">(.*?)</script>~s', $index, $matches);
         $directory = json_decode($matches[1] ?? '{}', true, flags: JSON_THROW_ON_ERROR);
         if (!in_array($source, array_column($directory['files'] ?? [], 'href'), true)
             || !str_contains($body, 'aria-label="Original source"')) {
-            throw new RuntimeException("Public report $report is missing its annotated probe.");
+            throw new RuntimeException("Public report $report is missing its annotated source for {$sources[$report]}.");
         }
     }
 }
-echo "Public coverage overview, shared theme, and source pages verified (HTTP $expected).\n";
+echo "Public coverage overview, shared theme, and source pages verified ($fixture, HTTP $expected).\n";

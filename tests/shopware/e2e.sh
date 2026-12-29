@@ -83,7 +83,7 @@ verify_blog_report() {
     node "$root/tests/shopware/verify-openblogware.cjs" coverage
     mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$label"
     cp -R coverage/. "$root/shopware-reports/$PHPLENS_RUNNER/$label/"
-    ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
+    ./bin/application-compose exec -T -e REPORT_FIXTURE=openblogware app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
 }
 
 install_probe_regressions() {
