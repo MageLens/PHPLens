@@ -10,7 +10,7 @@ When a Magento suite grows to hundreds or thousands of end-to-end tests, running
 
 We split the tests into independent CI jobs, collect coverage in each job, then merge their execution records into one report. This article adapts a real Magento project's Cypress CI setup, with names and application details generalized. It uses two shards for guest smoke tests and eight suites for the full coverage run.
 
-This is a project CI example. MageLens's `./bin/run-coverage` runs the full configured suite in one workspace; it does not provide a distributed `--shard` or cross-run merge command. The orchestration below belongs in your application's CI, with collectors and merge validation adapted to its configuration.
+This is a project CI example. PHPLens's `./bin/run-coverage` runs the full configured suite in one workspace; it does not provide a distributed `--shard` or cross-run merge command. The orchestration below belongs in your application's CI, with collectors and merge validation adapted to its configuration.
 
 ## Why split the suite?
 
@@ -120,7 +120,7 @@ Each shard has its own Magento services and database restored from a CI snapshot
 
 Use `fail-fast: false` to let the remaining shards finish when one fails. This preserves failure evidence and coverage from the other suites; it does not make the overall run successful. Keep state-changing tests in an isolated group, and keep dependent operations together when dividing files.
 
-For multiple environments on one host, give each checkout its own Docker project, domain and ports. Never run concurrent coverage commands against one MageLens workspace: preparation replaces previous outputs and the workflow lock protects that shared state.
+For multiple environments on one host, give each checkout its own Docker project, domain and ports. Never run concurrent coverage commands against one PHPLens workspace: preparation replaces previous outputs and the workflow lock protects that shared state.
 
 ## What each shard uploads
 
@@ -222,7 +222,7 @@ In the example, a project-specific PHP merge helper reads each suite's PCOV stat
 
 This is more than concatenating report files. The executable-line inventory and recorded hits must describe the same PHP deployment. Preserve uncovered executable lines, including PHP inside `.phtml`, when generating the final report.
 
-MageLens's local PHP reporter checks a single collection run, including its run ID and backend identity. Separate `./bin/run-coverage` invocations cannot be combined by copying their PHP directories together or rewriting run IDs. A distributed pipeline needs an explicit adapter that validates each shard and preserves its provenance before merging compatible records.
+PHPLens's local PHP reporter checks a single collection run, including its run ID and backend identity. Separate `./bin/run-coverage` invocations cannot be combined by copying their PHP directories together or rewriting run IDs. A distributed pipeline needs an explicit adapter that validates each shard and preserves its provenance before merging compatible records.
 
 ### Templates: one manifest, observations from every shard
 
@@ -241,6 +241,6 @@ Before publishing a successful full-suite result, require all of the following:
 - All expected tests ran and passed; no failed, skipped, pending, cancelled or missing tests are treated as success.
 - Source-integrity checks and all three coverage merges succeeded, retaining the zero-hit baseline and measurement warnings.
 
-In MageLens, the combined report and success badges already require passing tests and valid current-run records. Preserve that rule when adding CI sharding. If a branch moves while reporting is running, keep the report tied to its tested commit instead of attaching its badges to newer code.
+In PHPLens, the combined report and success badges already require passing tests and valid current-run records. Preserve that rule when adding CI sharding. If a branch moves while reporting is running, keep the report tied to its tested commit instead of attaching its badges to newer code.
 
 For the standard single-workspace workflow, start with the [coverage guide](coverage.md). For a larger suite, the pattern is the same collection lifecycle repeated in isolated shards, followed by one validated merge: faster feedback while retaining one view of what the whole suite exercised.

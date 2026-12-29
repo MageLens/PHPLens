@@ -5,7 +5,7 @@
 
 source "$(dirname "$0")/common"
 start_services=0 refresh_cache=0 refresh_assets=0 restart_php=0
-runner=$MAGELENS_RUNNER
+runner=$PHPLENS_RUNNER
 demo_scenario=
 for option in "$@"; do
     case "$option" in
@@ -36,7 +36,7 @@ HELP
         *) fail "Unknown option: $option. Use --help." ;;
     esac
 done
-[[ "$runner" == "$MAGELENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.'
+[[ "$runner" == "$PHPLENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.'
 preflight
 [[ -f .runtime/installed && -f .runtime/coverage-profile ]] || fail 'Run ./install.sh to install the coverage runtime and browser runner.'
 read -r schema selected fingerprint < .runtime/coverage-profile
@@ -44,6 +44,7 @@ read -r schema selected fingerprint < .runtime/coverage-profile
 if [[ -n "$demo_scenario" ]]; then
     [[ -f .runtime/openblogware-demo ]] || fail 'Install the OpenBlogware demo with ./install.sh --demo first.'
 fi
+load_compose || fail 'Could not load the pinned Core Compose helper.'
 lock_workflow
 check_cache_paths src
 report_ready=0 override_active=0

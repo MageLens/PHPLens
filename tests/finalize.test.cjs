@@ -12,7 +12,7 @@ const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 
 function reports(t, covered) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'magelens-finalize-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'phplens-finalize-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     const json = (file, data) => fs.writeFileSync(path.join(root, file), JSON.stringify(data));
     const percent = covered * 100;

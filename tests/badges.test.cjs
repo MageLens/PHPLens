@@ -22,6 +22,8 @@ test('Cypress badge derives its rate and status from complete test results', () 
     assert.match(cypressBadge({...results, totalPassed: 6, totalFailed: 2}), /75% \(6\/8\) - Failed/);
     assert.match(cypressBadge({...results, totalPassed: 7, totalSkipped: 1}), /87\.5% \(7\/8\) - Incomplete/);
     assert.match(cypressBadge({...results, status: 'failed'}), /Failed/);
+    assert.match(cypressBadge({...results, status: 'interrupted'}, 'playwright'), /Failed/);
+    assert.throws(() => cypressBadge({...results, tests: []}), /Invalid test result details/);
     assert.throws(() => cypressBadge({...results, totalTests: 9}), /Invalid/);
     assert.throws(() => cypressBadge({...results, totalSkipped: undefined}), /Invalid/);
     assert.throws(() => cypressBadge({...results, totalTests: 0, totalPassed: 0}), /Invalid/);

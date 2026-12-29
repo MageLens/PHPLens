@@ -5,53 +5,30 @@
  */
 
 const fs = require('node:fs');
-const path = require('node:path');
-const {createCoverageMap} = require('istanbul-lib-coverage');
+const {createHash} = require('node:crypto');
+const {browserInputs, mergeCoverage} = require('@magelens/core/istanbul-coverage/v1');
 const {createContext} = require('istanbul-lib-report');
 const reports = require('istanbul-reports');
 const {javascriptExclusions, sourcePath} = require('./javascript-scope.cjs');
-const run = JSON.parse(fs.readFileSync('coverage/run.json'));
-// out.json is the Cypress input, but a generated aggregate for Playwright.
-// Never merge that aggregate back into the per-test snapshots on a re-report.
-const raw = run.runner !== 'playwright' && fs.existsSync('.nyc_output/out.json') ? JSON.parse(fs.readFileSync('.nyc_output/out.json')) : {};
-const actual = createCoverageMap(raw);
-if (run.runner === 'playwright' && fs.existsSync('.nyc_output')) {
-    for (const file of fs.readdirSync('.nyc_output').filter(file => /^playwright-.*\.json$/.test(file))) {
-        actual.merge(JSON.parse(fs.readFileSync(`.nyc_output/${file}`)));
-    }
+
+function preparedJson(file, expected, label) {
+    const bytes = fs.readFileSync(file);
+    if (createHash('sha256').update(bytes).digest('hex') !== expected) throw new Error(`${label} changed during collection`);
+    return JSON.parse(bytes);
 }
-const baseline = createCoverageMap(JSON.parse(fs.readFileSync('.runtime/js-baseline.json')));
-const scope = JSON.parse(fs.readFileSync('coverage/javascript-scope.json'));
-if (scope.run !== run.id) throw new Error('JavaScript scope belongs to another run');
+
+const run = JSON.parse(fs.readFileSync('coverage/run.json'));
+const scope = preparedJson('coverage/javascript-scope.json', run.javascriptScopeHash, 'JavaScript scope');
 // Match the source-relative paths used during preparation, even under a checkout like /var/build.
 const isExcluded = javascriptExclusions(run.testFiles, scope.excluded);
-const keepSource = file => !isExcluded(sourcePath(file));
-actual.filter(keepSource);
-baseline.filter(keepSource);
-// Zero counters captured DURING instrumentation include JS never loaded by a test.
-// Merging these cannot invent a hit, including when no scoped script was loaded.
-for (const file of actual.files()) {
-    if (!baseline.files().includes(file)) throw new Error(`Browser coverage outside the discovered scope: ${file}`);
-    for (const key of ['statementMap', 'fnMap', 'branchMap']) {
-        if (JSON.stringify(actual.fileCoverageFor(file).data[key]) !== JSON.stringify(baseline.fileCoverageFor(file).data[key])) {
-            throw new Error(`Browser JavaScript instrumentation is stale: ${file}`);
-        }
-    }
-}
-baseline.merge(actual);
-for (const file of scope.requiredExecuted) {
-    if (!Object.values(baseline.fileCoverageFor(path.resolve('src', file)).s).some(count => count > 0)) throw new Error(`Required JavaScript asset did not execute: ${file}`);
-}
+const maps = mergeCoverage({
+    runId: run.id, scope, sourceRoot: 'src',
+    baseline: preparedJson('.runtime/js-baseline.json', run.javascriptBaselineHash, 'JavaScript baseline'),
+    inputs: browserInputs(run.runner || 'cypress'),
+    isExcluded: file => isExcluded(sourcePath(file))
+});
 fs.mkdirSync('.nyc_output', {recursive: true});
-fs.writeFileSync('.nyc_output/out.json', JSON.stringify(baseline));
-const entries = new Map(scope.included.map(entry => [entry.coveragePath, entry]));
-const maps = Object.fromEntries(['all', 'application', 'libraries'].map(group => [group, createCoverageMap({})]));
-for (const file of baseline.files()) {
-    const entry = entries.get(file);
-    if (!entry) throw new Error(`Missing JavaScript scope entry: ${file}`);
-    const data = {...baseline.fileCoverageFor(file).toJSON(), path: path.resolve('src', entry.path)};
-    for (const group of ['all', entry.group]) maps[group].addFileCoverage(structuredClone(data));
-}
+fs.writeFileSync('.nyc_output/out.json', JSON.stringify(maps.all));
 const groups = {};
 for (const [group, coverageMap] of Object.entries(maps)) {
     const dir = group === 'all' ? 'coverage/js' : `coverage/js-${group}`;

@@ -15,9 +15,9 @@ while (( $# )); do
             echo 'Demo: --demo installs OpenBlogware, runs the sample tests and generates coverage.'
             exit 0 ;;
         --demo) demo=1 ;;
-        --playwright) MAGELENS_RUNNER=playwright ;;
+        --playwright) PHPLENS_RUNNER=playwright ;;
         --container-only) container_only=1 ;;
-        --runner=cypress|--runner=playwright) MAGELENS_RUNNER=${1#*=}; export MAGELENS_RUNNER ;;
+        --runner=cypress|--runner=playwright) PHPLENS_RUNNER=${1#*=}; export PHPLENS_RUNNER ;;
         --project-name|--domain-id|--version)
             [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail "$usage"
             case "$1" in
@@ -89,7 +89,7 @@ trap cleanup_install EXIT
 
 demo_files() {
     docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
-        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$MAGELENS_RUNNER" "${demo_stage#"$ROOT/"}" "$@"
+        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$PHPLENS_RUNNER" "${demo_stage#"$ROOT/"}" "$@"
 }
 if (( demo )); then
     command -v curl >/dev/null || fail 'Install curl to download the demo.'
@@ -112,7 +112,7 @@ fi
 # Mount only the helper, before Compose can create application bind mounts.
 check_demo_database() {
     local volume running
-    volume=$(project_database_volume)
+    volume=$(core_compose_volume dbdata)
     [[ -n "$volume" ]] || return 0
     running=$(dc ps --status running -q db)
     if [[ -z "$running" ]]; then
@@ -125,7 +125,6 @@ check_demo_database() {
 if (( demo )); then check_demo_database; fi
 compose_settings
 touch .env
-source "$ROOT/bin/application-domain"
 configure_application_domain .env "$requested_domain"
 # Persist environment overrides so a later bin/start uses the same public origin.
 temp=$(mktemp .env.XXXXXX)
@@ -137,7 +136,7 @@ compose_settings
 rm -f .runtime/installed
 # Create bind mounts as the checkout owner before Docker can create them as root.
 mkdir -p .runtime/composer .runtime/caddy coverage
-printf '%s\n' "$MAGELENS_RUNNER" > .runtime/runner
+printf '%s\n' "$PHPLENS_RUNNER" > .runtime/runner
 auth=()
 [[ -z ${COMPOSER_AUTH:-} ]] || auth=(-e COMPOSER_AUTH)
 cli_version=$(docker run --rm --network none "$SHOPWARE_IMAGE" shopware-cli --version)

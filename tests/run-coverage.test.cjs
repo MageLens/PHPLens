@@ -66,6 +66,13 @@ execute() {
     const installCoverage = () => {
         const result = f.run('bin/install-coverage');
         assert.equal(result.status, 0, result.stderr);
+        const bootstrap = f.calls();
+        assert.equal(bootstrap.length, 1);
+        assert.equal(bootstrap[0].args[0], 'build');
+        assert.ok(bootstrap[0].args.includes('docker/shopware/runner.Dockerfile'));
+        assert.ok(bootstrap[0].args.includes('type=local,dest=.runtime/core'));
+        assert.match(f.read('calls'), /runner node \/opt\/magelens\/browser-smoke\.cjs/);
+        write('calls.jsonl', '');
         write('calls', '');
     };
     const runCoverage = (args = [], failure = '') => f.run('bin/run-coverage', args, {TEST_FAILURE: failure});
@@ -87,6 +94,26 @@ function workflow(t, {failure, args, profile = true, ...options} = {}) {
     return {...result, root, calls, exists};
 }
 
+test('a failed Core download preserves the published report before checking or starting services', t => {
+    const f = workspace(t);
+    f.installed();
+    fs.mkdirSync(path.join(f.root, 'coverage'));
+    f.write('coverage/.published', 'old');
+    f.write('coverage/index.html', '<html>previous report</html>');
+    fs.writeFileSync(path.join(f.root, 'commands/curl'), '#!/bin/sh\nexit 7\n', {mode: 0o755});
+
+    for (const args of [[], ['--start']]) {
+        const result = f.run('bin/run-coverage', args, {XDG_CACHE_HOME: path.join(f.root, 'cache')});
+        assert.equal(result.status, 1, result.stderr);
+        assert.doesNotMatch(result.stderr, /Browser runner is stopped/);
+        assert.match(result.stderr, /Core/);
+        assert.deepEqual(f.calls(), []);
+        assert.equal(f.exists('.runtime/workflow.lock'), false);
+        assert.equal(f.read('coverage/.published'), 'old');
+        assert.equal(f.read('coverage/index.html'), '<html>previous report</html>');
+    }
+});
+
 test('Shopware metadata uses the current coverage configuration or an empty object without creating the file', t => {
     for (const config of [undefined, {vendorRoots: ['vendor/shopware/storefront/Controller']}]) {
         const r = workflow(t, {config});
@@ -97,7 +124,8 @@ test('Shopware metadata uses the current coverage configuration or an empty obje
 });
 
 for (const runner of ['cypress', 'playwright']) {
-    for (const file of ['docker/shopware/twig-parser/composer.json', 'docker/shopware/twig-parser/composer.lock', 'docker/shopware/config/cache.yaml']) {
+    for (const file of ['package-lock.json', 'docker/shopware/runner.Dockerfile',
+        'docker/shopware/twig-parser/composer.json', 'docker/shopware/twig-parser/composer.lock', 'docker/shopware/config/cache.yaml']) {
         test(`${runner}: changing ${file} requires reinstall before touching reports or services`, t => {
             const f = coverageWorkspace(t, {runner});
             const previous = f.coverageFingerprint();

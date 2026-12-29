@@ -12,9 +12,9 @@ PHPLens currently collects PHP, JavaScript/TypeScript, and server-rendered Twig 
 
 | Dependency | Role | Version source |
 | --- | --- | --- |
-| PCOV fork (`vitaliyboyko/pcov`) | Collects PHP line coverage from HTTP requests and exports native coverage records | [`dependencies.yaml`](../dependencies.yaml) |
-| `phpunit/php-code-coverage` | Processes PHP line coverage and generates Clover output | [PHP report Composer lockfile](../docker/php/composer.lock) |
-| Cypress and `@cypress/code-coverage`, or Playwright (`@playwright/test`) | Run browser scenarios and collect Istanbul counters through the selected runner | [npm lockfile](../package-lock.json) |
+| [PCOV](https://github.com/MageLens/PCOV) | Collects PHP line coverage from HTTP requests and exports native coverage records | [Core tag](../package.json) |
+| `phpunit/php-code-coverage` | Processes PHP line coverage and generates Clover output | [Core tag](../package.json) |
+| Cypress and `@cypress/code-coverage`, or Playwright (`@playwright/test`) | Run browser scenarios and collect Istanbul counters through the selected runner | `CORE_VERSION` in [dependencies.yaml](../dependencies.yaml) |
 | Istanbul (`istanbul-lib-instrument`, `istanbul-lib-coverage`, `istanbul-lib-report`, `istanbul-reports`) | Instruments standalone JavaScript and TypeScript, merges counters, and generates coverage data | [npm lockfile](../package-lock.json) |
 | `magelens/twig-code-coverage` | Parses templates using the application's Twig environment. PHPLens records server-side execution with its Twig extension. | [Twig parser Composer lockfile](../docker/shopware/twig-parser/composer.lock) |
 | MageLens Core (`@magelens/core`) | Provides the shared HTML theme for the overview and coverage reports | [npm lockfile](../package-lock.json) |
@@ -34,6 +34,8 @@ Install from the repository root with `./install.sh`. Cypress is the default. To
 Add Cypress specs under `src/tests/e2e/cypress/` using `*.cy.js` or `*.cy.ts`, or Playwright specs under `src/tests/e2e/playwright/` using `*.spec.js` or `*.spec.ts`. Plugin specs under `src/custom/plugins/*/tests/e2e/cypress/` and `src/custom/plugins/*/tests/e2e/playwright/` also run by default. Set `tests.cypress` or `tests.playwright` in `coverage.config.json` to replace the corresponding default globs. Playwright specs directly in `src/tests/e2e/playwright/` can import `test` and `expect` from `../../../../playwright/support.cjs`. For an existing fixture, wrap its test object with `withCoverage(baseTest)` from the same support file.
 
 Run `./bin/run-coverage` from the repository root. The command builds a disposable application copy, warms the configured pages before starting collection, and restores the normal application afterward. All configured tests must pass before the report is published.
+
+Playwright honors expected failures and successful retries. A skipped final attempt blocks publication. Every executed attempt must complete coverage collection without uncaught application errors, even with `test.fail()`.
 
 | Option | Effect |
 | --- | --- |

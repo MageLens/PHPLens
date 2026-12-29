@@ -14,14 +14,13 @@ const {spawnSync} = require('node:child_process');
 
 const repo = path.resolve(__dirname, '..');
 // Inputs of coverage_fingerprint, so bin/run-coverage reaches its first Compose command.
-const tooling = ['package.json', 'package-lock.json', 'compose.coverage.yaml', 'docker/shopware', 'docker/php/composer.json',
-    'docker/php/composer.lock', 'docker/runner'];
+const tooling = ['package.json', 'package-lock.json', 'compose.coverage.yaml', 'docker/shopware'];
 
 function workspace(t, content = '') {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-project-')));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     for (const file of ['install.sh', 'dependencies.yaml', 'bin/install', 'bin/common', 'bin/dependencies', 'bin/compose-project',
-        'bin/application-domain', 'bin/application-compose', 'bin/start', 'bin/runner', 'bin/install-coverage', 'bin/run-coverage', ...tooling]) {
+        'bin/application-compose', 'bin/start', 'bin/runner', 'bin/install-coverage', 'bin/run-coverage', ...tooling]) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
     fs.mkdirSync(path.join(root, '.runtime'));
@@ -38,7 +37,7 @@ if (args[0] === 'ps') {
 }
 if (args[0] === 'volume') {
     if (args[1] === 'create') console.log(args.at(-1));
-    if (args[1] === 'inspect') console.log(fs.realpathSync(process.cwd()));
+    if (args[1] === 'inspect') console.log(process.env.TEST_VOLUME_OWNER || fs.realpathSync(process.cwd()));
     process.exit(0);
 }
 if (args[0] === 'compose' && args[1] === 'version') {console.log('2.24.4'); process.exit(0);}
@@ -48,12 +47,12 @@ if (args[0] === 'run') {
     else process.exit(29);
     process.exit(0);
 }
-fs.appendFileSync('calls.jsonl', JSON.stringify({args, project: process.env.COMPOSE_PROJECT_NAME, runner: process.env.MAGELENS_RUNNER}) + '\\n');
+fs.appendFileSync('calls.jsonl', JSON.stringify({args, project: process.env.COMPOSE_PROJECT_NAME, runner: process.env.PHPLENS_RUNNER}) + '\\n');
 process.exit(Number(process.env.TEST_DOCKER_EXIT || 0));
 `, {mode: 0o755});
     const run = (script, args = [], env = {}, cwd = root) => spawnSync('bash', [script, ...args], {
         cwd, encoding: 'utf8', env: {...process.env, COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
-            APPLICATION_HTTPS_PORT: '', RUNNER_VIEW_PORT: '', MAGELENS_RUNNER: '', PATH: `${root}/commands:${process.env.PATH}`, ...env}
+            APPLICATION_HTTPS_PORT: '', RUNNER_VIEW_PORT: '', PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', PATH: `${root}/commands:${process.env.PATH}`, ...env}
     });
     const read = file => fs.readFileSync(path.join(root, file), 'utf8');
     const write = (file, value) => fs.writeFileSync(path.join(root, file), value);

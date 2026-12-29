@@ -1,9 +1,11 @@
-// Copyright (c)  MageLens
-// SPDX-License-Identifier: Elastic-2.0
-// License: see LICENSE in the repository root.
+/*
+ * Copyright (c)  PHPLens
+ * SPDX-License-Identifier: Elastic-2.0
+ * License: see LICENSE in the repository root.
+ */
 
 const assert = require('node:assert/strict');
-const {chromium} = require('playwright-core');
+const {chromium} = require('@playwright/test');
 
 async function main() {
     const origin = process.env.SHOPWARE_ORIGIN;

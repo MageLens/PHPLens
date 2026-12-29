@@ -1,16 +1,19 @@
 <?php
 /*
- * SPDX-FileCopyrightText: Private Entrepreneur Vitalii Boiko
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
 
 declare(strict_types=1);
-require '/opt/report/vendor/autoload.php';
-require getenv('MAGELENS_REPORT_DATA') ?: __DIR__ . '/../docker/php/report-data.php';
 
+use MageLens\Core\PhpCoverage\V1 as Php;
 use SebastianBergmann\CodeCoverage\Report\Clover;
 use SebastianBergmann\CodeCoverage\Report\Html\Facade;
+
+require '/opt/report/vendor/autoload.php';
+require_once '/opt/php-coverage/index.php';
+require_once '/opt/pcov-tools/pcov_manifest_tools.php';
 
 function check(bool $condition, string $message): void
 {
@@ -21,7 +24,7 @@ function lineOf(string $source, string $needle): int
     foreach (explode("\n", $source) as $index => $line) if (str_contains($line, $needle)) return $index + 1;
     throw new RuntimeException("Missing fixture: $needle");
 }
-$root = sys_get_temp_dir() . '/magelens-php-report-' . bin2hex(random_bytes(6));
+$root = sys_get_temp_dir() . '/phplens-php-report-' . bin2hex(random_bytes(6));
 mkdir($root . '/original/app/code/Fixture', 0777, true);
 mkdir($root . '/runtime/app/code/Fixture', 0777, true);
 try {
@@ -81,8 +84,25 @@ PHTML;
     $matchLines = [lineOf($source, '$classes = array_filter'), lineOf($source, '}, [new stdClass')];
     foreach ($matchLines as $line) check(($raw[$mixed][$line] ?? 0) > 0, "PCOV missed match boundary $line");
     check($classes === [stdClass::class], 'Match fixture did not execute its callbacks');
-    $coverage = applicationPhpReportData($scope, $raw, $hashes, 'Playwright HTTP fixture', $root . '/original', $root . '/runtime');
+    $coverage = Php\reportData($scope, $raw, $hashes, 'Playwright HTTP fixture', $root . '/original', $root . '/runtime');
     $data = $coverage->getData()->lineCoverage();
+
+    // Exercise the same native record boundary as the request collector.
+    $run = str_repeat('a', 32);
+    $deployment = str_repeat('b', 64);
+    $state = ['identity' => ['id' => $deployment], 'manifest' => null,
+        'scope' => pcov_manifest_source_inventory(array_keys($scope))];
+    mkdir("$root/requests");
+    Php\exportRecord("$root/requests/request", $run, $state, ['uri' => '/fixture']);
+    file_put_contents("$root/requests/request.twig.json", json_encode(['run' => $run, 'hits' => []]));
+    $requests = [];
+    $records = Php\mergeRecords("$root/requests", $run, $state, $deployment,
+        static function (string $name, array $metadata) use (&$requests): void {
+            $requests[$name] = $metadata['uri'];
+        });
+    check($requests === ['request' => '/fixture'], 'Twig sidecar changed the PHP request inventory');
+    check($records['merged'] == $raw, 'Native export differs from the request counters');
+
     $lines = $data[$root . '/original/app/code/Fixture/mixed.phtml'];
     check(!empty($lines[lineOf($source, "\$label = 'visible'")]), 'Executed PHP is missing');
     $unexecuted = lineOf($source, "\$label = 'never-php'");
@@ -122,11 +142,11 @@ PHTML;
     }
     $reported = (int) $node->project->metrics['statements'];
     check($reported === array_sum(array_map('count', $data)), 'Clover denominator differs from filtered data');
-    $tokens = applicationPhpTokenLines("<?php\r\n/* comment */\r\necho 'yes';\r\n?>\r\n<script>never()</script>");
+    $tokens = Php\phpTokenLines("<?php\r\n/* comment */\r\necho 'yes';\r\n?>\r\n<script>never()</script>");
     check(array_keys($tokens) === [3], 'CRLF/comment/tag handling is incorrect');
     file_put_contents($root . '/original/app/code/Fixture/mixed.phtml', $source . "\n<?php echo 'changed'; ?>");
     try {
-        applicationPhpReportData($scope, $raw, $hashes, 'fixture', $root . '/original', $root . '/runtime');
+        Php\reportData($scope, $raw, $hashes, 'fixture', $root . '/original', $root . '/runtime');
         throw new RuntimeException('Changed original source was accepted');
     } catch (RuntimeException $error) {
         check(str_contains($error->getMessage(), 'missing or changed'), $error->getMessage());

@@ -31,7 +31,7 @@ License: see LICENSE in the repository root.
 
 ## Mandatory gate before every release
 
-1. Identify the complete E2E suite and required configuration matrix from project instructions, scripts, and CI configuration. The inherited Magento nine-case matrix was removed with its workflows in #9; until #17 defines Shopware release qualification, no release can pass this gate. A filtered subset of the active matrix or a single entry does not satisfy this gate.
+1. Identify the complete E2E suite and required configuration matrix from project instructions, scripts, and CI configuration. For PHPLens this is the `Release` workflow: `Checks`, `Shopware installer` and `Shopware coverage` with both runners and their comparison. A filtered subset of the active matrix or a single entry does not satisfy this gate.
 2. Execute the entire suite in GitHub Actions against the final release candidate and wait for every job to finish. Also complete all other project-required release checks. Verify exit statuses and reports; confirm expected tests actually ran and all passed.
    Require complete coverage equality across runners and hosts for the same application. Inspect file inventories, covered/uncovered outcomes, totals, DOM observations and measurement limitations; do not hide differences behind matching percentages, scope exclusions or tolerances. Normalize only non-semantic OS/run differences and repeated-hit frequencies.
 3. Block release and any claim of readiness if tests fail, are skipped or pending, are interrupted, or cannot run. Missing suites, credentials, services, or evidence of completion are blockers, not assumed successes.

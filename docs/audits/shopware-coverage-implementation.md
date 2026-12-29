@@ -6,7 +6,7 @@ License: see LICENSE in the repository root.
 
 # Shopware browser coverage implementation
 
-Status: implementation and focused local verification complete; GitHub Actions qualification remains incomplete. This report complements the historical [transition audit](shopware-transition.md).
+Status: historical report of the first browser coverage implementation (#1). [PHPLens coverage](../coverage.md) describes the current behavior, including Twig coverage. This report complements the historical [transition audit](shopware-transition.md).
 
 ## Implemented behavior
 

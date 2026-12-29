@@ -6,7 +6,7 @@ License: see LICENSE in the repository root.
 
 # Shopware local development
 
-Docker with Compose 2.24.4 or newer, Bash, curl and tar are required. PHP, Shopware CLI, Composer and Node run in the application container.
+Docker with Compose 2.24.4 or newer, Bash, curl, OpenSSL and tar are required. PHP, Shopware CLI, Composer and Node run in the application container. The first Compose command downloads Core. Later runs verify and reuse the archive in `${XDG_CACHE_HOME:-$HOME/.cache}/magelens/core`.
 
 ## Quick start
 
@@ -79,6 +79,8 @@ APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
   ./install.sh --container-only --project-name client-shop client-shop.test
 ```
 
+Commands check every Compose service and the database volume against the checkout path. Removing the containers leaves the volume protected. Run commands from the owning checkout or choose a separate project for another shop.
+
 ## Work on the shop
 
 Shopware lives in `src/`. Put plugins and themes under `src/custom/plugins/`, and apps under `src/custom/apps/`. Version application source and Composer lockfiles. Keep local environment files, keys, vendor packages, caches, uploads and compiled assets out of Git.
@@ -130,7 +132,7 @@ Pass a file path relative to `src/`. The command prints source units, block defi
 
 ## Run browser tests with coverage
 
-Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. After upgrading tooling, rerun installation before collecting coverage.
+Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. To select the runner through the environment, for example in CI, set `PHPLENS_RUNNER=cypress` or `PHPLENS_RUNNER=playwright`. The former `MAGELENS_RUNNER` is still read when `PHPLENS_RUNNER` is unset and prints a deprecation notice. After upgrading tooling, rerun installation before collecting coverage.
 
 ```bash
 ./bin/run-coverage

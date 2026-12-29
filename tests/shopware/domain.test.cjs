@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
-const helper = path.resolve(__dirname, '../../bin/application-domain');
+const helper = path.resolve(__dirname, '../../bin/compose-project');
 
 test('Shopware installations default to shopware.test', t => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-domain-'));

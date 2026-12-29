@@ -1,9 +1,6 @@
-# Copyright (c)  MageLens
+# Copyright (c)  PHPLens
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
-
-# TO DO [SW-AUDIT-013]: Retain updates for inherited coverage manifests. Add platform-specific
-# manifest policy when the coverage packages and image build are separated.
 
 version: 2
 updates:
@@ -17,11 +14,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
+    # Core pins Cypress, its coverage adapter and the Playwright dependency chain.
+    ignore:
+      - dependency-name: cypress
+      - dependency-name: '@cypress/code-coverage'
+      - dependency-name: "@playwright/test"
+      - dependency-name: playwright
+      - dependency-name: playwright-core
     groups:
       coverage-tooling:
         patterns: ['*']
-  - package-ecosystem: composer
-    directory: /docker/php
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 2

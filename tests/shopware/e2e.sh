@@ -70,8 +70,8 @@ verify_report() {
     local label=$1
     node "$root/tests/shopware/verify-coverage.cjs" coverage "$label"
     node "$root/tests/shopware/verify-twig-products.cjs"
-    mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
-    cp -R coverage/. "$root/shopware-reports/$MAGELENS_RUNNER/$label/"
+    mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$label"
+    cp -R coverage/. "$root/shopware-reports/$PHPLENS_RUNNER/$label/"
     [[ ! -f .runtime/coverage-override-active && ! -f .runtime/hooks-active ]]
     # The normal application must still work after coverage restores its mounts.
     ./bin/application-compose exec -T app php /tools/ready.php
@@ -81,8 +81,8 @@ verify_report() {
 verify_blog_report() {
     local label=$1
     node "$root/tests/shopware/verify-openblogware.cjs" coverage
-    mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$label"
-    cp -R coverage/. "$root/shopware-reports/$MAGELENS_RUNNER/$label/"
+    mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$label"
+    cp -R coverage/. "$root/shopware-reports/$PHPLENS_RUNNER/$label/"
     ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
 }
 
@@ -93,12 +93,12 @@ install_probe_regressions() {
     rm -rf src/custom/plugins/WerklOpenBlogware
     rm -f ".runtime/openblogware-demo"
     local suffix
-    [[ "$MAGELENS_RUNNER" == cypress ]] && suffix=cy.js || suffix=spec.js
-    local suite="src/tests/e2e/$MAGELENS_RUNNER"
+    [[ "$PHPLENS_RUNNER" == cypress ]] && suffix=cy.js || suffix=spec.js
+    local suite="src/tests/e2e/$PHPLENS_RUNNER"
     rm -f "$suite/blog-baseline.$suffix" "$suite/blog-pagination.$suffix"
     cp -R "$root/examples/shopware/CoverageProbe" src/custom/plugins/
     for spec in shopware twig-products; do
-        cp "$root/examples/shopware/e2e/$MAGELENS_RUNNER/$spec.js" "$suite/$spec.$suffix"
+        cp "$root/examples/shopware/e2e/$PHPLENS_RUNNER/$spec.js" "$suite/$spec.$suffix"
     done
     ./bin/console plugin:refresh --no-interaction
     ./bin/console plugin:install --activate CoverageProbe --no-interaction
@@ -169,17 +169,24 @@ verify_invalid_twig() {
     rm -f -- "$template"
     rmdir "$fixture"
 }
+install_without_runner_override() {
+    env -u PHPLENS_RUNNER -u MAGELENS_RUNNER ./install.sh "$@"
+}
+
 version=()
 [[ -z ${SHOPWARE_TEST_VERSION:-} ]] || version=(--version "$SHOPWARE_TEST_VERSION")
 cd "$work/fresh"
 # Exercise installation and the first coverage run with no configuration file.
 demo=()
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
+    # Resolve runner overrides in the disposable checkout, away from any local selection.
+    source ./bin/common
     rm coverage.config.json
     demo=(--demo)
-    if [[ $MAGELENS_RUNNER == playwright ]]; then demo=(--playwright --demo); fi
+    if [[ $PHPLENS_RUNNER == playwright ]]; then demo=(--playwright --demo); fi
 fi
-APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 env -u MAGELENS_RUNNER ./install.sh ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
+APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
+    install_without_runner_override ${demo[@]+"${demo[@]}"} --container-only --project-name "$suffix-fresh" ${version[@]+"${version[@]}"} ci-shop.test \
     | tee "$work/fresh-install.log"
 verify_cache
 verify_twig_parser
@@ -188,7 +195,7 @@ verify_twig_parser
 verify_invalid_twig
 if (( ${#demo[@]} )); then
     grep -Fx 'Open the combined coverage report: https://ci-shop.test:18443/coverage/index.html' "$work/fresh-install.log"
-    [[ $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
+    [[ $(cat .runtime/runner) == "$PHPLENS_RUNNER" ]]
     grep -Fx 'Administration  https://ci-shop.test:18443/admin' "$work/fresh-install.log"
     grep -Fx 'Username  admin' "$work/fresh-install.log"
     grep -Fx 'Password  shopware' "$work/fresh-install.log"
@@ -202,43 +209,40 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     runner_image=$(./bin/application-compose images -q runner)
     [[ -n "$runner_image" ]]
     bash "$root/tests/runner-container.sh" "$runner_image"
-    if [[ "$MAGELENS_RUNNER" == cypress ]]; then
-        mkdir -p tests/fixtures
-        cp "$root/tests/cypress-regressions.cjs" tests/
-        cp -R "$root/tests/fixtures/cypress-runner" tests/fixtures/
-        ./bin/runner node tests/cypress-regressions.cjs
-        mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER"
-        cp coverage/cypress-runner-results.json "$root/shopware-reports/$MAGELENS_RUNNER/"
+    if [[ "$PHPLENS_RUNNER" == cypress ]]; then
+        ./bin/runner node /opt/magelens/regressions/run.cjs
+        mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER"
+        cp coverage/cypress-runner-results.json "$root/shopware-reports/$PHPLENS_RUNNER/"
     fi
     initial_run=$(cat coverage/.published)
     [[ ! -e coverage.config.json ]]
     # Both globs select the installed specs. Only the broad one reaches bundled examples.
     printf '{"tests":{"%s":["**/e2e/%s/**/*.js","src/tests/e2e/%s/*.js"]}}\n' \
-        "$MAGELENS_RUNNER" "$MAGELENS_RUNNER" "$MAGELENS_RUNNER" > coverage.config.json
+        "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" > coverage.config.json
     config_hash=$(sha256sum coverage.config.json)
-    env -u MAGELENS_RUNNER ./install.sh --container-only --demo
-    [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$MAGELENS_RUNNER" ]]
+    install_without_runner_override --container-only --demo
+    [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$PHPLENS_RUNNER" ]]
     verify_blog_report reinstall
     for scenario in baseline pagination; do
         ./bin/run-coverage --demo-scenario="$scenario"
         run_id=$(cat coverage/.published)
         report=".runtime/demo-reports/$scenario-$run_id"
         node "$root/tests/shopware/verify-openblogware.cjs" "$report" "$scenario"
-        mkdir -p "$root/shopware-reports/$MAGELENS_RUNNER/$scenario"
-        cp -R "$report/." "$root/shopware-reports/$MAGELENS_RUNNER/$scenario/"
+        mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$scenario"
+        cp -R "$report/." "$root/shopware-reports/$PHPLENS_RUNNER/$scenario/"
     done
     install_probe_regressions
     qualify_coverage rerun
-    [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$MAGELENS_RUNNER/reinstall/.published")" ]]
+    [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$PHPLENS_RUNNER/reinstall/.published")" ]]
     [[ $(sha256sum coverage.config.json) == "$config_hash" ]]
-    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' src/tests/e2e/"$MAGELENS_RUNNER"/*)" ]]
+    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' src/tests/e2e/"$PHPLENS_RUNNER"/*)" ]]
     cp "$root/coverage.config.json" .
     first_run=$(node -p "require('./coverage/run.json').id")
     # PHP report rules with real PCOV hits, in the coverage image the run just built.
-    docker run --rm -v "$root/tests:/tests:ro" -v "$PWD/docker/php:/report-source:ro" \
-        -e MAGELENS_REPORT_DATA=/report-source/report-data.php "$suffix-fresh-coverage-app" \
+    docker run --rm -v "$root/tests:/tests:ro" \
+        "$suffix-fresh-coverage-app" \
         php -d pcov.directory=/tmp -d pcov.exclude= /tests/php-report.test.php
-    if [[ "$MAGELENS_RUNNER" == cypress ]]; then
+    if [[ "$PHPLENS_RUNNER" == cypress ]]; then
         failing_spec=src/tests/e2e/cypress/failure.cy.js
         printf "it('deliberate acceptance failure', () => { throw new Error('controlled failure'); });\n" > "$failing_spec"
     else
@@ -255,10 +259,10 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     # The selected runner falls back to its default plugin location while only the other runner has a
     # configured path; the configured runner's path matches nothing in this checkout. The repeated run
     # therefore executes only the moved specs, which exercise the same probe pages as before.
-    [[ "$MAGELENS_RUNNER" == cypress ]] && other=playwright || other=cypress
-    default_specs=src/custom/plugins/CoverageProbe/tests/e2e/$MAGELENS_RUNNER
+    [[ "$PHPLENS_RUNNER" == cypress ]] && other=playwright || other=cypress
+    default_specs=src/custom/plugins/CoverageProbe/tests/e2e/$PHPLENS_RUNNER
     mkdir -p "$(dirname "$default_specs")"
-    mv "src/tests/e2e/$MAGELENS_RUNNER" "$default_specs"
+    mv "src/tests/e2e/$PHPLENS_RUNNER" "$default_specs"
     node -e '
         const fs = require("node:fs");
         const [other, directory] = process.argv.slice(1);
