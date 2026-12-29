@@ -29,7 +29,7 @@ function checkPublication(results, publish) {
     const reporter = new Reporter();
     const scenario = {title: 'scenario', location: {file: 'spec.js'}, results,
         outcome: () => results.length === 1 ? 'expected' : 'flaky'};
-    reporter.onBegin({}, {allTests: () => [scenario]});
+    reporter.onBegin({projects: [], filteredProjects: []}, {suites: [], allTests: () => [scenario]});
     const override = reporter.onEnd({status: 'passed'});
     const report = JSON.parse(fs.readFileSync('coverage/playwright-results.json'));
     assert.equal(suitePassed(report, ['spec.js']), publish, JSON.stringify(results));
@@ -48,7 +48,7 @@ test('Playwright honors expected failures and distinguishes skipped, interrupted
         ['passed', 'flaky', 'passed']
     ];
     const reporter = new Reporter();
-    reporter.onBegin({}, {allTests: () => states.map(([status, outcome], index) => ({
+    reporter.onBegin({projects: [], filteredProjects: []}, {suites: [], allTests: () => states.map(([status, outcome], index) => ({
         outcome: () => outcome,
         title: `scenario ${index}`, results: status ? [{status, annotations: [browser, collected]}] : [],
         location: {file: `spec-${index}.js`}

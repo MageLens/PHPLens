@@ -25,7 +25,7 @@ function patterns(runner, config = configuration()) {
 }
 
 function select(runner, {root = process.cwd(), config = configuration(root)} = {}) {
-    const exclude = runner === 'cypress' ? ['*.hot-update.js', ...repositoryExcludes] : repositoryExcludes;
+    const exclude = runner === 'cypress' ? [...command.cypressExcludes, ...repositoryExcludes] : repositoryExcludes;
     return command.discoverSpecs(runner, {root, config, defaults: defaults[runner], exclude});
 }
 
@@ -33,8 +33,7 @@ function resolve(runner, options) {
     return select(runner, options).specs;
 }
 
-function discover(runner, config, selectionFile) {
-    const {specs} = selectionFile ? command.readSelection(selectionFile, runner) : select(runner, {config});
+function discover(runner, config, {specs}) {
     const testFiles = new Set(specs);
     // Keep the other runner's tests and helpers out of application coverage.
     const other = runner === 'cypress' ? 'playwright' : 'cypress';
@@ -57,8 +56,8 @@ function discover(runner, config, selectionFile) {
     return {specs, testFiles: [...testFiles].sort(), testDirectories};
 }
 
-if (require.main === module) {
-    command.discoverForCommand(process.argv[3], () => select(process.argv[2]));
-}
-
 module.exports = {configuration, patterns, resolve, discover, repositoryExcludes, NoBrowserTestsError: command.NoSpecsError};
+
+if (require.main === module) {
+    command.discoverSuite(process.argv[2], process.argv[3], {exclude: repositoryExcludes});
+}

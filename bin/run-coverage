@@ -3,9 +3,7 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-# Keep help and unsupported arguments offline, even before installation.
-for option in "$@"; do
-    [[ "$option" == --help || "$option" == -h ]] || continue
+adapter_usage() {
     cat <<'HELP'
 Usage: ./bin/run-coverage [options]
 Run the configured Shopware browser suite and collect PHP, JavaScript and Twig coverage.
@@ -22,39 +20,29 @@ Configure tests.cypress and tests.playwright in coverage.config.json.
 An empty suite exits 3 before service, cache or report changes.
 Coverage always builds disposable assets and restores the normal app afterward.
 HELP
-    exit 0
-done
+}
+case ${1:-} in --help|-h) adapter_usage; exit 0 ;; esac
+
+CORE_CHECK_STATE=1
 source "$(dirname "$0")/common"
 CORE_COVERAGE_FLAGS='start refresh-cache refresh-assets restart-php'
-for option in "$@"; do
-    case "$option" in
-        --runner="$PHPLENS_RUNNER") continue ;;
-        --runner=cypress|--runner=playwright) fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.' ;;
-    esac
-    [[ "$option" == --* && "$option" != *" "* && " $CORE_COVERAGE_FLAGS " == *" ${option#--} "* ]] ||
-        fail "Unknown option: $option. Use --help."
-done
-load_compose || fail 'Could not load the pinned Core tools.'
-core_coverage_options "$@"
-runner=$PHPLENS_RUNNER
-[[ -f .runtime/installed && -f .runtime/coverage-profile ]] || fail 'Run ./install.sh to install the coverage runtime and browser runner.'
-lock_workflow
-[[ "$(cat .runtime/coverage-build 2>/dev/null || true)" == "$runner $(coverage_fingerprint)" ]] || fail 'Coverage tooling changed. Rerun ./install.sh with your saved runner selection.'
-core_read_profile .runtime/coverage-profile '' "$SHOPWARE_CHECKOUT"
-[[ "$CORE_RUNNER" == "$runner" && "$CORE_SESSION" == managed ]] || fail 'Installation profile conflict. Rerun ./install.sh.'
-preflight
-check_cache_paths src
+CORE_REMEDY='Rerun ./install.sh with the required runner selection.'
+CORE_INSTALLED_RUNNER=$PHPLENS_RUNNER CORE_EXPECTED_TARGET=$SHOPWARE_CHECKOUT CORE_EXPECTED_SESSION=managed
 
-# Check the suite before invalidating publication, starting services or flushing Redis.
-discovery=(exec -T runner)
-if (( CORE_START )); then discovery=(run --rm --no-deps -T runner); fi
-selection=.runtime/browser-spec-selection.json
-rm -f -- "$selection"
-dc "${discovery[@]}" node bin/test-suites.cjs "$runner" "$selection" || {
-    status=$?
-    (( status != 3 && ! CORE_START )) || exit "$status"
-    fail 'Cannot discover tests. If the browser runner is stopped, use --start.'
+adapter_missing_profile() { fail 'Run ./install.sh to install the coverage runtime and browser runner.'; }
+check_installation() {
+    [[ -f .runtime/installed ]] || adapter_missing_profile
+    [[ "$(cat .runtime/coverage-build 2>/dev/null || true)" == "$CORE_RUNNER $(coverage_fingerprint)" ]] ||
+        fail 'Coverage tooling changed. Rerun ./install.sh with your saved runner selection.'
+    preflight || return 1
+    check_cache_paths src
 }
+select_tests() {
+    core_discover_managed core_runner_probe node bin/test-suites.cjs "$CORE_RUNNER"
+}
+run_coverage() {
+runner=$CORE_RUNNER
+selection=$CORE_SELECTION
 report_ready=0 override_active=0
 coverage_php() {
     coverage_dc exec -T app php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 "$@"
@@ -102,7 +90,7 @@ cleanup() {
         if (( result == 0 )); then printf '%s\n' "$run_id" > coverage/.published.tmp || result=1; fi
         if (( result == 0 )); then mv coverage/.published.tmp coverage/.published || result=1; fi
     fi
-    rmdir "$ROOT/.runtime/workflow.lock" || result=1
+    core_release_workflow_lock || result=1
     if (( result == 0 && report_ready )); then
         printf '\nOpen the combined coverage report: %s/coverage/index.html\n' "$SHOPWARE_ORIGIN"
     else
@@ -157,16 +145,19 @@ coverage_php bin/console theme:compile --sync --no-interaction
 clear_cache
 if (( CORE_RESTART_PHP )); then coverage_dc restart -t 60 app; coverage_dc up -d --wait --wait-timeout 180 app; fi
 coverage_php /tools/ready.php
-browser_script=bin/run-browser.cjs
-[[ "$runner" != playwright ]] || browser_script=bin/run-playwright.cjs
+core_browser_commands
 coverage_php /tools/twig-baseline.php
 say 'Warming application pages without collecting execution'
-dc exec -T runner timeout --signal=TERM --kill-after=10s 600s node "$browser_script" --warmup
+dc exec -T runner "${CORE_WARMUP[@]}"
 coverage_php /application/docker/php/manifest.php
 coverage_php /application/docker/php/collection.php start
 say "Running all configured $runner scenarios"
-dc exec -T runner node "$browser_script"
+dc exec -T runner node "${CORE_BROWSER_ARGS[@]}"
 say 'Generating and verifying PHP, JavaScript and Twig reports'
 coverage_php /application/docker/php/report.php
 dc exec -T runner sh -c 'node bin/report-browser.cjs && node bin/coverage/twig-report.cjs && node bin/finalize.cjs'
 report_ready=1
+}
+
+CORE_WORKFLOW_PROCESS=current
+core_coverage_command .runtime/coverage-profile .runtime/workflow.lock check_installation select_tests run_coverage "$@"

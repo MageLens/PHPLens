@@ -75,7 +75,8 @@ function deploymentSources(source = 'src') {
 function prepare(selectionFile) {
     const runner = process.env.MAGELENS_RUNNER || 'cypress';
     const config = suites.configuration();
-    const {specs, testFiles, testDirectories} = suites.discover(runner, config, selectionFile);
+    const selection = require('@magelens/core/coverage-command/v1').selectedSuite(selectionFile, runner);
+    const {specs, testFiles, testDirectories} = suites.discover(runner, config, selection);
     const inputs = JSON.parse(fs.readFileSync('.runtime/shopware-project.json'));
     const vendors = require('@magelens/core/coverage-command/v1').vendorRoots('src', config);
     if (vendors.length !== (config.vendorRoots?.length ?? 0)) throw new Error('Missing vendor coverage root');
@@ -115,7 +116,7 @@ function prepare(selectionFile) {
         .map(file => ({path: file.slice(4), reason: 'Component/JSX source instrumentation is not supported; compiled template code is not measured.'}));
     for (const directory of ['coverage', '.nyc_output', 'cypress/screenshots', 'cypress/videos']) fs.rmSync(directory, {recursive: true, force: true});
     const run = {id: randomBytes(16).toString('hex'), platform: 'shopware', runner, startedAt: new Date().toISOString(),
-        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, specs, testFiles, twigSources,
+        collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, selection, specs, testFiles, twigSources,
         deploymentSources: deploymentSources(),
         configHash: createHash('sha256').update(JSON.stringify(config)).digest('hex'),
         browser: {name: 'chrome-for-testing', version: process.env.CHROME_VERSION}};
@@ -140,12 +141,6 @@ function prepare(selectionFile) {
 }
 
 if (require.main === module) {
-    try {
-        prepare(process.argv[2]);
-    } catch (error) {
-        if (!(error instanceof suites.NoBrowserTestsError)) throw error;
-        console.error(error.message);
-        process.exitCode = error.exitCode;
-    }
+    prepare(process.argv[2]);
 }
 module.exports = {inventory, mirror, prepare, deploymentSources};

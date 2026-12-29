@@ -10,10 +10,7 @@ const {specPatterns} = require('./bin/project.cjs');
 const {repositoryExcludes} = require('./bin/test-suites.cjs');
 module.exports = defineConfig({
     testDir: '.',
-    // Only an active collection should pin discovery to its prepared inventory.
-    testMatch: playwrightSpecMatch({config: {tests: {
-        playwright: require('node:fs').existsSync('coverage/.active-run') ? require('./coverage/run.json').specs : specPatterns('playwright')
-    }}}),
+    testMatch: playwrightSpecMatch({config: {tests: {playwright: specPatterns('playwright')}}}),
     testIgnore: ['**/node_modules/**', '**/.runtime/**', ...repositoryExcludes.map(pattern => `${__dirname}/${pattern}`)],
     workers: 1,
     retries: 0,

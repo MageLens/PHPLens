@@ -8,6 +8,10 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 source "$ROOT/bin/dependencies"
 load_dependencies "$ROOT/dependencies.yaml"
+load_compose || { echo "Could not load the pinned Core tools." >&2; exit 1; }
+if [[ ${CORE_CHECK_STATE:-} == 1 ]]; then
+    CORE_INITIAL_STATE=$(core_installation_state)
+fi
 export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
 source "$ROOT/bin/compose-project"
 export SHOPWARE_CHECKOUT=$(pwd -P)
@@ -15,8 +19,10 @@ if [[ -z ${PHPLENS_RUNNER:-} && -n ${MAGELENS_RUNNER:-} ]]; then
     printf 'MAGELENS_RUNNER is deprecated; use PHPLENS_RUNNER.\n' >&2
     PHPLENS_RUNNER=$MAGELENS_RUNNER
 fi
-PHPLENS_RUNNER=${PHPLENS_RUNNER:-$(cat .runtime/runner 2>/dev/null || printf cypress)}
-[[ "$PHPLENS_RUNNER" == cypress || "$PHPLENS_RUNNER" == playwright ]] || { printf 'Invalid saved runner selection.\n' >&2; exit 1; }
+saved_runner=''
+if [[ -f .runtime/runner ]]; then saved_runner=$(cat .runtime/runner); fi
+core_saved_runner .runtime/coverage-profile "$saved_runner" "${PHPLENS_RUNNER:-}"
+PHPLENS_RUNNER=$CORE_RUNNER
 export PHPLENS_RUNNER
 
 # Match the installer's literal dotenv format without sourcing application secrets.
@@ -96,6 +102,5 @@ preflight() {
     core_docker_preflight
 }
 lock_workflow() {
-    mkdir -p .runtime
-    core_acquire_workflow_lock "$ROOT/.runtime/workflow.lock"
+    core_lock_checkout "$ROOT"
 }

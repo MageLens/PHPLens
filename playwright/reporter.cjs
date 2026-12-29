@@ -4,9 +4,6 @@
  * License: see LICENSE in the repository root.
  */
 
-const fs = require('node:fs');
-const {playwrightResults} = require('@magelens/core/browser-suite/v1');
-
 // Playwright can accept a fixture failure under test.fail() or after a retry.
 function publicationError(tests) {
     for (const test of tests) {
@@ -23,19 +20,4 @@ function publicationError(tests) {
     }
 }
 
-class CoverageReporter {
-    onBegin(_config, suite) { this.tests = suite.allTests(); }
-    onEnd(result) {
-        const run = JSON.parse(fs.readFileSync('coverage/run.json'));
-        const tests = this.tests || [];
-        const report = playwrightResults(run.id, result.status, tests, {annotation: 'phplens-browser', useOutcome: true});
-        report.message = publicationError(tests);
-        if (report.message && report.status === 'passed') report.status = 'failed';
-        fs.writeFileSync('coverage/playwright-results.json', JSON.stringify(report, null, 2));
-        if (report.message) {
-            console.error(report.message);
-            return {status: report.status};
-        }
-    }
-}
-module.exports = CoverageReporter;
+module.exports = require('@magelens/core/coverage-command/v1').reporter({annotation: 'phplens-browser', publicationError});

@@ -3,36 +3,32 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-source "$(dirname "$0")/common"
 usage='Usage: ./install.sh [--version 6.7.x.y] [--playwright] [--demo] [--container-only] [--project-name NAME] [--domain-id ID] [domain]'
-shared_options=() runner_requested=0
-requested_domain='' requested_project='' requested_version='' domain_id='' container_only=0
-while (( $# )); do
+adapter_usage() {
+    echo "$usage"
+    echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
+    echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
+}
+case ${1:-} in --help|-h) adapter_usage; exit 0 ;; esac
+CORE_CHECK_STATE=1
+source "$(dirname "$0")/common"
+requested_version='' domain_id=''
+adapter_option() {
     case "$1" in
-        --help|-h)
-            echo "$usage"
-            echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
-            echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
-            exit 0 ;;
-        --demo) shared_options+=("$1") ;;
-        --playwright) shared_options+=("$1"); runner_requested=1 ;;
-        --container-only) container_only=1 ;;
-        --runner=cypress|--runner=playwright) shared_options+=("--${1#*=}"); runner_requested=1 ;;
-        --project-name|--domain-id|--version)
+        --domain-id|--version)
             [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail "$usage"
-            case "$1" in
-                --project-name) requested_project=$2 ;;
-                --domain-id) domain_id=$2 ;;
-                --version) requested_version=$2 ;;
-            esac
-            shift ;;
-        --project-name=?*) requested_project=${1#*=} ;;
+            if [[ $1 == --domain-id ]]; then domain_id=$2; else requested_version=$2; fi
+            CORE_CONSUMED=1 ;;
         --version=?*) requested_version=${1#*=} ;;
-        -*) fail "$usage" ;;
-        *) [[ -z "$requested_domain" ]] || fail "$usage"; requested_domain=$1 ;;
+        *) fail "$usage" ;;
     esac
-    shift
-done
+}
+CORE_INSTALL_FLAGS='demo playwright runner container-only project-name domain'
+CORE_DEFAULT_RUNNER=$PHPLENS_RUNNER
+core_installation_command "$@"
+requested_project=$CORE_PROJECT requested_domain=$CORE_DOMAIN container_only=$CORE_CONTAINER_ONLY
+export PHPLENS_RUNNER=$CORE_RUNNER
+demo=$CORE_DEMO
 [[ -z "$domain_id" || "$domain_id" =~ ^[0-9a-fA-F]{32}$ ]] || fail '--domain-id takes a 32-character hexadecimal domain ID.'
 [[ -z "$requested_version" || "$requested_version" =~ ^v?6\.7\.[0-9]+\.[0-9]+$ ]] || fail '--version takes an exact stable Shopware 6.7 release (for example, 6.7.16.1).'
 requested_version=${requested_version#v}
@@ -44,17 +40,7 @@ if (( ${#source_files[@]} )); then
         [[ -f src/$file ]] || fail "Expected a complete Shopware project in src/ (missing $file). Move partial or Magento source to another checkout."
     done
 fi
-resolve_compose_project "$requested_project"
-# Reinstallation retains the saved runner unless explicitly changed.
-if (( ! runner_requested )); then shared_options+=("--$PHPLENS_RUNNER"); fi
-core_install_options "${shared_options[@]}"
-export PHPLENS_RUNNER=$CORE_RUNNER
-demo=0
-[[ $CORE_KIND != demo ]] || demo=1
-preflight
-verify_compose_project_checkout
-lock_workflow
-resolve_compose_project "$requested_project"
+core_begin_install "$ROOT" "$requested_project" resolve_compose_project preflight verify_compose_project_checkout
 source_files=(src/*)
 
 # The first demo check runs before the runner volume exists. Use the same
@@ -97,7 +83,7 @@ cleanup_install() {
     local status=$?
     if (( stop_demo_db )); then (dc stop db) || status=1; fi
     if [[ -n "$stage" ]]; then rm -rf -- "$stage" || status=1; fi
-    rmdir "$ROOT/.runtime/workflow.lock" || status=1
+    core_release_workflow_lock || status=1
     exit "$status"
 }
 trap cleanup_install EXIT
@@ -222,7 +208,5 @@ if [[ $state == empty ]]; then
 fi
 if (( demo )); then
     # Hand off to the same locked workflow used for subsequent runs.
-    rmdir "$ROOT/.runtime/workflow.lock"
-    trap - EXIT
-    exec "$ROOT/bin/run-coverage"
+    core_handoff_coverage "$ROOT"
 fi

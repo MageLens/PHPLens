@@ -19,7 +19,7 @@ module.exports = defineConfig({
     e2e: {
         baseUrl: process.env.CYPRESS_BASE_URL || 'https://shopware.test',
         specPattern: specPatterns(),
-        excludeSpecPattern: ['*.hot-update.js', ...repositoryExcludes],
+        excludeSpecPattern: [...require('@magelens/core/coverage-command/v1').cypressExcludes, ...repositoryExcludes],
         supportFile: 'cypress/support/e2e.js',
         setupNodeEvents(on, config) {
             if (config.expose.warmup) {

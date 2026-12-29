@@ -24,6 +24,17 @@ function workspace(t) {
     return {root, write};
 }
 
+function probe(root, runner) {
+    for (const file of ['bin/test-suites.cjs', 'bin/project.cjs', 'cypress.config.cjs', 'playwright.config.cjs', 'playwright/reporter.cjs']) {
+        fs.cpSync(path.join(repo, file), path.join(root, file));
+    }
+    fs.mkdirSync(path.join(root, '.runtime'), {recursive: true});
+    fs.rmSync(path.join(root, '.runtime/browser-spec-selection.json'), {force: true});
+    return spawnSync(process.execPath, ['bin/test-suites.cjs', runner, '.runtime/browser-spec-selection.json'], {
+        cwd: root, encoding: 'utf8', env: {...process.env, NODE_PATH: path.join(repo, 'node_modules')}
+    });
+}
+
 function defaultSuites(f) {
     f.write('src/tests/e2e/cypress/store.cy.ts', '');
     f.write('src/tests/e2e/playwright/admin.spec.ts', '');
@@ -123,11 +134,9 @@ test('Playwright discovers current application specs after a previous coverage r
 
 test('coverage preparation reports the paths it searched when the suite is empty', t => {
     const {root} = workspace(t);
-    const result = spawnSync(process.execPath, [path.join(repo, 'bin/coverage/prepare.cjs')], {
-        cwd: root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: 'cypress'}
-    });
+    const result = probe(root, 'cypress');
     assert.equal(result.status, 3);
-    assert.equal(result.stderr, 'No Cypress tests available. Searched: ' + suites.patterns('cypress', {}).join(', ') + '\n');
+    assert.equal(result.stdout, 'No Cypress tests available. Searched: ' + suites.patterns('cypress', {}).join(', ') + '\n');
 });
 
 test('root and Shopware specs coexist unless the runner has an explicit replacement', t => {
@@ -185,11 +194,9 @@ for (const runner of ['cypress', 'playwright']) {
         fs.cpSync(path.join(repo, 'examples'), path.join(f.root, 'examples'), {recursive: true});
         assert.throws(() => suites.resolve(runner, {root: f.root}), suites.NoBrowserTestsError);
         f.write('coverage.config.json', broad);
-        const result = spawnSync(process.execPath, [path.join(repo, 'bin/coverage/prepare.cjs')], {
-            cwd: f.root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: runner}
-        });
+        const result = probe(f.root, runner);
         assert.equal(result.status, 3);
-        assert.ok(result.stderr.includes('tests available. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
+        assert.ok(result.stdout.includes('tests available. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
     });
 
     test(runner + ': overlapping patterns prepare each application and installed demo spec once', t => {
@@ -240,7 +247,15 @@ function prepared(t, runner = 'playwright', setup = () => {}) {
     f.write('src/custom/plugins/Probe/tests/unit/fixture.php', '<?php throw new Exception("not runtime");');
     f.write('src/custom/plugins/Probe/src/Resources/public/administration/assets/generated.js', 'throw new Error("generated output is not source");');
     const env = {...process.env, MAGELENS_RUNNER: runner, CHROME_VERSION: '157.0.8103.78'};
-    const execute = file => spawnSync(process.execPath, [file], {cwd: f.root, env, encoding: 'utf8'});
+    const execute = file => {
+        const args = [file];
+        if (file === 'bin/coverage/prepare.cjs') {
+            const result = probe(f.root, runner);
+            if (result.status !== 0) return result;
+            args.push('.runtime/browser-spec-selection.json');
+        }
+        return spawnSync(process.execPath, args, {cwd: f.root, env, encoding: 'utf8'});
+    };
     setup(f);
     const preparation = execute('bin/coverage/prepare.cjs');
     assert.equal(preparation.status, 0, preparation.stderr);
@@ -353,7 +368,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const run = f.read('coverage/run.json');
     f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
     f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, requests: [{run: run.id}]});
-    f.write(`coverage/${runner}-results.json`, {schema: 1, runner, status: runner === 'cypress' ? 'finished' : 'passed',
+    f.write(`coverage/${runner}-results.json`, {schema: 1, runner, projects: run.selection.projects, status: runner === 'cypress' ? 'finished' : 'passed',
         run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0, tests: [{title: 'storefront', status: 'passed'}],
         totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file, tests: 1})) : run.specs,
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
@@ -394,7 +409,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
         {totalPassed: 0, totalPending: 1, tests: tests('pending')},
         {totalPassed: 0, totalFailed: 1, tests: tests('failed')}]) {
         f.write(file, {...results, ...change});
-        assert.match(f.execute('bin/finalize.cjs').stderr, /The configured full suite did not pass/);
+        assert.match(f.execute('bin/finalize.cjs').stderr, new RegExp('The full ' + (runner === 'cypress' ? 'Cypress' : 'Playwright') + ' suite did not pass'));
         assert.ok(!fs.existsSync(path.join(f.root, 'coverage/summary.json')));
     }
     f.write(file, results);
@@ -784,7 +799,7 @@ test('missing PHP scope fails before replacing previous evidence', t => {
 
 test('preparation prints the viewer root URL for configured and default ports', t => {
     const f = prepared(t);
-    const runPrepare = extra => spawnSync(process.execPath, ['bin/coverage/prepare.cjs'], {
+    const runPrepare = extra => spawnSync(process.execPath, ['bin/coverage/prepare.cjs', '.runtime/browser-spec-selection.json'], {
         cwd: f.root, encoding: 'utf8',
         env: {...process.env, MAGELENS_RUNNER: 'playwright', CHROME_VERSION: '157.0.8103.78',
             APPLICATION_DOMAIN: 'shopware.test', RUNNER_VIEW_PORT: '', CYPRESS_VIEW_PORT: '', ...extra}
