@@ -41,7 +41,11 @@ case "$1" in
         if [[ "$2" == version ]]; then echo 2.24.4
         elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
         elif [[ "\${*: -5}" == 'ps --status running -q db' ]]; then echo "\${RUNNING_DB:-}"
-        elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
+        elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"
+        elif [[ "$*" == *'shopware-cli project admin-build'* && -n \${DEMO_ADMIN_BUILD:-} ]]; then
+            node -e "$DEMO_ADMIN_BUILD"
+            exit "\${DEMO_ADMIN_BUILD_EXIT:-0}"
+        fi ;;
     run)
         if [[ "$*" == *redis-settings.php* ]]; then printf '%s' "\${REDIS_SETTINGS:-}"; exit 0; fi
         if [[ "$*" == *" node bin/install-demo.cjs "* ]]; then
@@ -402,6 +406,7 @@ for (const runner of ['cypress', 'playwright']) {
         assert.equal(result.status, 0, result.stderr);
         assert.equal(f.read(spec), 'baseline');
         assert.ok(f.exists(plugin + '/src/WerklOpenBlogware.php'));
+        assert.ok(f.exists('.runtime/openblogware-demo'));
         assert.ok(!f.exists('src/tests/e2e/' + (runner === 'playwright' ? 'cypress' : 'playwright')));
         assert.match(f.read('docker-calls'), /plugin:refresh.*plugin:install --activate WerklOpenBlogware.*project storefront-build.*project admin-build/s);
         assert.doesNotMatch(f.read('docker-calls'), /stop db/);
@@ -474,7 +479,7 @@ test('demo ownership survives restoring src alone and switching runners, while p
 test('a stale runtime marker cannot authorize a replacement plugin or an incomplete unmarked copy', t => {
     const f = demoWorkspace(t);
     const plugin = 'src/custom/plugins/WerklOpenBlogware';
-    f.write('.runtime/demo-enabled', '');
+    f.write('.runtime/openblogware-demo', '');
     f.write(plugin + '/README.md', 'unrelated');
     assert.match(f.install(['--demo']).stderr, /OpenBlogware already exists/);
     assert.deepEqual(fs.readdirSync(f.file(plugin)), ['README.md']);
@@ -515,7 +520,7 @@ test('invalid demo domain restores the database state after a successful login c
         assert.match(calls, /database.php demo/);
         if (running) assert.doesNotMatch(calls, /up .* db|stop db/);
         else assert.match(calls, /up .* db.*database.php demo.*stop db/s);
-        assert.ok(!f.exists('.runtime/workflow.lock') && !f.exists('.runtime/demo-enabled'));
+        assert.ok(!f.exists('.runtime/workflow.lock') && !f.exists('.runtime/openblogware-demo'));
     }
 });
 
@@ -544,7 +549,7 @@ test('incompatible demo login preserves the installed shop, saved selection and 
     assert.match(calls, /--network existing-shop_default .*\/tools\/database.php demo.*stop db/s);
     assert.doesNotMatch(calls, /stop app|composer install|database.php domains|plugin:|system:install/);
     for (const [file, value] of Object.entries(files)) assert.equal(f.read(file), value);
-    for (const file of ['.runtime/workflow.lock', '.runtime/demo-enabled', 'src/custom', 'src/tests/e2e/playwright', 'coverage-calls']) {
+    for (const file of ['.runtime/workflow.lock', '.runtime/openblogware-demo', 'src/custom', 'src/tests/e2e/playwright', 'coverage-calls']) {
         assert.ok(!f.exists(file), file);
     }
 });
@@ -563,4 +568,169 @@ test('demo rejects foreign plugins, symlinks and incompatible suites before chan
     assert.match(f.install(['--demo']).stderr, /excludes/);
     assert.ok(!f.exists(plugin) && !f.exists('.env') && !f.exists('other/e2e'));
     assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});
+
+function addAdminFixtureFiles(f) {
+    const base = 'demo-fixtures/plugin/src/Resources';
+    f.write(base + '/app/administration/package-lock.json', '{"lockfileVersion":3,"origin":"upstream"}\n');
+    f.write(base + '/public/administration/.vite/entrypoints.json', '{"entry":"upstream"}\n');
+    f.write(base + '/public/administration/.vite/manifest.json', '{"manifest":"upstream"}\n');
+    f.write(base + '/public/administration/assets/index-old.js', 'console.log("upstream");\n');
+    f.write(base + '/public/administration/assets/index-old.js.map', '{"version":3}\n');
+}
+
+const simulateAdminBuild = `
+const fs = require('node:fs');
+const plugin = 'src/custom/plugins/WerklOpenBlogware/src/Resources';
+fs.writeFileSync(plugin + '/app/administration/package-lock.json', '{"lockfileVersion":3,"origin":"built"}\\n');
+fs.writeFileSync(plugin + '/public/administration/.vite/entrypoints.json', '{"entry":"built"}\\n');
+fs.writeFileSync(plugin + '/public/administration/.vite/manifest.json', '{"manifest":"built"}\\n');
+fs.rmSync(plugin + '/public/administration/assets/index-old.js', {force: true});
+fs.rmSync(plugin + '/public/administration/assets/index-old.js.map', {force: true});
+fs.writeFileSync(plugin + '/public/administration/assets/index-new.js', 'console.log("built");\\n');
+`;
+
+test('demo reinstall accepts installer-written admin build outputs while detecting local edits to lockfile and generated assets', t => {
+    const f = demoWorkspace(t);
+    addAdminFixtureFiles(f);
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
+    const lockfile = plugin + '/src/Resources/app/administration/package-lock.json';
+    const manifest = plugin + '/src/Resources/public/administration/.vite/manifest.json';
+    const addedAsset = plugin + '/src/Resources/public/administration/assets/index-new.js';
+    const deletedMap = plugin + '/src/Resources/public/administration/assets/index-old.js.map';
+    const buildFile = plugin + '/.magelens-demo-build.json';
+
+    const first = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(first.status, 0, first.stderr);
+    assert.ok(!f.exists(deletedMap), 'admin-build deleted upstream source map');
+    assert.ok(f.exists(addedAsset), 'admin-build created hashed asset');
+    const recorded = JSON.parse(f.read(buildFile));
+    assert.equal(recorded.version, 1);
+    assert.equal(recorded.revision, f.read(plugin + '/.magelens-demo').trim());
+    assert.ok(recorded.files['src/Resources/app/administration/package-lock.json']);
+    assert.ok(recorded.files['src/Resources/public/administration/assets/index-new.js']);
+    assert.equal(recorded.files['src/Resources/public/administration/assets/index-old.js.map'], undefined);
+
+    // Repeat install succeeds and does not re-create build-deleted files.
+    const repeat = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(repeat.status, 0, repeat.stderr);
+    assert.ok(!f.exists(deletedMap));
+    assert.ok(f.exists(addedAsset));
+
+    // Restoring src alone and switching runners also succeeds.
+    const restored = demoWorkspace(t);
+    addAdminFixtureFiles(restored);
+    fs.cpSync(f.file('src'), restored.file('src'), {recursive: true});
+    const switched = restored.install(['--playwright', '--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(switched.status, 0, switched.stderr);
+
+    // Genuine local edit to the tracked lockfile is detected and preserved.
+    const builtLock = f.read(lockfile);
+    f.write(lockfile, '{"lockfileVersion":3,"origin":"local-edit"}\n');
+    let conflict = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /package-lock\.json differs from the demo/);
+    assert.equal(f.read(lockfile), '{"lockfileVersion":3,"origin":"local-edit"}\n');
+    f.write(lockfile, builtLock);
+
+    // Genuine local edit to a build-modified Vite manifest is detected and preserved.
+    const builtManifest = f.read(manifest);
+    f.write(manifest, '{"manifest":"local-edit"}\n');
+    conflict = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /manifest\.json differs from the demo/);
+    assert.equal(f.read(manifest), '{"manifest":"local-edit"}\n');
+    f.write(manifest, builtManifest);
+
+    // Genuine local edit to a build-added asset is detected and preserved.
+    const builtAsset = f.read(addedAsset);
+    f.write(addedAsset, 'console.log("local-edit");\n');
+    conflict = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /index-new\.js differs from the demo/);
+    assert.equal(f.read(addedAsset), 'console.log("local-edit");\n');
+    f.write(addedAsset, builtAsset);
+
+    // Genuine local file added inside the generated directory is detected and preserved.
+    const customAsset = plugin + '/src/Resources/public/administration/assets/custom.js';
+    f.write(customAsset, 'console.log("custom");\n');
+    conflict = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /custom\.js differs from the demo/);
+    assert.equal(f.read(customAsset), 'console.log("custom");\n');
+    fs.unlinkSync(f.file(customAsset));
+
+    // Genuine local edit to plugin PHP source remains protected.
+    f.write(plugin + '/src/WerklOpenBlogware.php', '<?php // custom');
+    conflict = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(conflict.status, 1);
+    assert.match(conflict.stderr, /WerklOpenBlogware\.php differs from the demo/);
+    assert.equal(f.read(plugin + '/src/WerklOpenBlogware.php'), '<?php // custom');
+});
+
+test('interrupted demo build records catchable failure outputs and fails closed on unrecorded differences', t => {
+    const f = demoWorkspace(t);
+    addAdminFixtureFiles(f);
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
+    const lockfile = plugin + '/src/Resources/app/administration/package-lock.json';
+    const unrecordedAsset = plugin + '/src/Resources/public/administration/assets/unrecorded.js';
+    const buildFile = plugin + '/.magelens-demo-build.json';
+
+    // Catchable build failure: admin-build mutates files then exits non-zero; cleanup records exact partial bytes.
+    const failed = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild, DEMO_ADMIN_BUILD_EXIT: '1'});
+    assert.equal(failed.status, 1, failed.stderr);
+    assert.ok(!f.exists('.runtime/workflow.lock'));
+    assert.ok(JSON.parse(f.read(buildFile)).files['src/Resources/app/administration/package-lock.json']);
+
+    // A local edit to the lockfile after the failed build is still detected.
+    const partialLock = f.read(lockfile);
+    f.write(lockfile, '{"lockfileVersion":3,"origin":"after-failure-edit"}\n');
+    const edited = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(edited.status, 1);
+    assert.match(edited.stderr, /package-lock\.json differs from the demo/);
+    f.write(lockfile, partialLock);
+
+    // Retrying without local edits recovers and completes.
+    const recovered = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(recovered.status, 0, recovered.stderr);
+
+    // Unrecorded mid-build mutation (for example after SIGKILL before cleanup could snapshot) fails closed.
+    const builtLock = f.read(lockfile);
+    f.write(lockfile, '{"lockfileVersion":3,"origin":"unrecorded-sigkill"}\n');
+    const unrecordedLock = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(unrecordedLock.status, 1);
+    assert.match(unrecordedLock.stderr, /package-lock\.json differs from the demo/);
+    assert.equal(f.read(lockfile), '{"lockfileVersion":3,"origin":"unrecorded-sigkill"}\n');
+    f.write(lockfile, builtLock);
+
+    f.write(unrecordedAsset, 'console.log("unrecorded-sigkill");\n');
+    const unrecordedAdded = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(unrecordedAdded.status, 1);
+    assert.match(unrecordedAdded.stderr, /unrecorded\.js differs from the demo/);
+    assert.equal(f.read(unrecordedAsset), 'console.log("unrecorded-sigkill");\n');
+});
+
+test('same-revision older install without a build manifest fails safely on modified lockfile and rejects invalid manifests', t => {
+    const f = demoWorkspace(t);
+    addAdminFixtureFiles(f);
+    const plugin = 'src/custom/plugins/WerklOpenBlogware';
+    const buildFile = plugin + '/.magelens-demo-build.json';
+
+    assert.equal(f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild}).status, 0);
+    // Simulate a pre-fix same-revision install (marker matches, but no build manifest exists).
+    fs.unlinkSync(f.file(buildFile));
+    const older = f.install(['--demo'], {DEMO_ADMIN_BUILD: simulateAdminBuild});
+    assert.equal(older.status, 1);
+    assert.match(older.stderr, /package-lock\.json differs from the demo/);
+
+    // Invalid, unexpected-field or symlinked build manifest is rejected before mutating the workspace.
+    f.write('manifest-target', '{}');
+    fs.symlinkSync(f.file('manifest-target'), f.file(buildFile));
+    assert.match(f.install(['--demo']).stderr, /Invalid demo build manifest/);
+    fs.unlinkSync(f.file(buildFile));
+    const revision = f.read(plugin + '/.magelens-demo').trim();
+    f.write(buildFile, JSON.stringify({version: 1, revision, building: true, files: {}}));
+    assert.match(f.install(['--demo']).stderr, /Invalid demo build manifest/);
+    f.write(buildFile, JSON.stringify({version: 1, revision, files: {'src/WerklOpenBlogware.php': '0'.repeat(64)}}));
+    assert.match(f.install(['--demo']).stderr, /Invalid demo build manifest/);
 });

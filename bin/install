@@ -77,8 +77,10 @@ fi
 stage=''
 demo_stage=''
 stop_demo_db=0
+demo_build_started=0
 cleanup_install() {
     local status=$?
+    if (( demo_build_started )); then demo_files --record-build || status=1; fi
     if (( stop_demo_db )); then (dc stop db) || status=1; fi
     if [[ -n "$demo_stage" ]]; then rm -rf -- "$demo_stage" || status=1; fi
     if [[ -n "$stage" ]]; then rm -rf -- "$stage" || status=1; fi
@@ -207,8 +209,11 @@ if (( demo )); then
         run_app "${setup_php[@]}" < "$demo_stage/samples/seed.php"
         touch .runtime/openblogware-demo
     fi
+    demo_build_started=1
     run_app shopware-cli project storefront-build --no-interaction
     run_app shopware-cli project admin-build --no-interaction
+    demo_files --record-build
+    demo_build_started=0
 fi
 run_app php bin/console assets:install --no-interaction
 run_app php bin/console theme:compile --sync --no-interaction

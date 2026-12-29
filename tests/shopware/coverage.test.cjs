@@ -45,23 +45,70 @@ test('defaults select application and plugin browser suites and never tooling te
     assert.deepEqual(suites.resolve('playwright', {root: f.root}), defaultPlaywright);
 });
 
-test('a demo comparison selects one spec and still excludes the full suite from coverage', t => {
-    const f = workspace(t);
-    const baseline = 'src/tests/e2e/cypress/blog-baseline.cy.js';
-    const pagination = 'src/tests/e2e/cypress/blog-pagination.cy.js';
-    f.write(baseline, '');
-    f.write(pagination, '');
-    const result = spawnSync(process.execPath, ['-e', `
-        const assert = require('node:assert/strict');
-        const suites = require(${JSON.stringify(path.join(repo, 'bin/test-suites.cjs'))});
-        const run = suites.discover('cypress', {}, 'pagination');
-        assert.deepEqual(run.specs, [${JSON.stringify(pagination)}]);
-        assert.deepEqual(run.testFiles, [${JSON.stringify(baseline)}, ${JSON.stringify(pagination)}]);
-        const config = {tests: {cypress: [${JSON.stringify(baseline)}]}};
-        assert.throws(() => suites.discover('cypress', config, 'pagination'), /missing or excluded/);
-    `], {cwd: f.root, encoding: 'utf8'});
-    assert.equal(result.status, 0, result.stderr);
-});
+for (const runner of ['cypress', 'playwright']) {
+    const suffix = runner === 'cypress' ? '.cy.js' : '.spec.js';
+    const other = runner === 'cypress' ? 'playwright' : 'cypress';
+    const otherSuffix = other === 'cypress' ? '.cy.js' : '.spec.js';
+    for (const scenario of ['baseline', 'pagination']) {
+        test(`${runner}: demo scenario ${scenario} selects one spec, preserves full exclusions and validates finalization`, t => {
+            const baseline = `src/tests/e2e/${runner}/blog-baseline${suffix}`;
+            const pagination = `src/tests/e2e/${runner}/blog-pagination${suffix}`;
+            const userSpec = `src/tests/e2e/${runner}/app${suffix}`;
+            const otherSpec = `src/tests/e2e/${other}/app${otherSuffix}`;
+            const selected = scenario === 'baseline' ? baseline : pagination;
+            const unselected = scenario === 'baseline' ? pagination : baseline;
+            const expectedTestFiles = [userSpec, baseline, pagination, otherSpec].sort();
+
+            const f = prepared(t, runner, fixture => {
+                fixture.write(baseline, 'runBaseline();');
+                fixture.write(pagination, 'runPagination();');
+            }, {PHPLENS_DEMO_SCENARIO: scenario});
+
+            const run = f.read('coverage/run.json');
+            assert.equal(run.scenario, scenario);
+            assert.deepEqual(run.specs, [selected]);
+            assert.deepEqual(run.testFiles, expectedTestFiles);
+            for (const spec of expectedTestFiles) {
+                assert.ok(!Object.hasOwn(run.sources, spec), spec);
+            }
+
+            // Prepare and finalize must reject a scenario when coverage.config.json excludes it.
+            const excludeSelected = {tests: {[runner]: [unselected]}};
+            const discoverCheck = spawnSync(process.execPath, ['-e', `
+                const assert = require('node:assert/strict');
+                const suites = require(${JSON.stringify(path.join(repo, 'bin/test-suites.cjs'))});
+                assert.throws(() => suites.discover(${JSON.stringify(runner)}, ${JSON.stringify(excludeSelected)}, ${JSON.stringify(scenario)}), /missing or excluded/);
+            `], {cwd: f.root, encoding: 'utf8'});
+            assert.equal(discoverCheck.status, 0, discoverCheck.stderr);
+
+            f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
+            f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, requests: [{run: run.id}]});
+            const [twig] = run.twigSources;
+            const block = 'b'.repeat(64);
+            f.write('coverage/twig-baseline.json', {run: run.id, files: [{
+                path: twig, fingerprint: run.sources['src/' + twig],
+                units: [{kind: 'if', line: 1}], blocks: [{id: block, name: '<probe>', line: 1, column: 1}], diagnostics: [],
+            }]});
+            f.write(`coverage/raw/php/${run.id}/req.pcov`, '');
+            f.write(`coverage/raw/php/${run.id}/req.twig.json`, {run: run.id, hits: {[twig]: [1]}, blockHits: {[twig]: [block]}});
+            assert.equal(f.execute('bin/report-browser.cjs').status, 0);
+            assert.equal(f.execute('bin/coverage/twig-report.cjs').status, 0);
+
+            const makeResults = specs => ({
+                schema: 1, runner, status: runner === 'cypress' ? 'finished' : 'passed',
+                run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0, totalPending: 0, totalSkipped: 0,
+                tests: [{title: scenario, status: 'passed'}],
+                specs: runner === 'cypress' ? specs.map(file => ({path: file, tests: 1})) : specs,
+                browser: {name: 'chrome-for-testing', version: run.browser.version},
+            });
+            f.write(`coverage/${runner}-results.json`, makeResults([unselected]));
+            assert.match(f.execute('bin/finalize.cjs').stderr, /The configured full suite did not pass/);
+            f.write(`coverage/${runner}-results.json`, makeResults([selected]));
+            const finalized = f.execute('bin/finalize.cjs');
+            assert.equal(finalized.status, 0, finalized.stderr);
+        });
+    }
+}
 
 test('broad application patterns exclude repository tooling for both runners', t => {
     const f = workspace(t);
@@ -215,7 +262,7 @@ for (const runner of ['cypress', 'playwright']) {
     });
 }
 
-function prepared(t, runner = 'playwright', setup = () => {}) {
+function prepared(t, runner = 'playwright', setup = () => {}, extraEnv = {}) {
     const f = workspace(t);
     for (const directory of ['bin', 'playwright', 'cypress', 'assets', 'docker']) fs.cpSync(path.join(repo, directory), path.join(f.root, directory), {recursive: true});
     fs.symlinkSync(path.join(repo, 'node_modules'), path.join(f.root, 'node_modules'), 'dir');
@@ -235,7 +282,7 @@ function prepared(t, runner = 'playwright', setup = () => {}) {
     f.write('src/custom/plugins/Probe/src/Resources/app/administration/src/component.vue', '<template><p>Ignored</p></template>');
     f.write('src/custom/plugins/Probe/tests/unit/fixture.php', '<?php throw new Exception("not runtime");');
     f.write('src/custom/plugins/Probe/src/Resources/public/administration/assets/generated.js', 'throw new Error("generated output is not source");');
-    const env = {...process.env, MAGELENS_RUNNER: runner, CHROME_VERSION: '157.0.8103.78'};
+    const env = {...process.env, MAGELENS_RUNNER: runner, CHROME_VERSION: '157.0.8103.78', ...extraEnv};
     const execute = file => spawnSync(process.execPath, [file], {cwd: f.root, env, encoding: 'utf8'});
     setup(f);
     const preparation = execute('bin/coverage/prepare.cjs');

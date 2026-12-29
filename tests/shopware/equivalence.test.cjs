@@ -142,4 +142,16 @@ test('verify-openblogware preserves fixture-specific scenario assertions before 
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /Unexpected page-two teaser coverage/);
     assert.equal(fs.existsSync(path.join(dir, 'equivalence.json')), false);
+
+    const paginationDir = path.join(root, 'pagination');
+    createOpenBlogwareReport(paginationDir, {
+        runner: 'playwright',
+        scenario: 'pagination',
+        pathPrefix: '/source/',
+        hitsOverride: {[listing]: [39], [card]: [50, 60], [detail]: [42]},
+    });
+    const paginationResult = spawnSync(process.execPath, [verifyOpenBlogware, paginationDir, 'pagination'], {encoding: 'utf8'});
+    assert.notEqual(paginationResult.status, 0);
+    assert.match(paginationResult.stderr, /Unexpected post title coverage/);
+    assert.equal(fs.existsSync(path.join(paginationDir, 'equivalence.json')), false);
 });
