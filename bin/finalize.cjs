@@ -16,17 +16,10 @@ assert.equal(run.platform, 'shopware', 'Expected a Shopware coverage run');
 const php = read('coverage/php/coverage-summary.json');
 const js = read('coverage/js/coverage-summary.json');
 const twig = run.collectors?.twig ? read('coverage/twig/coverage-summary.json') : null;
-const runner = run.runner || 'cypress';
-command.checkRunner(runner);
-const tests = read(`coverage/${runner}-results.json`);
+const {runner, tests} = command.browserReport(run);
 const selection = command.preparedSelection('.runtime/browser-spec-selection.json', run, tests);
 command.checkResults(selection, tests, run.id);
-assert.equal(php.run, run.id);
-assert.ok(php.requests.length > 0, 'No current-run PHP requests were collected');
-if (php.collection === 'manifest') assert.ok(php.requests.every(request => request.mode === 'hit-only'), 'Expected validated native hit-only exports');
-for (const [covered, total] of [[php.covered, php.total], [js.total.statements.covered, js.total.statements.total]]) {
-    assert.ok(Number.isFinite(covered) && Number.isFinite(total) && covered >= 0 && covered <= total, 'Invalid coverage totals');
-}
+command.checkCollection(run, php, js);
 const {inventory, deploymentSources} = require('./coverage/prepare.cjs');
 const config = suites.configuration();
 assert.equal(createHash('sha256').update(JSON.stringify(config)).digest('hex'), run.configHash, 'Coverage configuration changed');
@@ -58,11 +51,7 @@ const metrics = {
     js: {label: 'JavaScript statements', percent: js.total.statements.total ? js.total.statements.pct : 0},
     ...(twig ? {twig: {label: 'Twig lines', percent: twig.percent}} : {})
 };
-fs.mkdirSync('coverage/badges', {recursive: true});
-fs.writeFileSync(`coverage/badges/${runner}.svg`, cypressBadge(tests, runner));
-for (const [type, metric] of Object.entries(metrics)) {
-    fs.writeFileSync(`coverage/badges/${type}.svg`, badge(type, metric.percent));
-}
+command.writeResultBadges({runner, tests, metrics, suiteBadge: cypressBadge, badge});
 fs.writeFileSync('coverage/summary.json', JSON.stringify({run: run.id, generatedAt, collectors: run.collectors, metrics}, null, 2));
 fs.rmSync('coverage/.active-run', {force: true});
 console.log('Verified all reports, current HTTP collection and unchanged original sources.');
