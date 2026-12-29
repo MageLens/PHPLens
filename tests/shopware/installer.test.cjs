@@ -538,7 +538,9 @@ test('demo rejects foreign plugins, symlinks and incompatible suites before chan
     assert.match(f.install(['--demo']).stderr, /Expected a directory/);
     fs.unlinkSync(f.file('src/tests'));
     f.write('coverage.config.json', JSON.stringify({tests: {cypress: ['custom/*.cy.js']}}));
-    assert.match(f.install(['--demo']).stderr, /excludes/);
+    const excluded = f.install(['--demo']);
+    assert.match(excluded.stderr, /excludes/);
+    assert.equal(excluded.status, 3);
     assert.ok(!f.exists(plugin) && !f.exists('.env') && !f.exists('other/e2e'));
     assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
 });

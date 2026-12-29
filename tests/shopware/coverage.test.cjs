@@ -199,6 +199,18 @@ for (const runner of ['cypress', 'playwright']) {
         assert.ok(result.stdout.includes('tests available. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
     });
 
+    test(runner + ': demo planning accepts a selected directory without touching the application', t => {
+        const f = workspace(t);
+        fs.cpSync(path.join(repo, 'examples'), path.join(f.root, 'examples'), {recursive: true});
+        fs.cpSync(path.join(repo, 'bin'), path.join(f.root, 'bin'), {recursive: true});
+        f.write('coverage.config.json', {tests: {[runner]: [directory]}});
+        const result = spawnSync(process.execPath, ['bin/install-demo.cjs', runner, '--check'], {
+            cwd: f.root, encoding: 'utf8', env: {...process.env, NODE_PATH: path.join(repo, 'node_modules')}
+        });
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(fs.existsSync(path.join(f.root, 'src')), false);
+    });
+
     test(runner + ': overlapping patterns prepare each application and installed demo spec once', t => {
         const app = directory + '/app' + suffix;
         const {root, read} = prepared(t, runner, f => {
