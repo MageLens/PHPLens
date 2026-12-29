@@ -199,12 +199,16 @@ for (const runner of ['cypress', 'playwright']) {
         const app = directory + '/app' + suffix;
         const {root, read} = prepared(t, runner, f => {
             fs.cpSync(path.join(repo, 'examples'), path.join(f.root, 'examples'), {recursive: true});
+            f.write('staged-demo/plugin/composer.json', {name: 'werkstattl/openblogware'});
+            for (const scenario of ['baseline', 'pagination']) {
+                f.write('staged-demo/samples/' + runner + '/blog-' + scenario + suffix, '');
+            }
             f.write('coverage.config.json', broad);
             assert.deepEqual(suites.resolve(runner, {root: f.root}), [app]);
-            const install = spawnSync(process.execPath, ['bin/install-demo.cjs', runner], {cwd: f.root, encoding: 'utf8'});
+            const install = spawnSync(process.execPath, ['bin/install-demo.cjs', runner, 'staged-demo'], {cwd: f.root, encoding: 'utf8'});
             assert.equal(install.status, 0, install.stderr);
         });
-        const expected = [app, directory + '/shopware' + suffix, directory + '/twig-products' + suffix];
+        const expected = [app, directory + '/blog-baseline' + suffix, directory + '/blog-pagination' + suffix];
         assert.deepEqual(read('coverage/run.json').specs, expected);
         fs.unlinkSync(path.join(root, 'coverage.config.json'));
         assert.deepEqual(suites.resolve(runner, {root}), expected);
