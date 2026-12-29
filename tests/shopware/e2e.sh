@@ -78,6 +78,33 @@ verify_report() {
     ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
     ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/viewer-url.php"
 }
+verify_blog_report() {
+    local label=${1:-}
+    node "$root/tests/shopware/verify-openblogware.cjs" coverage
+    if [[ -n "$label" ]]; then
+        mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$label"
+        cp -R coverage/. "$root/shopware-reports/$PHPLENS_RUNNER/$label/"
+    fi
+    ./bin/application-compose exec -T -e REPORT_FIXTURE=openblogware app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
+}
+
+install_probe_regressions() {
+    # This application is disposable. Switch it to the retained tooling fixture
+    # after checking the public OpenBlogware install and report.
+    ./bin/console plugin:uninstall WerklOpenBlogware --no-interaction
+    rm -rf src/custom/plugins/WerklOpenBlogware
+    rm -f ".runtime/openblogware-demo"
+    local suffix
+    [[ "$PHPLENS_RUNNER" == cypress ]] && suffix=cy.js || suffix=spec.js
+    local suite="src/tests/e2e/$PHPLENS_RUNNER"
+    rm -f "$suite/blog-baseline.$suffix" "$suite/blog-pagination.$suffix"
+    cp -R "$root/examples/shopware/CoverageProbe" src/custom/plugins/
+    for spec in shopware twig-products; do
+        cp "$root/examples/shopware/e2e/$PHPLENS_RUNNER/$spec.js" "$suite/$spec.$suffix"
+    done
+    ./bin/console plugin:refresh --no-interaction
+    ./bin/console plugin:install --activate CoverageProbe --no-interaction
+}
 verify_twig_parser() {
     local template
     template=$(mktemp src/var/phplens-twig.XXXXXX)
@@ -174,10 +201,10 @@ if (( ${#demo[@]} )); then
     grep -Fx 'Administration  https://ci-shop.test:18443/admin' "$work/fresh-install.log"
     grep -Fx 'Username  admin' "$work/fresh-install.log"
     grep -Fx 'Password  shopware' "$work/fresh-install.log"
-    verify_report demo
+    verify_blog_report demo
 else
     [[ $(tail -n 3 "$work/fresh-install.log") == $'Administration  https://ci-shop.test:18443/admin\nUsername  admin\nPassword  shopware' ]]
-    [[ ! -e src/custom/plugins/CoverageProbe && ! -e coverage/.published ]]
+    [[ ! -e src/custom/plugins/WerklOpenBlogware && ! -e coverage/.published ]]
 fi
 SHOPWARE_ORIGIN=https://ci-shop.test:18443 LOCAL_BROWSER_HOST=127.0.0.1 node "$root/tests/shopware/browser.cjs"
 if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
@@ -195,9 +222,63 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     printf '{"tests":{"%s":["**/e2e/%s/**/*.js","src/tests/e2e/%s/*.js"]}}\n' \
         "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" "$PHPLENS_RUNNER" > coverage.config.json
     config_hash=$(sha256sum coverage.config.json)
+    [[ "$PHPLENS_RUNNER" == cypress ]] && demo_suffix=cy.js || demo_suffix=spec.js
+    user_spec="src/tests/e2e/$PHPLENS_RUNNER/user-preserved.$demo_suffix"
+    if [[ "$PHPLENS_RUNNER" == cypress ]]; then
+        printf "it('preserves user spec', () => { expect(true).to.equal(true); });\n" > "$user_spec"
+    else
+        printf "const {test, expect} = require('../../../../playwright/support.cjs'); test('preserves user spec', async () => { expect(true).toBe(true); });\n" > "$user_spec"
+    fi
+    user_spec_hash=$(sha256sum "$user_spec")
     install_without_runner_override --container-only --demo
     [[ $(cat coverage/.published) != "$initial_run" && $(cat .runtime/runner) == "$PHPLENS_RUNNER" ]]
-    verify_report reinstall
+    [[ $(sha256sum "$user_spec") == "$user_spec_hash" ]]
+    node -e 'const assert = require("node:assert/strict"); assert.ok(require("./coverage/run.json").specs.includes(process.argv[1]));' "$user_spec"
+    verify_blog_report reinstall
+    baseline_report=
+    pagination_report=
+    for scenario in baseline pagination; do
+        ./bin/run-coverage --demo-scenario="$scenario"
+        run_id=$(cat coverage/.published)
+        report=".runtime/demo-reports/$scenario-$run_id"
+        [[ "$scenario" == baseline ]] && baseline_report=$report || pagination_report=$report
+        node -e '
+            const assert = require("node:assert/strict");
+            const run = require("./" + process.argv[1] + "/run.json");
+            assert.deepEqual(run.specs, [process.argv[2]]);
+            assert.ok(run.testFiles.includes(process.argv[3]));
+        ' "$report" "src/tests/e2e/$PHPLENS_RUNNER/blog-$scenario.$demo_suffix" "$user_spec"
+        node "$root/tests/shopware/verify-openblogware.cjs" "$report" "$scenario"
+        mkdir -p "$root/shopware-reports/$PHPLENS_RUNNER/$scenario"
+        cp -R "$report/." "$root/shopware-reports/$PHPLENS_RUNNER/$scenario/"
+    done
+    [[ -n "$baseline_report" && -n "$pagination_report" && "$baseline_report" != "$pagination_report" ]]
+    [[ -f "$baseline_report/index.html" && -f "$pagination_report/index.html" ]]
+    # Editing a demo spec must fail reinstall without overwriting the local edit.
+    blog_spec="src/tests/e2e/$PHPLENS_RUNNER/blog-baseline.$demo_suffix"
+    cp "$blog_spec" "$work/blog-baseline.orig"
+    published_before=$(cat coverage/.published)
+    printf '// local user edit\n' >> "$blog_spec"
+    if install_without_runner_override --container-only --demo > "$work/demo-conflict.log" 2>&1; then
+        echo 'Accepted an edited demo spec on reinstall' >&2
+        exit 1
+    fi
+    grep -F "$blog_spec differs from the demo." "$work/demo-conflict.log"
+    grep -Fx '// local user edit' "$blog_spec"
+    [[ $(cat coverage/.published) == "$published_before" && ! -e .runtime/workflow.lock ]]
+    cp "$work/blog-baseline.orig" "$blog_spec"
+    rm -f "$user_spec"
+    before_demo_rerun=$(cat coverage/.published)
+    ./bin/run-coverage
+    [[ $(cat coverage/.published) != "$before_demo_rerun" ]]
+    node -e '
+        const assert = require("node:assert/strict");
+        const run = require("./coverage/run.json");
+        assert.equal(run.scenario, undefined);
+        assert.deepEqual(run.specs, process.argv.slice(1).sort());
+    ' "src/tests/e2e/$PHPLENS_RUNNER/blog-baseline.$demo_suffix" "src/tests/e2e/$PHPLENS_RUNNER/blog-pagination.$demo_suffix"
+    verify_blog_report
+    install_probe_regressions
     qualify_coverage rerun
     [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$PHPLENS_RUNNER/reinstall/.published")" ]]
     [[ $(sha256sum coverage.config.json) == "$config_hash" ]]
@@ -352,6 +433,6 @@ else
     grep -F 'Use a fresh shop for --demo or reinstall without --demo.' "$work/incompatible.log"
     [[ $(sql -e 'CHECKSUM TABLE user, sales_channel_domain, product') == "$before" ]]
     [[ $(sha256sum .env .runtime/installed .runtime/runner src/composer.lock) == "$settings" ]]
-    [[ ! -e src/custom/plugins/CoverageProbe && ! -e .runtime/demo-enabled && ! -e .runtime/workflow.lock ]]
+    [[ ! -e src/custom/plugins/WerklOpenBlogware && ! -e .runtime/openblogware-demo && ! -e .runtime/workflow.lock ]]
 fi
 echo 'Copied source, restored data, local domains and administrator login verified.'

@@ -41,7 +41,7 @@ execute() {
         *prepare.cjs)
             [[ "$TEST_FAILURE" != prepare ]] || return 1
             rm -rf coverage; mkdir coverage
-            printf '{"id":"0123456789abcdef0123456789abcdef"}' > coverage/run.json ;;
+            printf '{"id":"%s"}' "\${TEST_RUN_ID:-0123456789abcdef0123456789abcdef}" > coverage/run.json ;;
         *hooks.php\\ cleanup) [[ "$TEST_FAILURE" != cleanup ]] || return 1 ;;
         *hooks.php\\ before) [[ "$TEST_FAILURE" != hook ]] || return 1 ;;
         *hooks.php\\ prepare) echo '{}' ;;
@@ -58,7 +58,7 @@ execute() {
         *report.php) [[ "$TEST_FAILURE" != php-report ]] || return 1; rm -f coverage/.active-run ;;
         *report-browser.cjs*) [[ "$TEST_FAILURE" != finalize ]] || return 1; echo '<html>current</html>' > coverage/index.html ;;
         *normal\\ up*) [[ "$TEST_FAILURE" != restore ]] || return 1 ;;
-        *runner\\ node\\ -p*) [[ "$TEST_FAILURE" != publish ]] || return 1; echo 0123456789abcdef0123456789abcdef ;;
+        *runner\\ node\\ -p*) [[ "$TEST_FAILURE" != publish ]] || return 1; echo "\${TEST_RUN_ID:-0123456789abcdef0123456789abcdef}" ;;
     esac
     return 0
 }
@@ -75,7 +75,8 @@ execute() {
         write('calls.jsonl', '');
         write('calls', '');
     };
-    const runCoverage = (args = [], failure = '') => f.run('bin/run-coverage', args, {TEST_FAILURE: failure});
+    const runCoverage = (args = [], failure = '', extraEnv = {}) =>
+        f.run('bin/run-coverage', args, {TEST_FAILURE: failure, ...extraEnv});
     return {...f, installCoverage, runCoverage};
 }
 
@@ -210,6 +211,47 @@ for (const runner of ['cypress', 'playwright']) {
         assert.equal(r.calls.match(/redis-cli -e -n 1 flushdb/g).length, 3);
         assert.match(r.calls, /storefront-build --no-interaction --force-install-dependencies/);
         assert.match(r.calls, /coverage restart -t 60 app/);
+    });
+    test(`${runner}: --demo-scenario requires the OpenBlogware demo and saves separate baseline and pagination reports`, t => {
+        const f = coverageWorkspace(t, {runner});
+        f.installCoverage();
+
+        const unknown = f.runCoverage(['--demo-scenario=unknown']);
+        assert.equal(unknown.status, 1);
+        assert.match(unknown.stderr, /Unknown option: --demo-scenario=unknown/);
+        assert.equal(f.read('calls'), '');
+
+        for (const scenario of ['baseline', 'pagination']) {
+            const rejected = f.runCoverage([`--demo-scenario=${scenario}`]);
+            assert.equal(rejected.status, 1);
+            assert.match(rejected.stderr, /Install the OpenBlogware demo with \.\/install\.sh --demo first\./);
+            assert.equal(f.read('calls'), '');
+            assert.equal(f.read('coverage/.published'), 'old');
+        }
+
+        f.write('.runtime/openblogware-demo', '');
+        const runs = [
+            ['baseline', '11111111111111111111111111111111'],
+            ['pagination', '22222222222222222222222222222222'],
+        ];
+        for (const [scenario, runId] of runs) {
+            f.write('calls', '');
+            const result = f.runCoverage([`--demo-scenario=${scenario}`], '', {TEST_RUN_ID: runId});
+            assert.equal(result.status, 0, result.stderr);
+            assert.match(f.read('calls'), new RegExp(`-e PHPLENS_DEMO_SCENARIO=${scenario} runner node bin/coverage/prepare\\.cjs`));
+            assert.match(result.stdout, new RegExp(`Saved comparison report: .*\\.runtime/demo-reports/${scenario}-${runId}/index\\.html`));
+            assert.match(result.stdout, /Open the combined coverage report: https:\/\/custom\.test:18443\/coverage\/index\.html/);
+            assert.equal(f.read(`.runtime/demo-reports/${scenario}-${runId}/.published`), `${runId}\n`);
+            assert.equal(f.read(`.runtime/demo-reports/${scenario}-${runId}/index.html`), '<html>current</html>\n');
+        }
+        for (const [scenario, runId] of runs) {
+            assert.equal(f.exists(`.runtime/demo-reports/${scenario}-${runId}/index.html`), true);
+        }
+
+        const failed = f.runCoverage(['--demo-scenario=baseline'], 'tests', {TEST_RUN_ID: '33333333333333333333333333333333'});
+        assert.notEqual(failed.status, 0);
+        assert.doesNotMatch(failed.stdout, /Saved comparison report:/);
+        assert.equal(f.exists('.runtime/demo-reports/baseline-33333333333333333333333333333333'), false);
     });
 }
 

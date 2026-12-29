@@ -75,7 +75,8 @@ function deploymentSources(source = 'src') {
 function prepare() {
     const runner = process.env.MAGELENS_RUNNER || 'cypress';
     const config = suites.configuration();
-    const {specs, testFiles, testDirectories} = suites.discover(runner, config);
+    const scenario = process.env.PHPLENS_DEMO_SCENARIO;
+    const {specs, testFiles, testDirectories} = suites.discover(runner, config, scenario);
     const metadata = adapter.project(JSON.parse(fs.readFileSync('.runtime/shopware-project.json')));
     const testAssets = [];
     const generalSources = inventory(metadata.roots, {testDirectories, testAssets, exclude: config.javascript?.exclude});
@@ -109,7 +110,7 @@ function prepare() {
         && /\/Resources\/app\/(?:storefront|administration)\/src\//.test(file))
         .map(file => ({path: file.slice(4), reason: 'Component/JSX source instrumentation is not supported; compiled template code is not measured.'}));
     for (const directory of ['coverage', '.nyc_output', 'cypress/screenshots', 'cypress/videos']) fs.rmSync(directory, {recursive: true, force: true});
-    const run = {id: randomBytes(16).toString('hex'), platform: 'shopware', runner, startedAt: new Date().toISOString(),
+    const run = {id: randomBytes(16).toString('hex'), platform: 'shopware', runner, ...(scenario && {scenario}), startedAt: new Date().toISOString(),
         collectors: {php: true, js: true, templates: false, twig: true}, roots: metadata.roots, twigRoots: metadata.twigRoots, sources, specs, testFiles, twigSources,
         deploymentSources: deploymentSources(),
         configHash: createHash('sha256').update(JSON.stringify(config)).digest('hex'),

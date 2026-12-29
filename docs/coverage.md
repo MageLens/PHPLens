@@ -39,10 +39,12 @@ Playwright honors expected failures and successful retries. A skipped final atte
 
 | Option | Effect |
 | --- | --- |
+| `--demo-scenario=baseline\|pagination` | Runs one OpenBlogware demo scenario and saves a separate report under `.runtime/demo-reports/` |
 | `--start` | Starts stopped application and runner services |
 | `--refresh-cache` | Clears Shopware caches in the disposable application |
 | `--refresh-assets` | Forces dependency installation during the disposable asset build |
 | `--restart-php` | Restarts the disposable application before collection |
+| `--runner=cypress\|playwright` | Asserts the installed browser runner (defaults to the saved selection) |
 
 Watch the browser at `https://<domain>:6080/`. Set `RUNNER_VIEW_PORT` to use another port. Run `./bin/runner COMMAND` to execute a command in the selected runner container.
 

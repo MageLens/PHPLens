@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const assert = require('node:assert/strict');
+const {writeEquivalence} = require('./equivalence.cjs');
 const directory = process.argv[2] || 'coverage';
 const read = file => JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
 const run = read('run.json');
@@ -159,26 +160,5 @@ assert.deepEqual(twig.blockTotals, {covered: 4, total: 5});
 assert.equal(twig.blocks[probe][parsed.blocks.find(block => block.name === 'coverage_warmup_only').id].covered, 0);
 assert.ok(!fs.existsSync(path.join(directory, '.active-run')));
 
-// Compare semantic outcomes across runner/container paths, not hit frequencies.
-const binary = counters => Object.fromEntries(Object.entries(counters).map(([key, value]) => [key,
-    Array.isArray(value) ? value.map(count => Number(count > 0)) : Number(value > 0)]));
-const relative = file => {
-    const normalized = file.replaceAll('\\', '/');
-    for (const prefix of ['/workspace/src/', '/source/', '/var/www/html/']) {
-        if (normalized.startsWith(prefix)) return normalized.slice(prefix.length);
-    }
-    return normalized;
-};
-const equivalence = {
-    twig: twig.files,
-    twigBlocks: twig.blocks,
-    twigDiagnostics: twig.diagnostics,
-    php: Object.fromEntries(Object.entries(lines).map(([file, values]) => [relative(file), values]).sort()),
-    js: Object.fromEntries(Object.entries(js).map(([file, data]) => [relative(file), {
-        statementMap: data.statementMap, fnMap: data.fnMap, branchMap: data.branchMap,
-        s: binary(data.s), f: binary(data.f), b: binary(data.b),
-    }]).sort()),
-    sources: Object.fromEntries(Object.entries(run.sources).map(([file, hash]) => [file.slice(4), hash]).sort()),
-};
-fs.writeFileSync(path.join(directory, 'equivalence.json'), JSON.stringify(equivalence, null, 2));
+writeEquivalence(directory);
 console.log(`${run.runner}: original-source PHP, Storefront/Admin JavaScript, and Twig line and block hits verified.`);

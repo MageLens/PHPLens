@@ -30,7 +30,7 @@ for (const [covered, total] of [[php.covered, php.total], [js.total.statements.c
 const {inventory, deploymentSources} = require('./coverage/prepare.cjs');
 const config = suites.configuration();
 assert.equal(createHash('sha256').update(JSON.stringify(config)).digest('hex'), run.configHash, 'Coverage configuration changed');
-const {specs, testFiles, testDirectories} = suites.discover(runner, config);
+const {specs, testFiles, testDirectories} = suites.discover(runner, config, run.scenario);
 assert.deepEqual(specs, run.specs, 'Test inventory changed during the run');
 assert.deepEqual(testFiles, run.testFiles, 'Test exclusions changed during the run');
 const twigFiles = inventory(run.twigRoots, {testDirectories, twigOnly: true});

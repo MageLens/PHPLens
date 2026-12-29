@@ -12,7 +12,7 @@ while (( $# )); do
         --help|-h)
             echo "$usage"
             echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
-            echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
+            echo 'Demo: --demo installs OpenBlogware, runs the sample tests and generates coverage.'
             exit 0 ;;
         --demo) demo=1 ;;
         --playwright) PHPLENS_RUNNER=playwright ;;
@@ -51,12 +51,6 @@ lock_workflow
 resolve_compose_project "$requested_project"
 source_files=(src/*)
 
-demo_files() {
-    docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
-        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$PHPLENS_RUNNER" "$@"
-}
-if (( demo )); then demo_files --check; fi
-
 # The development image silences PHP errors by default. Send helper diagnostics
 # to stderr so state/version reads stay machine-readable.
 setup_php=(php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0)
@@ -81,15 +75,40 @@ else
 fi
 
 stage=''
+demo_stage=''
 stop_demo_db=0
+demo_build_started=0
 cleanup_install() {
     local status=$?
+    if (( demo_build_started )); then demo_files --record-build || status=1; fi
     if (( stop_demo_db )); then (dc stop db) || status=1; fi
+    if [[ -n "$demo_stage" ]]; then rm -rf -- "$demo_stage" || status=1; fi
     if [[ -n "$stage" ]]; then rm -rf -- "$stage" || status=1; fi
     rmdir "$ROOT/.runtime/workflow.lock" || status=1
     exit "$status"
 }
 trap cleanup_install EXIT
+
+demo_files() {
+    docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
+        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$PHPLENS_RUNNER" "${demo_stage#"$ROOT/"}" "$@"
+}
+if (( demo )); then
+    command -v curl >/dev/null || fail 'Install curl to download the demo.'
+    demo_stage=$(mktemp -d "$ROOT/.runtime/demo.XXXXXX")
+    fetch_demo_archive() {
+        local repository=$1 commit=$2 target=$3
+        curl --fail --silent --show-error --location \
+            "https://codeload.github.com/$repository/tar.gz/$commit" -o "$demo_stage/source.tar.gz" ||
+            fail "Could not download $repository at $commit."
+        mkdir "$target"
+        tar -xzf "$demo_stage/source.tar.gz" --strip-components=1 --no-same-owner -C "$target"
+    }
+    # OpenBlogware 5.3.0 and the independently maintained sample suite.
+    fetch_demo_archive Werkstattl/OpenBlogware b02980d7a7c7647c481eb7f17d7728cee2e8255a "$demo_stage/plugin"
+    fetch_demo_archive MageLens/ShopwareSampleTests a468ded9bd9a2ba745537b2f697a2e89f30f5915 "$demo_stage/samples"
+    demo_files --check
+fi
 
 # Check restored databases too, even if the checkout has no installation marker.
 # Mount only the helper, before Compose can create application bind mounts.
@@ -182,12 +201,19 @@ case "$state" in
 esac
 run_app "${setup_php[@]}" /tools/database.php domains "$(printf '%s' "$domain_id" | tr A-F a-f)"
 if (( demo )); then
-    say 'Installing the CoverageProbe demo'
+    say 'Installing the OpenBlogware demo'
     demo_files
     run_app php bin/console plugin:refresh --no-interaction
-    run_app php bin/console plugin:install --activate CoverageProbe --no-interaction
+    run_app php bin/console plugin:install --activate WerklOpenBlogware --no-interaction
+    if [[ ! -f .runtime/openblogware-demo ]]; then
+        run_app "${setup_php[@]}" < "$demo_stage/samples/seed.php"
+        touch .runtime/openblogware-demo
+    fi
+    demo_build_started=1
     run_app shopware-cli project storefront-build --no-interaction
     run_app shopware-cli project admin-build --no-interaction
+    demo_files --record-build
+    demo_build_started=0
 fi
 run_app php bin/console assets:install --no-interaction
 run_app php bin/console theme:compile --sync --no-interaction
@@ -210,6 +236,7 @@ if [[ $state == empty ]]; then
     printf 'Username  admin\nPassword  shopware\n'
 fi
 if (( demo )); then
+    rm -rf -- "$demo_stage"
     # Hand off to the same locked workflow used for subsequent runs.
     rmdir "$ROOT/.runtime/workflow.lock"
     trap - EXIT
