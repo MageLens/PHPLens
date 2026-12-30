@@ -197,3 +197,29 @@ test('a concurrent checkout winning volume creation blocks Compose before it can
         assert.deepEqual(f.calls(), []);
     }
 });
+
+test('Shopware help, dry runs and empty runner probes never claim a database volume', t => {
+    const f = workspace(t, 'COMPOSE_PROJECT_NAME=client-shop\n');
+    f.installed();
+    for (const args of [['up', '--help'], ['--dry-run', 'run', '--rm', 'runner', 'true']]) {
+        const result = f.run('bin/application-compose', args);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(f.exists('created-volume'), false, args.join(' '));
+    }
+    for (const runner of ['cypress', 'playwright']) {
+        f.write('calls.jsonl', '');
+        f.write('.runtime/runner', runner + '\n');
+        f.write('.runtime/coverage-profile', `1 application ${runner} managed\n${f.root}\n`);
+        f.write('.runtime/coverage-build', runner + ' ' + f.coverageFingerprint() + '\n');
+        const args = ['--start', '--refresh-cache', '--refresh-assets', '--restart-php'];
+        const result = f.run('bin/run-coverage', args, {TEST_DOCKER_EXIT: '3'});
+        assert.equal(result.status, 3, result.stderr);
+        assert.equal(f.calls().length, 1);
+        assert.match(f.calls()[0].args.join(' '), /run --rm --no-deps -T runner node bin\/test-suites.cjs/);
+        assert.equal(f.exists('created-volume'), false);
+        const foreign = f.run('bin/run-coverage', args, {TEST_EXISTING_VOLUME: '1', TEST_VOLUME_OWNER: '/other'});
+        assert.equal(foreign.status, 1);
+        assert.match(foreign.stderr, /another checkout/);
+        assert.equal(f.calls().length, 1);
+    }
+});

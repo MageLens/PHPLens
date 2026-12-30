@@ -7,36 +7,13 @@
 const {defineConfig} = require('cypress');
 const {specPatterns} = require('./bin/project.cjs');
 const {repositoryExcludes} = require('./bin/test-suites.cjs');
-module.exports = defineConfig({
-    video: false,
-    modifyObstructiveCode: false,
-    experimentalCspAllowList: ['default-src', 'script-src', 'script-src-elem'],
-    viewportWidth: 1100,
-    viewportHeight: 900,
-    defaultCommandTimeout: 15000,
-    requestTimeout: 15000,
-    expose: {platform: process.env.PHPLENS_PLATFORM || 'shopware', coverageRun: process.env.COVERAGE_RUN, codeCoverage: {expectFrontendCoverageOnly: true}},
-    e2e: {
-        baseUrl: process.env.CYPRESS_BASE_URL || 'https://shopware.test',
-        specPattern: specPatterns(),
-        excludeSpecPattern: [...require('@magelens/core/coverage-command/v1').cypressExcludes, ...repositoryExcludes],
-        supportFile: 'cypress/support/e2e.js',
-        setupNodeEvents(on, config) {
-            if (config.expose.warmup) {
-                const fs = require('node:fs');
-                const pages = [];
-                on('task', {
-                    'warmup:page'(page) { pages.push(page); return null; },
-                    'warmup:diagnostics'(diagnostics) {
-                        fs.writeFileSync('coverage/warmup-diagnostics.json', JSON.stringify({...diagnostics, pages}, null, 2));
-                        if (diagnostics.failed) console.error('Warm-up diagnostics:', JSON.stringify(diagnostics, null, 2));
-                        return null;
-                    }
-                });
-            } else {
-                require('@cypress/code-coverage/task')(on, config);
-            }
-            return config;
-        }
-    }
-});
+const {cypressConfig} = require('@magelens/core/coverage-command/v1');
+
+module.exports = defineConfig(cypressConfig({
+    origin: 'https://shopware.test',
+    specPattern: specPatterns(),
+    expose: {platform: process.env.PHPLENS_PLATFORM || 'shopware'},
+    load: require,
+    exclude: repositoryExcludes,
+    trackPages: true
+}));

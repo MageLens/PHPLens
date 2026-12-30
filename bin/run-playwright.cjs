@@ -6,6 +6,7 @@
 
 const pages = [];
 require('@magelens/core/coverage-command/v1').runBrowser('playwright', {
+    policy: require('./test-suites.cjs').policy,
     warmup: {
         async onReady(page) {
             pages.push({page: page.url(), javascriptFiles: await page.evaluate(() => Object.keys(window.__coverage__ || {}))});

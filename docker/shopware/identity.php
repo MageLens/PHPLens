@@ -7,6 +7,8 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
+
 function shopwareCoverageIdentity(): array
 {
     require_once __DIR__ . '/deployment.php';
@@ -30,27 +32,18 @@ function shopwareCoverageIdentity(): array
             throw new RuntimeException('Eligible PHP source is excluded by the PCOV startup filter: ' . $original);
         }
     }
-    $digest = static fn(array $inputs): string => hash('sha256', json_encode(pcov_manifest_source_inventory($inputs), JSON_THROW_ON_ERROR));
-    return [
-        'scope' => pcov_manifest_source_inventory($scope),
-        'identity' => pcov_manifest_environment_identity([
-            'platform' => 'shopware',
-            'application_revision' => hash_file('sha256', "$root/composer.json"),
-            'generated_code' => $digest(array_merge(applicationFiles("$root/public/bundles"), applicationFiles("$root/public/theme"))),
-            'dependency_lock' => hash_file('sha256', "$root/composer.lock"),
-            'source_tree' => $digest($files),
-            'extension_state' => $deployment,
-            'modules_config' => $digest(array_merge(applicationFiles("$root/config"), array_values(array_filter([
-                "$root/composer.json", "$root/.env", "$root/.env.local", "$root/.env.local.php",
-                "$root/var/plugins.json", "$root/var/config_js_features.json",
-            ], 'is_file')))),
-            'coverage_config' => $digest([
-                __FILE__, __DIR__ . '/deployment.php', __DIR__ . '/coverage.ini',
-                ...(is_file('/application/coverage.config.json') ? ['/application/coverage.config.json'] : []),
-                '/project.json', '/application/docker/php/collect.php',
-                '/application/docker/php/collection.php', '/application/docker/php/manifest.php',
-                '/usr/local/etc/php/conf.d/zzz-coverage-scope.ini',
-            ]),
-        ]),
-    ];
+    return Php\deploymentIdentity($root, $scope, $files, [
+        'generated_code' => array_merge(Php\applicationFiles("$root/public/bundles"), Php\applicationFiles("$root/public/theme")),
+        'modules_config' => array_merge(Php\applicationFiles("$root/config"), array_values(array_filter([
+            "$root/composer.json", "$root/.env", "$root/.env.local", "$root/.env.local.php",
+            "$root/var/plugins.json", "$root/var/config_js_features.json",
+        ], 'is_file'))),
+        'coverage_config' => [
+            __FILE__, __DIR__ . '/deployment.php', __DIR__ . '/coverage.ini',
+            ...(is_file('/application/coverage.config.json') ? ['/application/coverage.config.json'] : []),
+            '/project.json', '/application/docker/php/collect.php',
+            '/application/docker/php/collection.php', '/application/docker/php/manifest.php',
+            '/usr/local/etc/php/conf.d/zzz-coverage-scope.ini',
+        ],
+    ], ['platform' => 'shopware', 'extension_state' => $deployment]);
 }

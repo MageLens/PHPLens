@@ -10,7 +10,7 @@ adapter_usage() {
     echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
 }
 case ${1:-} in --help|-h) adapter_usage; exit 0 ;; esac
-CORE_CHECK_STATE=1
+CORE_CHECK_STATE=install
 source "$(dirname "$0")/common"
 requested_version='' domain_id=''
 adapter_option() {
@@ -24,8 +24,9 @@ adapter_option() {
     esac
 }
 CORE_INSTALL_FLAGS='demo playwright runner container-only project-name domain'
-CORE_DEFAULT_RUNNER=$PHPLENS_RUNNER
+CORE_DEFAULT_RUNNER=cypress
 core_installation_command "$@"
+core_select_installation .runtime/coverage-profile "$CORE_LEGACY_RUNNER" "${PHPLENS_RUNNER:-}" keep allow-demo
 requested_project=$CORE_PROJECT requested_domain=$CORE_DOMAIN container_only=$CORE_CONTAINER_ONLY
 export PHPLENS_RUNNER=$CORE_RUNNER
 demo=$CORE_DEMO
@@ -116,7 +117,7 @@ compose_settings
 rm -f .runtime/installed
 # Create bind mounts as the checkout owner before Docker can create them as root.
 mkdir -p .runtime/composer .runtime/caddy coverage
-printf '%s\n' "$PHPLENS_RUNNER" > .runtime/runner
+core_project_runner .runtime/runner
 auth=()
 [[ -z ${COMPOSER_AUTH:-} ]] || auth=(-e COMPOSER_AUTH)
 cli_version=$(docker run --rm --network none "$SHOPWARE_IMAGE" shopware-cli --version)

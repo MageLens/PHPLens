@@ -128,6 +128,8 @@ Pass a file path relative to `src/`. The command prints source units, block defi
 
 Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. To select the runner through the environment, for example in CI, set `PHPLENS_RUNNER=cypress` or `PHPLENS_RUNNER=playwright`. The former `MAGELENS_RUNNER` is still read when `PHPLENS_RUNNER` is unset and prints a deprecation notice. After upgrading tooling, rerun installation before collecting coverage.
 
+To change or repair the saved runner, run `./install.sh --runner=cypress` or `./install.sh --runner=playwright` with your original installation options. Installer options take precedence over `PHPLENS_RUNNER`, which takes precedence over the saved runner. During coverage the runner is an assertion. If the saved installation kind or checkout cannot be verified, restore this checkout's verified profile backup first.
+
 ```bash
 ./bin/run-coverage
 ./bin/run-coverage --start

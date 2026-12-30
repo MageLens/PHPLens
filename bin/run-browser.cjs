@@ -4,4 +4,4 @@
  * License: see LICENSE in the repository root.
  */
 
-require('@magelens/core/coverage-command/v1').runBrowser('cypress');
+require('@magelens/core/coverage-command/v1').runBrowser('cypress', {policy: require('./test-suites.cjs').policy});

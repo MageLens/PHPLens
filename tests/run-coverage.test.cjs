@@ -35,6 +35,10 @@ SHOPWARE_ORIGIN=https://custom.test:18443
 APPLICATION_DOMAIN=custom.test
 RUNNER_VIEW_PORT=16081
 dc() { execute normal "$@"; }
+dc_probe() (
+    docker() { [[ $1 == compose && $5 == - ]] || return 1; shift 5; dc "$@"; }
+    core_compose_runner_probe : : "$PWD" modules '' "$@"
+)
 coverage_dc() { execute coverage "$@"; }
 execute() {
     printf '%s\\n' "$*" >> calls

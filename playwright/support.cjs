@@ -7,14 +7,6 @@
 const {browserIdentityFixture, observeApplicationErrors, withPlaywrightCoverage} = require('@magelens/core/browser-suite/v1');
 const playwright = require('@playwright/test');
 
-function publishPageCoverage(binding) {
-    const id = crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
-    const publish = () => window[binding]({id, coverage: window.__coverage__ || {}});
-    window[binding + '_flush'] = publish;
-    setInterval(() => publish().catch(() => {}), 250);
-    addEventListener('pagehide', () => publish().catch(() => {}));
-}
-
 function withCoverage(base = playwright.test) {
     return base.extend({
         browserIdentity: browserIdentityFixture('phplens-browser'),
@@ -24,7 +16,6 @@ function withCoverage(base = playwright.test) {
         }, {auto: true}],
         context: async ({context, baseURL}, use, testInfo) => {
             await withPlaywrightCoverage(context, baseURL, use, {
-                publisher: publishPageCoverage,
                 onCollected(_coverage, {flushFailed}) {
                     if (!flushFailed) testInfo.annotations.push({type: 'phplens-coverage-collected'});
                 }

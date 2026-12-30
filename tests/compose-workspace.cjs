@@ -36,7 +36,8 @@ if (args[0] === 'ps') {
     process.exit(Number(process.env.TEST_INSPECT_EXIT || 0));
 }
 if (args[0] === 'volume') {
-    if (args[1] === 'create') console.log(args.at(-1));
+    if (args[1] === 'create') fs.writeFileSync('created-volume', args.at(-1));
+    if (args[1] === 'ls' && process.env.TEST_EXISTING_VOLUME) console.log(process.env.COMPOSE_PROJECT_NAME + '_dbdata');
     if (args[1] === 'inspect') console.log(process.env.TEST_VOLUME_OWNER || fs.realpathSync(process.cwd()));
     process.exit(0);
 }

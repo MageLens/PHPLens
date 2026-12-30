@@ -95,7 +95,7 @@ test('Dependabot leaves the runner versions to Core', () => {
 test('the host uses the same Core archive as npm and has no Compose implementation', () => {
     const entry = require('../package-lock.json').packages['node_modules/@magelens/core'];
     assert.equal(entry.version, configured('CORE_VERSION'));
-    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + entry.version);
+    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/' + configured('CORE_REVISION'));
     assert.equal(entry.integrity, 'sha512-' + Buffer.from(configured('CORE_SHA512'), 'hex').toString('base64'));
     const copies = spawnSync('git', ['grep', '-nE', '^[[:space:]]*core_[[:alnum:]_]+[(][)]', '--', '.', ':!tests'],
         {cwd: root, encoding: 'utf8'});
@@ -107,19 +107,20 @@ test('Core download, verification and cache failures stop before Docker and clea
     t.after(() => fs.rmSync(cache, {recursive: true, force: true}));
     const run = command => spawnSync('bash', ['-eu', '-c', command + '; docker() { echo unexpected; }; source bin/common; dc up'],
         {cwd: root, encoding: 'utf8', env: {...process.env, XDG_CACHE_HOME: cache}});
+    require('@magelens/core/coverage-command/v1/contract').seedLoader(cache);
     const cacheDir = path.join(cache, 'magelens/core');
     const failed = run('curl() { return 7; }');
     assert.notEqual(failed.status, 0);
     assert.equal(failed.stdout, '');
     assert.deepEqual(fs.readdirSync(cacheDir), []);
     const download = 'curl() { echo downloaded > "${!#}"; }';
-    const checksumFailure = download + '; openssl() { return 1; }';
+    const checksumFailure = download + '; openssl() { if [[ -n ${CORE_SHA512:-} ]]; then return 1; fi; command openssl "$@"; }';
     const unverified = run(checksumFailure);
     assert.notEqual(unverified.status, 0);
     assert.equal(unverified.stdout, '');
     assert.deepEqual(fs.readdirSync(cacheDir), []);
 
-    const moveFailed = run(download + '; openssl() { echo "$CORE_SHA512"; }; mv() { echo "move failed" >&2; return 1; }');
+    const moveFailed = run(download + '; openssl() { if [[ -n ${CORE_SHA512:-} ]]; then echo "$CORE_SHA512"; else command openssl "$@"; fi; }; mv() { echo "move failed" >&2; return 1; }');
     assert.notEqual(moveFailed.status, 0);
     assert.match(moveFailed.stderr, /move failed/);
     assert.equal(moveFailed.stdout, '');

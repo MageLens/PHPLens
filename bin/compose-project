@@ -10,16 +10,11 @@ fi
 
 resolve_compose_project() {
     load_compose || return 1
-    core_resolve_compose_project "$ROOT/.env" "$ROOT/.runtime/compose-project-name" shopware "${1:-}"
+    core_resolve_compose_project "$ROOT/.env" "$ROOT/.runtime/compose-project-name" shopware "${1:-}" "$ROOT/.runtime/installed"
 }
 
 verify_compose_project_checkout() {
     core_verify_compose_checkout "$ROOT" dbdata io.shopwarelens.checkout "${1:-}"
-}
-
-resolve_compose_command_project() {
-    load_compose || return 1
-    core_check_compose_command resolve_compose_project verify_compose_project_checkout "$@"
 }
 
 save_compose_project() {

@@ -56,7 +56,7 @@ function discover(runner, config, {specs}) {
     return {specs, testFiles: [...testFiles].sort(), testDirectories};
 }
 
-module.exports = {configuration, patterns, resolve, discover, repositoryExcludes, NoBrowserTestsError: command.NoSpecsError};
+module.exports = {policy: {requireSpecs: true}, configuration, patterns, resolve, discover, repositoryExcludes, NoBrowserTestsError: command.NoSpecsError};
 
 if (require.main === module) {
     command.discoverSuite(process.argv[2], process.argv[3], {exclude: repositoryExcludes});

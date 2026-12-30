@@ -7,9 +7,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT"
 source "$ROOT/bin/dependencies"
-load_dependencies "$ROOT/dependencies.yaml"
-load_compose || { echo "Could not load the pinned Core tools." >&2; exit 1; }
-if [[ ${CORE_CHECK_STATE:-} == 1 ]]; then
+load_dependencies "$ROOT/dependencies.yaml" && load_compose || { echo "Could not load the pinned Core tools." >&2; exit 1; }
+if [[ -n ${CORE_CHECK_STATE:-} ]]; then
     CORE_INITIAL_STATE=$(core_installation_state)
 fi
 export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
@@ -19,29 +18,12 @@ if [[ -z ${PHPLENS_RUNNER:-} && -n ${MAGELENS_RUNNER:-} ]]; then
     printf 'MAGELENS_RUNNER is deprecated; use PHPLENS_RUNNER.\n' >&2
     PHPLENS_RUNNER=$MAGELENS_RUNNER
 fi
-saved_runner=''
-if [[ -f .runtime/runner ]]; then saved_runner=$(cat .runtime/runner); fi
-core_saved_runner .runtime/coverage-profile "$saved_runner" "${PHPLENS_RUNNER:-}"
-PHPLENS_RUNNER=$CORE_RUNNER
-export PHPLENS_RUNNER
-
-# Match the installer's literal dotenv format without sourcing application secrets.
-local_setting() {
-    local key=$1 fallback=$2 value=${!1:-}
-    if [[ -z "$value" && -f .env ]]; then
-        value=$(sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*//p" .env | tail -n 1)
-        value=${value%$'\r'}
-        value=${value%% #*}
-        value=${value#\"}; value=${value%\"}
-        value=${value#\'}; value=${value%\'}
-    fi
-    printf '%s' "${value:-$fallback}"
-}
+core_read_environment .runtime/coverage-profile '' PHPLENS_RUNNER .runtime/runner
 
 compose_settings() {
-    APPLICATION_DOMAIN=$(local_setting APPLICATION_DOMAIN shopware.test)
-    APPLICATION_PORT=$(local_setting APPLICATION_PORT 80)
-    APPLICATION_HTTPS_PORT=$(local_setting APPLICATION_HTTPS_PORT 443)
+    APPLICATION_DOMAIN=$(core_compose_setting .env APPLICATION_DOMAIN shopware.test) || return 1
+    APPLICATION_PORT=$(core_compose_setting .env APPLICATION_PORT 80) || return 1
+    APPLICATION_HTTPS_PORT=$(core_compose_setting .env APPLICATION_HTTPS_PORT 443) || return 1
     local port
     for port in "$APPLICATION_PORT" "$APPLICATION_HTTPS_PORT"; do
         [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( port <= 65535 )) || fail 'Application ports must be integers between 1 and 65535.'
@@ -49,7 +31,7 @@ compose_settings() {
     [[ "$APPLICATION_PORT" != "$APPLICATION_HTTPS_PORT" ]] || fail 'HTTP and HTTPS ports must differ.'
     SHOPWARE_ORIGIN="https://$APPLICATION_DOMAIN"
     [[ "$APPLICATION_HTTPS_PORT" == 443 ]] || SHOPWARE_ORIGIN+=":$APPLICATION_HTTPS_PORT"
-    RUNNER_VIEW_PORT=$(local_setting RUNNER_VIEW_PORT 6080)
+    RUNNER_VIEW_PORT=$(core_compose_setting .env RUNNER_VIEW_PORT 6080) || return 1
     [[ "$RUNNER_VIEW_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( RUNNER_VIEW_PORT <= 65535 )) || fail 'Invalid RUNNER_VIEW_PORT.'
     [[ "$RUNNER_VIEW_PORT" != "$APPLICATION_PORT" && "$RUNNER_VIEW_PORT" != "$APPLICATION_HTTPS_PORT" ]] || fail 'Viewer and application ports must differ.'
     export RUNNER_VIEW_PORT SHOPWARE_ORIGIN APPLICATION_DOMAIN APPLICATION_PORT APPLICATION_HTTPS_PORT
@@ -75,16 +57,25 @@ app_exec() {
     dc exec ${flags[@]+"${flags[@]}"} app "$@"
 }
 
+prepare_dc() {
+    compose_settings || return 1
+    resolve_compose_project "$1"
+}
+
 dc() {
-    compose_settings
-    resolve_compose_command_project "$@" || return 1
-    docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" --profile coverage "$@"
+    core_dispatch_compose prepare_dc verify_compose_project_checkout run_dc "$@"
+}
+
+dc_probe() {
+    core_compose_runner_probe prepare_dc verify_compose_project_checkout "$ROOT" runner_modules '' "$@"
 }
 
 coverage_dc() {
-    compose_settings
-    resolve_compose_command_project "$@" || return 1
-    docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" -f "$ROOT/compose.coverage.yaml" --profile coverage "$@"
+    dc -f "$ROOT/compose.coverage.yaml" "$@"
+}
+
+run_dc() {
+    docker compose --project-directory "$ROOT" -f "$ROOT/compose.yaml" --profile coverage "$@"
 }
 
 coverage_fingerprint() {

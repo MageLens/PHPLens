@@ -54,12 +54,6 @@ clear_cache() {
     coverage_php bin/console cache:clear --no-interaction
     flush_redis
 }
-cleanup_hooks() {
-    if [[ -f .runtime/hooks-active ]]; then
-        coverage_php /tools/hooks.php cleanup || return 1
-        rm -f .runtime/hooks-active
-    fi
-}
 restore_theme_state() {
     if [[ -f .runtime/pcov/theme-state.json ]]; then
         coverage_php /tools/theme-state.php restore || return 1
@@ -69,10 +63,8 @@ cleanup() {
     local result=$?
     trap - EXIT INT TERM
     if (( override_active )); then
-        if [[ -f coverage/.active-run ]]; then
-            coverage_php /application/docker/php/collection.php stop || result=1
-        fi
-        cleanup_hooks || result=1
+        core_stop_collection coverage_php /application/docker/php/collection.php || result=1
+        core_cleanup_fixtures coverage_php /tools/hooks.php || result=1
         local theme_restored=1
         restore_theme_state || { result=1; theme_restored=0; }
         # Retain this marker if restoration fails so the next run can recover.
@@ -85,8 +77,7 @@ cleanup() {
     fi
     if (( result == 0 && report_ready )); then
         local run_id
-        run_id=$(dc exec -T runner node -p "require('./coverage/run.json').id") || result=1
-        [[ "$run_id" =~ ^[a-f0-9]{32}$ ]] || result=1
+        run_id=$(core_run_id dc exec -T runner) || result=1
         if (( result == 0 )); then printf '%s\n' "$run_id" > coverage/.published.tmp || result=1; fi
         if (( result == 0 )); then mv coverage/.published.tmp coverage/.published || result=1; fi
     fi
@@ -108,11 +99,11 @@ dc exec -T app true || fail 'Application is stopped. Use --start.'
 # Start the disposable application without cache entries from an earlier run.
 flush_redis || fail 'Redis is stopped. Use --start.'
 # Recover fixture cleanup in the previous disposable application before replacing it.
-if [[ -f .runtime/coverage-override-active || -f .runtime/hooks-active ]]; then
+if [[ -f .runtime/coverage-override-active ]] || core_fixtures_active; then
     override_active=1
     coverage_dc up -d --wait --wait-timeout 180 app
     coverage_php /application/docker/php/collection.php stop
-    cleanup_hooks
+    core_cleanup_fixtures coverage_php /tools/hooks.php
     restore_theme_state
     dc up -d --wait --wait-timeout 180 app
     rm -f .runtime/coverage-override-active
@@ -131,9 +122,7 @@ coverage_dc up -d --wait --wait-timeout 180 app
 coverage_php /application/docker/php/collection.php stop
 coverage_php /tools/cache.php
 coverage_php /tools/theme-state.php save
-touch .runtime/hooks-active
-coverage_php /tools/hooks.php before
-coverage_php /tools/hooks.php prepare > coverage/project-fixtures.json
+core_prepare_fixtures coverage_php /tools/hooks.php
 if (( CORE_REFRESH_CACHE )); then clear_cache; fi
 say 'Building instrumented Storefront and Administration assets in the disposable application'
 build_flags=()
@@ -149,8 +138,7 @@ core_browser_commands
 coverage_php /tools/twig-baseline.php
 say 'Warming application pages without collecting execution'
 dc exec -T runner "${CORE_WARMUP[@]}"
-coverage_php /application/docker/php/manifest.php
-coverage_php /application/docker/php/collection.php start
+core_start_collection /application/docker/php coverage_php
 say "Running all configured $runner scenarios"
 dc exec -T runner node "${CORE_BROWSER_ARGS[@]}"
 say 'Generating and verifying PHP, JavaScript and Twig reports'

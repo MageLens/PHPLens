@@ -78,8 +78,7 @@ function prepare(selectionFile) {
     const selection = require('@magelens/core/coverage-command/v1').selectedSuite(selectionFile, runner);
     const {specs, testFiles, testDirectories} = suites.discover(runner, config, selection);
     const inputs = JSON.parse(fs.readFileSync('.runtime/shopware-project.json'));
-    const vendors = require('@magelens/core/coverage-command/v1').vendorRoots('src', config);
-    if (vendors.length !== (config.vendorRoots?.length ?? 0)) throw new Error('Missing vendor coverage root');
+    const vendors = require('@magelens/core/coverage-command/v1').vendorRoots('src', config, {required: true});
     inputs.roots.push(...vendors);
     inputs.twigRoots.push(...vendors);
     const metadata = adapter.project(inputs);

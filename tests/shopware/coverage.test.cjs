@@ -379,7 +379,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     });
     const run = f.read('coverage/run.json');
     f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
-    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, requests: [{run: run.id}]});
+    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, collection: 'full-discovery', requests: [{run: run.id, mode: 'full'}]});
     f.write(`coverage/${runner}-results.json`, {schema: 1, runner, projects: run.selection.projects, status: runner === 'cypress' ? 'finished' : 'passed',
         run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0, tests: [{title: 'storefront', status: 'passed'}],
         totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file, tests: 1})) : run.specs,
@@ -425,6 +425,19 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
         assert.ok(!fs.existsSync(path.join(f.root, 'coverage/summary.json')));
     }
     f.write(file, results);
+    // Publication needs the same prepared inventory as execution, even if
+    // the external selection file still contains an otherwise valid snapshot.
+    for (const invalid of [{selection: undefined}, {specs: undefined}, {specs: null}]) {
+        f.write('coverage/run.json', {...run, ...invalid});
+        assert.match(f.execute('bin/finalize.cjs').stderr, /selection|inventory/i);
+        assert.equal(fs.existsSync(path.join(f.root, 'coverage/summary.json')), false);
+    }
+    f.write('coverage/run.json', run);
+    const php = f.read('coverage/php/coverage-summary.json');
+    f.write('coverage/php/coverage-summary.json', {...php, commands: [{}]});
+    assert.match(f.execute('bin/finalize.cjs').stderr, /CLI/);
+    assert.equal(fs.existsSync(path.join(f.root, 'coverage/badges')), false);
+    f.write('coverage/php/coverage-summary.json', php);
     const report = f.execute('bin/finalize.cjs');
     assert.equal(report.status, 0, report.stderr);
     const inactiveSpec = runner === 'cypress' ? 'src/tests/e2e/playwright/added.spec.js' : 'src/tests/e2e/cypress/added.cy.js';

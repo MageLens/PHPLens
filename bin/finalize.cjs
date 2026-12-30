@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const command = require('@magelens/core/coverage-command/v1');
-const {badge, cypressBadge} = require('./badges.cjs');
+const {metrics: badgeMetrics, prepare} = require('./badges.cjs');
 const suites = require('./test-suites.cjs');
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const run = read('coverage/run.json');
@@ -17,9 +17,9 @@ const php = read('coverage/php/coverage-summary.json');
 const js = read('coverage/js/coverage-summary.json');
 const twig = run.collectors?.twig ? read('coverage/twig/coverage-summary.json') : null;
 const {runner, tests} = command.browserReport(run);
-const selection = command.preparedSelection('.runtime/browser-spec-selection.json', run, tests);
+const selection = command.preparedSelection('.runtime/browser-spec-selection.json', run, tests, suites.policy);
 command.checkResults(selection, tests, run.id);
-command.checkCollection(run, php, js);
+command.checkCollection(run, php, js, {cli: 'unsupported'});
 const {inventory, deploymentSources} = require('./coverage/prepare.cjs');
 const config = suites.configuration();
 assert.equal(createHash('sha256').update(JSON.stringify(config)).digest('hex'), run.configHash, 'Coverage configuration changed');
@@ -37,22 +37,14 @@ assert.deepEqual(deploymentSources(), run.deploymentSources, 'Original deploymen
 const javascript = read('coverage/javascript-summary.json');
 assert.equal(javascript.run, run.id);
 assert.deepEqual(javascript.groups.all.statements, js.total.statements);
-assert.equal(tests.browser?.version, run.browser.version, 'Pinned Chrome version did not run');
-assert.ok(['chrome', 'chrome-for-testing'].includes(tests.browser?.name), 'Expected Chrome for Testing');
+command.checkBrowserIdentity(tests, run.browser);
 
+const metrics = badgeMetrics({php, js, ...(twig ? {twig} : {})});
+const saveBadges = prepare({runner, tests, metrics});
 const generatedAt = new Date().toISOString();
 require('./coverage/shopware-html.cjs').writeShopwareHtml({run, generatedAt, php, tests, javascript, twig: twigEvidence});
-for (const file of ['index.html', ...['php', 'js', 'js-application', 'js-libraries', 'twig'].map(type => type + '/index.html')]) {
-    const html = fs.readFileSync(`coverage/${file}`, 'utf8');
-    assert.ok(/<html/i.test(html), `Missing HTML entry point: ${file}`);
-}
-const metrics = {
-    php: {label: 'PHP lines', percent: php.percent},
-    js: {label: 'JavaScript statements', percent: js.total.statements.total ? js.total.statements.pct : 0},
-    ...(twig ? {twig: {label: 'Twig lines', percent: twig.percent}} : {})
-};
-command.writeResultBadges({runner, tests, metrics, suiteBadge: cypressBadge, badge});
-fs.writeFileSync('coverage/summary.json', JSON.stringify({run: run.id, generatedAt, collectors: run.collectors, metrics}, null, 2));
-fs.rmSync('coverage/.active-run', {force: true});
-console.log('Verified all reports, current HTTP collection and unchanged original sources.');
-console.log(JSON.stringify(metrics, null, 2));
+command.checkReportPages(['index.html', ...['php', 'js', 'js-application', 'js-libraries', 'twig'].map(type => type + '/index.html')]);
+require('@magelens/core/shared-coverage/v1').publishSummary({
+    summary: {run: run.id, generatedAt, collectors: run.collectors, metrics}, saveBadges, order: 'badges-first',
+    message: 'Verified all reports, current HTTP collection and unchanged original sources.'
+});

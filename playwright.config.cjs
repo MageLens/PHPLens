@@ -5,28 +5,13 @@
  */
 
 const {defineConfig} = require('@playwright/test');
-const {playwrightSpecMatch} = require('@magelens/core/coverage-command/v1');
+const {playwrightConfig, playwrightSpecMatch} = require('@magelens/core/coverage-command/v1');
 const {specPatterns} = require('./bin/project.cjs');
 const {repositoryExcludes} = require('./bin/test-suites.cjs');
-module.exports = defineConfig({
-    testDir: '.',
+
+module.exports = defineConfig(playwrightConfig({
+    origin: 'https://shopware.test',
     testMatch: playwrightSpecMatch({config: {tests: {playwright: specPatterns('playwright')}}}),
-    testIgnore: ['**/node_modules/**', '**/.runtime/**', ...repositoryExcludes.map(pattern => `${__dirname}/${pattern}`)],
-    workers: 1,
-    retries: 0,
-    forbidOnly: true,
-    timeout: 90000,
-    expect: {timeout: 15000},
-    reporter: [['list'], ['./playwright/reporter.cjs']],
-    outputDir: 'coverage/playwright-artifacts',
-    use: {
-        browserName: 'chromium',
-        channel: 'chrome',
-        baseURL: process.env.PLAYWRIGHT_BASE_URL || process.env.CYPRESS_BASE_URL || 'https://shopware.test',
-        ignoreHTTPSErrors: true,
-        viewport: {width: 1100, height: 900},
-        screenshot: 'only-on-failure',
-        trace: 'retain-on-failure',
-        headless: false
-    }
-});
+    exclude: repositoryExcludes,
+    checkout: __dirname
+}));
