@@ -4,13 +4,8 @@
  * License: see LICENSE in the repository root.
  */
 
-const path = require('node:path');
-const {createScope} = require('@magelens/core/istanbul-coverage/v1');
+const {createSourceScope, sourcePath} = require('@magelens/core/istanbul-coverage/v1');
 const {isCoverageExcluded, readCoverageConfig} = require('./project.cjs');
-
-function sourcePath(file) {
-    return path.relative('src', file.replaceAll('\\', '/')).replaceAll(path.sep, '/');
-}
 
 // Keep exact spec paths even when their directories are outside the source inventory.
 function javascriptExclusions(testFiles, excluded = []) {
@@ -20,11 +15,9 @@ function javascriptExclusions(testFiles, excluded = []) {
 }
 
 function createJavascriptScope(sourceFiles, config = readCoverageConfig().javascript || {}, testFiles = []) {
-    const files = sourceFiles.filter(file => /\.[cm]?[jt]s$/.test(file) && !/\.d\.[cm]?ts$/.test(file)).map(sourcePath);
-    const isExcluded = javascriptExclusions(testFiles);
-    return createScope(files, config, {
-        sourceRoot: 'src',
-        exclusion: (file, configured) => configured ?? (isExcluded(file) ? {path: file, reason: 'Test or generated source.'} : null)
+    return createSourceScope(sourceFiles, config, {
+        accept: file => /\.[cm]?[jt]s$/.test(file) && !/\.d\.[cm]?ts$/.test(file),
+        exclude: javascriptExclusions(testFiles), configuredFirst: true, reason: 'Test or generated source.'
     });
 }
 

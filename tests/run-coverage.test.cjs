@@ -35,10 +35,11 @@ SHOPWARE_ORIGIN=https://custom.test:18443
 APPLICATION_DOMAIN=custom.test
 RUNNER_VIEW_PORT=16081
 dc() { execute normal "$@"; }
-dc_probe() (
-    docker() { [[ $1 == compose && $5 == - ]] || return 1; shift 5; dc "$@"; }
-    core_compose_runner_probe : : "$PWD" modules '' "$@"
-)
+source_core coverage-command/v1/runner-stub.sh
+adapter_test_selection() {
+    [[ "$TEST_FAILURE" != signal ]] || kill -TERM $$
+    [[ "$TEST_FAILURE" != tests ]] || return 23
+}
 coverage_dc() { execute coverage "$@"; }
 execute() {
     printf '%s\\n' "$*" >> calls
@@ -64,14 +65,11 @@ execute() {
         *twig-baseline.php) [[ "$TEST_FAILURE" != twig-baseline ]] || return 1 ;;
         *collection.php\\ start) touch coverage/.active-run ;;
         *collection.php\\ stop) rm -f coverage/.active-run ;;
-        *run-browser.cjs\\ --warmup|*run-playwright.cjs\\ --warmup) [[ "$TEST_FAILURE" != warmup ]] || return 124 ;;
-        *run-browser.cjs\\ --selection\\ *|*run-playwright.cjs\\ --selection\\ *)
-            [[ "$TEST_FAILURE" != signal ]] || kill -TERM $$
-            [[ "$TEST_FAILURE" != tests ]] || return 23 ;;
         *report.php) [[ "$TEST_FAILURE" != php-report ]] || return 1; rm -f coverage/.active-run ;;
         *report-browser.cjs*) [[ "$TEST_FAILURE" != finalize ]] || return 1; echo '<html>current</html>' > coverage/index.html ;;
         *normal\\ up*) [[ "$TEST_FAILURE" != restore ]] || return 1 ;;
         *runner\\ node\\ -p*) [[ "$TEST_FAILURE" != publish ]] || return 1; echo 0123456789abcdef0123456789abcdef ;;
+        *) core_test_browser "$*" || return $? ;;
     esac
     return 0
 }

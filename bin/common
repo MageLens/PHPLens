@@ -45,10 +45,11 @@ check_cache_paths() (
 )
 
 app_exec() {
-    local flags=()
-    [[ -t 0 && -t 1 ]] || flags+=(-T)
-    [[ ${1:-} != composer || -z ${COMPOSER_AUTH:-} ]] || flags+=(-e COMPOSER_AUTH)
-    dc exec ${flags[@]+"${flags[@]}"} app "$@"
+    if [[ ${1:-} == composer && -n ${COMPOSER_AUTH:-} ]]; then
+        core_compose_terminal dc exec -e COMPOSER_AUTH app "$@"
+    else
+        core_compose_terminal dc exec app "$@"
+    fi
 }
 
 prepare_dc() {

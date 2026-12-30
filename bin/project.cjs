@@ -12,10 +12,7 @@ function specPatterns(runner = 'cypress') {
 }
 
 function isCoverageExcluded(file) {
-    const normalized = file.replaceAll('\\', '/');
-    // Runner helpers remain available for validation of explicit JavaScript exclusions.
-    return require('./platforms/shopware.cjs').excludedSource(normalized)
-        || /(?:^|\/)(?:cypress|playwright)\/.*\.[cm]?[jt]sx?$/.test(normalized);
+    return require('./platforms/shopware.cjs').excludedSource(file, {includeSupport: false});
 }
 
 module.exports = {specPatterns, isCoverageExcluded, readCoverageConfig};

@@ -11,10 +11,16 @@ function testSource(file) {
     return /(?:^|\/)(?:tests?|Test|Tests)\//.test(file);
 }
 
-function excludedSource(file, {includeTests = false} = {}) {
-    return (!includeTests && testSource(file)) || /(?:^|\/)(?:node_modules|\.git|dist|build|coverage|var)\//.test(file)
+const excluded = require('@magelens/core/coverage-command/v1/config').sourceExclusion({
+    directories: ['node_modules', '.git', 'dist', 'build', 'coverage', 'var'],
+    script: /\.[cm]?[jt]sx?$/, testSuffix: true,
+    exclude: (file, {includeTests}) => (!includeTests && testSource(file))
         || /(?:^|\/)Resources\/public\/(?:administration|storefront)(?:\/|$)/.test(file)
-        || /\.(?:cy|spec|test)\.[cm]?[jt]sx?$/.test(file);
+});
+
+function excludedSource(file, options) {
+    // Inventory helpers so explicit JavaScript exclusion settings can be checked.
+    return excluded(file, {includeSupport: true, ...options});
 }
 
 function validateRoots(roots, source, allowed, label) {

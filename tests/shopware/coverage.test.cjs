@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const contract = require('@magelens/core/istanbul-coverage/v1/contract');
 const {spawnSync} = require('node:child_process');
 const {test} = require('node:test');
 const suites = require('../../bin/test-suites.cjs');
@@ -251,7 +252,7 @@ function prepared(t, runner = 'playwright', setup = () => {}) {
     f.write('src/custom/plugins/Probe/src/Probe.php', '<?php function visited() { return 1; }');
     f.write('src/custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig', "{% if ready %}\n{{ title }}\n{% endif %}");
     f.write('src/custom/plugins/Probe/src/Resources/app/administration/src/component.html.twig', '{% block admin %}{% endblock %}');
-    const source = "globalThis.probe = function(input) { if (input) return 1; return 0; }; probe(true);";
+    const source = contract.loadedSource;
     f.write('src/custom/plugins/Probe/src/Resources/app/storefront/src/main.js', source);
     f.write('src/custom/plugins/Probe/src/Resources/app/storefront/src/lazy.ts', 'export function lazy(x: number): number { return x + 1; }');
     f.write('src/custom/plugins/Probe/src/Resources/app/administration/src/main.js', 'globalThis.adminProbe = 1;');
@@ -522,7 +523,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: broad custom sp
     const original = path.join(f.root, 'src', source);
     const sandbox = {};
     vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', source), 'utf8'), sandbox);
-    const input = runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json';
+    const input = contract.browserInput(runner);
     f.write(input, sandbox.__coverage__);
     const report = f.execute('bin/report-browser.cjs');
     assert.equal(report.status, 0, report.stderr);
@@ -537,7 +538,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: broad custom sp
 
 for (const runner of ['cypress', 'playwright']) {
     const other = runner === 'cypress' ? 'playwright' : 'cypress';
-    const input = runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json';
+    const input = contract.browserInput(runner);
 
     test(`${runner}: equivalent spec globs preserve application inventories and hits`, t => {
         const broad = name => [`src/**/*.${name}.e2e.js`];
@@ -776,7 +777,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: Shopware JS rep
         ...excluded.map(file => 'src/' + root + file)]) {
         counters[path.join(f.root, file)] = {...stale, path: path.join(f.root, file)};
     }
-    f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', counters);
+    f.write(contract.browserInput(runner), counters);
     const result = f.execute('bin/report-browser.cjs');
     assert.equal(result.status, 0, result.stderr);
     const summary = f.read('coverage/js/coverage-summary.json');
@@ -808,10 +809,10 @@ test('JavaScript reports reject coverage outside the scope, stale counters and u
 test('rebuilding a Playwright report does not count its generated aggregate twice', t => {
     const f = prepared(t, 'playwright');
     f.write('.nyc_output/playwright-example.json', browserCounters(f).counters);
-    assert.equal(f.execute('bin/report-browser.cjs').status, 0);
-    const first = fs.readFileSync(path.join(f.root, 'coverage/js/coverage-final.json'), 'utf8');
-    assert.equal(f.execute('bin/report-browser.cjs').status, 0);
-    assert.equal(fs.readFileSync(path.join(f.root, 'coverage/js/coverage-final.json'), 'utf8'), first);
+    contract.checkRebuild(() => {
+        const result = f.execute('bin/report-browser.cjs');
+        assert.equal(result.status, 0, result.stderr);
+    }, f.root);
 });
 
 test('missing PHP scope fails before replacing previous evidence', t => {
@@ -853,33 +854,15 @@ for (const runner of ['cypress', 'playwright']) test(`${runner} preserves JavaSc
     const loaded = root + 'storefront/src/main.js', unvisited = root + 'storefront/src/lazy.ts';
     const library = root + 'administration/src/main.js';
     const f = prepared(t, runner, fixture => {
-        fixture.write('src/' + library, 'globalThis.lib = x => x ? 1 : 0; lib(false);');
-        fixture.write('coverage.config.json', {javascript: {libraries: [library], requiredExecuted: [loaded]}});
+        contract.writeGroupFixture(fixture.write, loaded, library);
     });
-    const {read} = f;
     const {counters} = browserCounters(f);
     vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', library), 'utf8'), {__coverage__: counters});
-    f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', counters);
+    f.write(contract.browserInput(runner), counters);
     const result = f.execute('bin/report-browser.cjs');
     assert.equal(result.status, 0, result.stderr);
 
-    const {groups} = read('coverage/javascript-summary.json');
-    for (const [group, inventory, expected] of [
-        ['all', [loaded, unvisited, library], [[7, 9], [2, 3], [2, 4]]],
-        ['application', [loaded, unvisited], [[4, 6], [1, 2], [1, 2]]],
-        ['libraries', [library], [[3, 3], [1, 1], [1, 2]]]
-    ]) {
-        const dir = group === 'all' ? 'coverage/js' : 'coverage/js-' + group;
-        const counters = read(dir + '/coverage-final.json');
-        const {total, ...files} = read(dir + '/coverage-summary.json');
-        const paths = inventory.map(file => path.join(f.root, 'src', file)).sort();
-        assert.deepEqual(Object.keys(counters).sort(), paths);
-        assert.deepEqual(Object.keys(files).sort(), paths);
-        for (const [index, unit] of ['statements', 'functions', 'branches'].entries()) {
-            assert.deepEqual([total[unit].covered, total[unit].total], expected[index], group + ' ' + unit);
-            assert.deepEqual(groups[group][unit], total[unit]);
-        }
-    }
+    contract.checkGroups({loaded, unvisited, library, root: f.root});
 });
 
 for (const runner of ['cypress', 'playwright']) {
@@ -889,7 +872,7 @@ for (const runner of ['cypress', 'playwright']) {
         const f = prepared(t, runner, fixture => {
             fixture.write('coverage.config.json', {javascript: {libraries: [library], requiredExecuted: [required]}});
         });
-        f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', browserCounters(f).counters);
+        f.write(contract.browserInput(runner), browserCounters(f).counters);
         const file = 'coverage/javascript-scope.json';
         const scope = f.read(file);
         assert.match(f.execute('bin/report-browser.cjs').stderr, /Required JavaScript asset did not execute/);
