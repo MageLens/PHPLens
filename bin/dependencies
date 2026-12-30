@@ -21,7 +21,6 @@ load_dependencies() {
             return 1
         fi
         case "$key" in
-            CORE_REVISION) [[ "$value" =~ ^[a-f0-9]{40}$ ]] || return 1 ;;
             CORE_SHA512) [[ "$value" =~ ^[a-f0-9]{128}$ ]] || return 1 ;;
             SHOPWARE_CLI_VERSION|CORE_VERSION) [[ "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1 ;;
             SHOPWARE_IMAGE|DATABASE_IMAGE|REDIS_IMAGE|RUNNER_IMAGE|PLAYWRIGHT_RUNNER_IMAGE) [[ "$value" =~ @sha256:[a-f0-9]{64}$ ]] || return 1 ;;
@@ -33,7 +32,7 @@ load_dependencies() {
         seen+="$key "
         export "$key=$value"
     done < "$file"
-    for required in CORE_VERSION CORE_REVISION CORE_SHA512 SHOPWARE_CLI_VERSION SHOPWARE_IMAGE DATABASE_IMAGE REDIS_IMAGE CHROME_VERSION CHROME_LINUX_X64_SHA256 RUNNER_IMAGE PLAYWRIGHT_RUNNER_IMAGE CHROME_LINUX_ARM64_SHA256; do
+    for required in CORE_VERSION CORE_SHA512 SHOPWARE_CLI_VERSION SHOPWARE_IMAGE DATABASE_IMAGE REDIS_IMAGE CHROME_VERSION CHROME_LINUX_X64_SHA256 RUNNER_IMAGE PLAYWRIGHT_RUNNER_IMAGE CHROME_LINUX_ARM64_SHA256; do
         [[ "$seen" == *" $required "* ]] || { printf '%s: missing dependency %s.\n' "$file" "$required" >&2; return 1; }
     done
 }
@@ -46,7 +45,7 @@ load_compose() {
     if [[ ! -f "$archive" ]]; then
         mkdir -p "$cache" || return 1
         download=$(mktemp "$cache/download.XXXXXX") || return 1
-        if ! curl -fsSL --retry 2 --max-time 60 "https://codeload.github.com/MageLens/Core/tar.gz/$CORE_REVISION" -o "$download"; then
+        if ! curl -fsSL --retry 2 --max-time 60 "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v$CORE_VERSION" -o "$download"; then
             rm -f "$download"
             return 1
         fi
@@ -64,7 +63,7 @@ load_compose() {
         rm -f "$download"
         return 1
     fi
-    script=$(tar -xOzf "$archive" "Core-$CORE_REVISION/compose-project/v1/index.sh" \
-        "Core-$CORE_REVISION/coverage-command/v1/command.sh") || return 1
+    script=$(tar -xOzf "$archive" "Core-$CORE_VERSION/compose-project/v1/index.sh" \
+        "Core-$CORE_VERSION/coverage-command/v1/command.sh") || return 1
     source /dev/stdin <<< "$script"
 }
