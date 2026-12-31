@@ -5,7 +5,6 @@
  */
 
 const assert = require('node:assert/strict');
-const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -109,13 +108,7 @@ const covered = new Set(scenarios.flatMap(([, lines]) => lines));
 assert.deepEqual(summary.files[file], Object.fromEntries([...covered].map(line => [line, 1])));
 assert.deepEqual(summary.blocks[file], {});
 
-const overview = fs.readFileSync(path.join(directory, 'twig/index.html'), 'utf8');
-const data = JSON.parse(overview.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
-const sourceReport = source => {
-    const report = 'template-' + createHash('sha256').update(source).digest('hex') + '.html';
-    assert.ok(data.files.some(entry => entry.path === source && entry.href === report));
-    return fs.readFileSync(path.join(directory, 'twig', report), 'utf8');
-};
+const sourceReport = require('./twig-pages.cjs')(directory);
 const html = sourceReport(file);
 const tagHtml = sourceReport(tags);
 assert.ok(tagHtml.includes('id="L26" class="line covered"'));

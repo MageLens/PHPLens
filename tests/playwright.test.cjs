@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {EventEmitter} = require('node:events');
+const {readJson} = require('@magelens/core/shared-coverage/v1/data');
 const {suitePassed} = require('@magelens/core/browser-suite/v1');
 const {withCoverage} = require('../playwright/support.cjs');
 const Reporter = require('../playwright/reporter.cjs');
@@ -22,7 +23,7 @@ function prepareReport(t) {
     t.after(() => {process.chdir(cwd); fs.rmSync(root, {recursive: true, force: true});});
     process.chdir(root);
     fs.mkdirSync('coverage');
-    fs.writeFileSync('coverage/run.json', JSON.stringify({id: 'current-run'}));
+    fs.writeFileSync('coverage/run.json', JSON.stringify({id: 'a'.repeat(32)}));
 }
 
 function checkPublication(results, publish) {
@@ -31,7 +32,7 @@ function checkPublication(results, publish) {
         outcome: () => results.length === 1 ? 'expected' : 'flaky'};
     reporter.onBegin({projects: [], filteredProjects: []}, {suites: [], allTests: () => [scenario]});
     const override = reporter.onEnd({status: 'passed'});
-    const report = JSON.parse(fs.readFileSync('coverage/playwright-results.json'));
+    const report = readJson('coverage/playwright-results.json');
     assert.equal(Object.hasOwn(report, 'nativeExitCode'), false);
     assert.equal(suitePassed(report, ['spec.js']), false, 'a reporter cannot confirm process completion');
     assert.equal(suitePassed({...report, nativeExitCode: 0}, ['spec.js']), publish, JSON.stringify(results));
@@ -57,8 +58,8 @@ test('Playwright honors expected failures and distinguishes skipped, interrupted
         location: {file: `spec-${index}.js`}
     }))});
     reporter.onEnd({status: 'failed'});
-    const result = JSON.parse(fs.readFileSync('coverage/playwright-results.json'));
-    assert.equal(result.run, 'current-run');
+    const result = readJson('coverage/playwright-results.json');
+    assert.equal(result.run, 'a'.repeat(32));
     assert.equal(result.runner, 'playwright');
     assert.deepEqual(result.browser, JSON.parse(browser.description));
     assert.equal(result.totalTests, 9);
@@ -119,7 +120,7 @@ for (const failure of ['page.close', 'flush', 'merge', 'write', null]) {
         } else {
             await result;
             const [file] = fs.readdirSync('.nyc_output');
-            assert.deepEqual(JSON.parse(fs.readFileSync(path.join('.nyc_output', file))), {});
+            assert.deepEqual(readJson(path.join('.nyc_output', file)), {});
         }
         assert.equal(context.listenerCount('page'), 0);
         assert.equal(page.close, close);

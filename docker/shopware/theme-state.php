@@ -1,11 +1,14 @@
 <?php
 /*
- * Copyright (c)  MageLens
+ * Copyright (c)  PHPLens
  * SPDX-License-Identifier: Elastic-2.0
  * License: see LICENSE in the repository root.
  */
 
 declare(strict_types=1);
+
+use MageLens\Core\PhpCoverage\V1 as Php;
+
 $db = new PDO('mysql:host=db;dbname=shopware;charset=utf8mb4', 'shopware', 'shopware', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $condition = "configuration_key = 'storefront.themeSeed' OR configuration_key LIKE 'storefront.themeSeeds.%'";
 $state = '/pcov-state/theme-state.json';
@@ -32,7 +35,8 @@ switch ($argv[1] ?? '') {
         break;
     case 'restore':
         if (!is_file($state)) break;
-        $saved = json_decode(file_get_contents($state), true, flags: JSON_THROW_ON_ERROR);
+        require_once '/opt/php-coverage/index.php';
+        $saved = Php\readJson($state);
         $db->beginTransaction();
         try {
             $db->exec("DELETE FROM system_config WHERE $condition");

@@ -4,6 +4,7 @@
  * License: see LICENSE in the repository root.
  */
 
+const {directoryData} = require('@magelens/core/shared-coverage/v1/data');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -289,7 +290,7 @@ function prepared(t, runner = 'playwright', setup = () => {}) {
     setup(f);
     const preparation = execute('bin/coverage/prepare.cjs');
     assert.equal(preparation.status, 0, preparation.stderr);
-    const read = file => JSON.parse(fs.readFileSync(path.join(f.root, file), 'utf8'));
+    const read = require('@magelens/core/shared-coverage/v1/data').jsonReader(f.root);
     return {...f, execute, read, source, runner};
 }
 
@@ -470,19 +471,19 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
         return html;
     };
     const overview = publishedPage('index.html', 'report.css');
-    const overviewData = JSON.parse(overview.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+    const overviewData = directoryData(overview);
     assert.equal(overviewData.embedded, true);
     assert.ok(overviewData.files.some(file => file.path.endsWith('.twig')));
     assert.ok(overview.includes('src="tree.js"'));
     for (const type of ['php', 'js', 'js-application', 'js-libraries', 'twig']) {
         const index = publishedPage(type + '/index.html', '../report.css');
-        const data = JSON.parse(index.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+        const data = directoryData(index);
         const sources = data.files.map(file => [null, file.href]);
         if (type !== 'js-libraries') assert.ok(sources.length > 0, 'No sources in ' + type);
         for (const [, source] of sources) publishedPage(type + '/' + source, '../report.css');
     }
     const twigIndex = fs.readFileSync(path.join(f.root, 'coverage/twig/index.html'), 'utf8');
-    const templatePage = JSON.parse(twigIndex.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]).files[0].href;
+    const templatePage = directoryData(twigIndex).files[0].href;
     const templateHtml = fs.readFileSync(path.join(f.root, 'coverage/twig', templatePage), 'utf8');
     assert.match(templateHtml, /&lt;probe&gt;/);
     assert.match(templateHtml, /&lt;p&gt;\{\{ title \}\}&lt;\/p&gt;/);

@@ -78,6 +78,14 @@ verify_report() {
     ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/report-url.php"
     ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/viewer-url.php"
 }
+verify_specs() {
+    NODE_PATH="$root/node_modules" node -e '
+        const {readCoverageRun} = require("@magelens/core/browser-suite/v1");
+        const {id, specs} = readCoverageRun();
+        require("node:assert/strict").deepEqual(specs, process.argv.slice(1).sort());
+        console.log(id);
+    ' "$@"
+}
 verify_twig_parser() {
     local template
     template=$(mktemp src/var/phplens-twig.XXXXXX)
@@ -120,6 +128,12 @@ verify_twig_parser() {
     '
     rm -f -- "$template"
 }
+# Probe Twig without activating collection. The regular app image needs the same
+# verified PHP tools that the coverage image copies from the installation.
+twig_probe() {
+    ./bin/application-compose run --rm -T --no-deps \
+        -v "$PWD/.runtime/core/php-coverage/v1:/opt/php-coverage:ro" "$@"
+}
 verify_invalid_twig() {
     local state="$work/invalid-twig"
     local fixture template
@@ -127,14 +141,14 @@ verify_invalid_twig() {
     fixture=$(mktemp -d src/src/phplens-invalid-twig.XXXXXX)
     template="$fixture/invalid.html.twig"
     printf '{# fixture #}\n{{ value + }}\n' > "$template"
-    node -e '
+    NODE_PATH="$root/node_modules" node -e '
         const fs = require("node:fs");
-        const {createHash} = require("node:crypto");
+        const {digest} = require("@magelens/core/istanbul-coverage/v1/artifacts");
         const path = process.argv[1];
-        const hash = createHash("sha256").update(fs.readFileSync("src/" + path)).digest("hex");
+        const hash = digest(fs.readFileSync("src/" + path));
         console.log(JSON.stringify({id: "invalid-twig", twigSources: [path], sources: {["src/" + path]: hash}}));
     ' "${template#src/}" > "$state/run.json"
-    if ./bin/application-compose run --rm -T --no-deps -v "$state:/coverage" app \
+    if twig_probe -v "$state:/coverage" app \
         php -d display_errors=stderr /tools/twig-baseline.php > "$state/log" 2>&1; then
         echo 'The baseline accepted malformed Twig' >&2
         return 1
@@ -166,7 +180,7 @@ APPLICATION_PORT=18080 APPLICATION_HTTPS_PORT=18443 RUNNER_VIEW_PORT=16080 \
 verify_cache
 verify_twig_parser
 ./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-project.php"
-./bin/application-compose exec -T app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
+twig_probe app php -d display_errors=stderr < "$root/tests/shopware/twig-runtime.php"
 verify_invalid_twig
 if (( ${#demo[@]} )); then
     grep -Fx 'Open the combined coverage report: https://ci-shop.test:18443/coverage/index.html' "$work/fresh-install.log"
@@ -201,9 +215,8 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     qualify_coverage rerun
     [[ $(cat coverage/.published) != "$(cat "$root/shopware-reports/$PHPLENS_RUNNER/reinstall/.published")" ]]
     [[ $(sha256sum coverage.config.json) == "$config_hash" ]]
-    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' src/tests/e2e/"$PHPLENS_RUNNER"/*)" ]]
+    first_run=$(verify_specs src/tests/e2e/"$PHPLENS_RUNNER"/*)
     cp "$root/coverage.config.json" .
-    first_run=$(node -p "require('./coverage/run.json').id")
     # PHP report rules with real PCOV hits, in the coverage image the run just built.
     docker run --rm -v "$root/tests:/tests:ro" \
         "$suffix-fresh-coverage-app" \
@@ -253,8 +266,8 @@ if [[ ${SHOPWARE_COVERAGE_ACCEPTANCE:-0} == 1 ]]; then
     ./bin/run-coverage --start
     [[ $(./bin/application-compose exec -T app php /tools/theme-state.php fingerprint) == "$before_restart" ]]
     verify_report fresh
-    [[ $(node -p "require('./coverage/run.json').id") != "$first_run" ]]
-    [[ $(node -p "JSON.stringify(require('./coverage/run.json').specs)") == "$(node -p 'JSON.stringify(process.argv.slice(1).sort())' "$default_specs"/*)" ]]
+    next_run=$(verify_specs "$default_specs"/*)
+    [[ "$next_run" != "$first_run" ]]
 fi
 ./bin/application-compose exec -T app php -d error_reporting=-1 -d display_errors=stderr < "$root/tests/shopware/product.php"
 ./bin/console user:create local-fixture --email fixture@shopware.test --admin --password="test-fixture-password" --no-interaction

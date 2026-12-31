@@ -89,6 +89,7 @@ function prepare(notesFile) {
 }
 
 function qualify(jobsFile, recordFile) {
+    const {readJson} = require('@magelens/core/shared-coverage/v1/data');
     const {GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT} = process.env;
     const commit = revision('HEAD');
     fs.writeFileSync(recordFile, JSON.stringify({
@@ -96,7 +97,7 @@ function qualify(jobsFile, recordFile) {
         tree: revision('HEAD^{tree}'),
         run: `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`,
         attempt: Number(GITHUB_RUN_ATTEMPT),
-        jobs: verifyJobs(JSON.parse(fs.readFileSync(jobsFile, 'utf8')), commit),
+        jobs: verifyJobs(readJson(jobsFile), commit),
     }, null, 2) + '\n');
 }
 

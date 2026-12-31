@@ -7,6 +7,8 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
+
 final class PhplensTwigHits
 {
     /** @var array<string, array<int, true>>|null */
@@ -50,7 +52,7 @@ final class PhplensTwigHits
             return [];
         }
 
-        $baseline = json_decode(file_get_contents($baselineFile), true, flags: JSON_THROW_ON_ERROR);
+        $baseline = Php\readJson($baselineFile);
         if ($baseline['run'] !== $run) {
             throw new RuntimeException('Twig block baseline does not belong to the active coverage run');
         }

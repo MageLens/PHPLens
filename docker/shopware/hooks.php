@@ -12,6 +12,6 @@ use MageLens\Core\PhpCoverage\V1 as Php;
 require_once '/opt/php-coverage/index.php';
 
 Php\runFixtureHooks($argv[1] ?? '', static function (): iterable {
-    $project = json_decode(file_get_contents('/project.json'), true, flags: JSON_THROW_ON_ERROR);
+    $project = Php\readJson('/project.json');
     foreach ($project['hooks'] as $relative) yield $relative => $relative;
 }, continueCleanup: true, phpOptions: ['-d', 'error_reporting=-1', '-d', 'display_errors=stderr', '-d', 'log_errors=0']);

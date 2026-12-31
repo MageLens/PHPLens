@@ -48,13 +48,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
       # A called workflow can hide a skipped job, so check every job of this run.
       - name: Verify every job of this run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
-          node tests/ci/release.cjs qualify "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/qualification.json"
+          unset GH_TOKEN
+          source bin/dependencies
+          load_dependencies dependencies.yaml
+          core_host_node tests/ci/release.cjs qualify "$RUNNER_TEMP/jobs.json" "$RUNNER_TEMP/qualification.json"
       # Approval can come days after the checks, so validate the candidate again.
       - name: Validate candidate again
         id: candidate

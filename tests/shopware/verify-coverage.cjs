@@ -6,7 +6,6 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash} = require('node:crypto');
 const assert = require('node:assert/strict');
 const directory = process.argv[2] || 'coverage';
 const read = require('@magelens/core/shared-coverage/v1/data').jsonReader(directory);
@@ -111,13 +110,7 @@ assert.equal(twig.files[probe][lineWith(probe, 'Warm-up Twig only')], 0);
 assert.equal(twig.files[probe][taken], 1);
 assert.equal(twig.files[probe][untaken], 0);
 assert.equal(twig.files[partial][partialLine], 1);
-const twigIndex = fs.readFileSync(path.join(directory, 'twig/index.html'), 'utf8');
-const templatePage = file => {
-    const name = 'template-' + createHash('sha256').update(file).digest('hex') + '.html';
-    const data = JSON.parse(twigIndex.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
-    assert.ok(data.files.some(entry => entry.path === file && entry.href === name), 'Twig overview is missing the source link for ' + file);
-    return fs.readFileSync(path.join(directory, 'twig', name), 'utf8');
-};
+const templatePage = require('./twig-pages.cjs')(directory);
 const childHtml = templatePage(probe);
 assert.match(childHtml, /base_main_inner/);
 assert.match(childHtml, /coverage_warmup_only/);

@@ -7,6 +7,7 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
 use Twig\Attribute\YieldReady;
 use Twig\Compiler;
 use Twig\Environment;
@@ -25,6 +26,7 @@ use Twig\Token;
 use Twig\TokenParser\AbstractTokenParser;
 use Twig\TokenParser\BlockTokenParser;
 
+require_once '/opt/php-coverage/index.php';
 require_once __DIR__ . '/twig-hits.php';
 require_once __DIR__ . '/twig-controls.php';
 
@@ -251,7 +253,7 @@ final class PhplensTwigExtension extends AbstractExtension
         if ($this->scope !== null) {
             return $this->scope;
         }
-        $run = json_decode(file_get_contents($this->runFile), true, flags: JSON_THROW_ON_ERROR);
+        $run = Php\readJson($this->runFile);
 
         return $this->scope = new PhplensTwigScope($run['twigSources']);
     }

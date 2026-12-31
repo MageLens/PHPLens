@@ -67,4 +67,8 @@ jobs:
           pattern: shopware-coverage-*-attempt-${{ github.run_attempt }}
           path: shopware-reports
           merge-multiple: true
-      - run: node tests/shopware/compare-coverage.cjs
+      - name: Compare verified runner evidence
+        run: |
+          source bin/dependencies
+          load_dependencies dependencies.yaml
+          core_host_node tests/shopware/compare-coverage.cjs

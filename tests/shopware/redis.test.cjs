@@ -6,7 +6,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {temporaryCheckout} = require('@magelens/core/coverage-command/v1/contract');
+const {copyFixtureFiles, temporaryCheckout} = require('@magelens/core/coverage-command/v1/contract');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {test} = require('node:test');
@@ -16,9 +16,7 @@ const mountDirectory = 'config/packages/dev/zz-phplens';
 
 function workspace(t) {
     const root = temporaryCheckout(t, 'shopware-redis-');
-    for (const file of ['bin', 'dependencies.yaml', 'compose.yaml', 'compose.coverage.yaml']) {
-        fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
-    }
+    copyFixtureFiles(repo, root, ['bin', 'dependencies.yaml', 'compose.yaml', 'compose.coverage.yaml']);
     return root;
 }
 

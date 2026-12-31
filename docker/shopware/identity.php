@@ -17,7 +17,7 @@ function shopwareCoverageIdentity(): array
         throw new RuntimeException('Active Shopware plugins, apps or theme assignments changed. Rerun against a stable deployment.');
     }
     $root = '/var/www/html';
-    $run = json_decode(file_get_contents('/coverage/run.json'), true, flags: JSON_THROW_ON_ERROR);
+    $run = Php\readJson('/coverage/run.json');
     $files = array_map(static fn(string $file): string => $root . '/' . substr($file, 4), array_keys($run['sources']));
     sort($files, SORT_STRING);
     $scope = array_values(array_filter($files, static fn(string $file): bool => str_ends_with($file, '.php')));

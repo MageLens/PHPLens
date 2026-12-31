@@ -4,13 +4,13 @@
  * License: see LICENSE in the repository root.
  */
 
-const fs = require('node:fs');
+const {readJson} = require('@magelens/core/shared-coverage/v1/data');
 const {reportBrowser} = require('@magelens/core/istanbul-coverage/v1');
 const {createContext} = require('istanbul-lib-report');
 const reports = require('istanbul-reports');
 const {javascriptExclusions, sourcePath} = require('./javascript-scope.cjs');
 
-const run = JSON.parse(fs.readFileSync('coverage/run.json'));
+const run = readJson('coverage/run.json');
 reportBrowser(run, {
     createContext, reports, html: run.platform !== 'shopware', unsupported: true,
     exclusions(scope) {

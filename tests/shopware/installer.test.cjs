@@ -4,6 +4,7 @@
  * License: see LICENSE in the repository root.
  */
 
+const {copyFixtureFiles} = require('@magelens/core/coverage-command/v1/contract');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -15,9 +16,7 @@ function workspace(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-install-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     const repo = path.resolve(__dirname, '../..');
-    for (const file of ['bin', 'install.sh', 'dependencies.yaml', 'examples']) {
-        fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
-    }
+    copyFixtureFiles(repo, root, ['bin', 'install.sh', 'dependencies.yaml', 'examples']);
     fs.mkdirSync(path.join(root, 'commands'));
     fs.writeFileSync(path.join(root, 'commands/docker'), `#!/usr/bin/env bash
 set -eu
@@ -94,10 +93,8 @@ function adoptProject(f) {
 function acceptanceWorkspace(t) {
     const {root} = workspace(t);
     const options = {cwd: root, encoding: 'utf8'};
-    for (const file of ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
-        'compose.yaml', 'compose.coverage.yaml', 'coverage.config.json', 'package.json', 'package-lock.json', '.dockerignore']) {
-        fs.cpSync(path.resolve(__dirname, '../..', file), path.join(root, file), {recursive: true});
-    }
+    copyFixtureFiles(path.resolve(__dirname, '../..'), root, ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
+        'compose.yaml', 'compose.coverage.yaml', 'coverage.config.json', 'package.json', 'package-lock.json', '.dockerignore']);
     fs.mkdirSync(path.join(root, 'tests/shopware'), {recursive: true});
     fs.copyFileSync(path.join(__dirname, 'e2e.sh'), path.join(root, 'tests/shopware/e2e.sh'));
     fs.mkdirSync(path.join(root, 'src/custom/plugins/Local'), {recursive: true});
@@ -362,9 +359,7 @@ function demoWorkspace(t, withCoverage = false) {
     };
     for (const name of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) write('src/' + name, '');
     if (withCoverage) {
-        for (const name of ['package.json', 'package-lock.json', 'compose.coverage.yaml', 'docker/shopware']) {
-            fs.cpSync(path.resolve(__dirname, '../..', name), file(name), {recursive: true});
-        }
+        copyFixtureFiles(path.resolve(__dirname, '../..'), f.root, ['package.json', 'package-lock.json', 'compose.coverage.yaml', 'docker/shopware']);
     } else {
         write('bin/install-coverage', '#!/usr/bin/env bash\n');
         write('bin/run-coverage', `#!/usr/bin/env bash

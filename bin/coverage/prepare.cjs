@@ -5,6 +5,7 @@
  */
 
 const fs = require('node:fs');
+const {readJson} = require('@magelens/core/shared-coverage/v1/data');
 const path = require('node:path');
 const command = require('@magelens/core/coverage-command/v1');
 const {digest, instrumentScope} = require('@magelens/core/istanbul-coverage/v1');
@@ -78,7 +79,7 @@ function prepare(selectionFile) {
     const config = suites.configuration();
     const selection = command.selectedSuite(selectionFile, runner);
     const {specs, testFiles, testDirectories} = suites.discover(runner, config, selection);
-    const inputs = JSON.parse(fs.readFileSync('.runtime/shopware-project.json'));
+    const inputs = readJson('.runtime/shopware-project.json');
     const vendors = command.vendorRoots('src', config, {required: true});
     inputs.roots.push(...vendors);
     inputs.twigRoots.push(...vendors);
