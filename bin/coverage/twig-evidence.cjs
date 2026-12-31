@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {digest} = require('@magelens/core/istanbul-coverage/v1');
 
-const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const {readJson: read} = require('@magelens/core/shared-coverage/v1/data');
 
 function twigEvidence(run) {
     const baseline = read('coverage/twig-baseline.json');

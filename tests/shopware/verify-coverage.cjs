@@ -9,7 +9,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const assert = require('node:assert/strict');
 const directory = process.argv[2] || 'coverage';
-const read = file => JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
+const read = require('@magelens/core/shared-coverage/v1/data').jsonReader(directory);
 const run = read('run.json');
 const results = read(run.runner + '-results.json');
 assert.equal(results.totalPassed, 8);

@@ -81,8 +81,8 @@ coverage_fingerprint() {
         | cksum | awk '{print $1 "-" $2}'
 }
 
-say() { printf '\n==> %s\n' "$*"; }
-fail() { printf '\nError: %s\n' "$*" >&2; exit 1; }
+say() { core_say "$@"; }
+fail() { core_fail "$@"; }
 preflight() {
     load_compose || fail 'Could not load the pinned Core tools.'
     core_docker_preflight

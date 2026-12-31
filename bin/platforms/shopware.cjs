@@ -11,7 +11,8 @@ function testSource(file) {
     return /(?:^|\/)(?:tests?|Test|Tests)\//.test(file);
 }
 
-const excluded = require('@magelens/core/coverage-command/v1/config').sourceExclusion({
+const {sourceExclusion, validRelativePath} = require('@magelens/core/coverage-command/v1/config');
+const excluded = sourceExclusion({
     directories: ['node_modules', '.git', 'dist', 'build', 'coverage', 'var'],
     script: /\.[cm]?[jt]sx?$/, testSuffix: true,
     exclude: (file, {includeTests}) => (!includeTests && testSource(file))
@@ -27,8 +28,7 @@ function validateRoots(roots, source, allowed, label) {
     if (!Array.isArray(roots)) throw new Error('Missing Shopware ' + label + ' metadata');
     const unique = [...new Set(roots)].sort();
     for (const root of unique) {
-        if (typeof root !== 'string' || !allowed(root)
-            || root.split('/').some(part => !part || part === '.' || part === '..')
+        if (!validRelativePath(root) || !allowed(root)
             || !fs.existsSync(path.join(source, root)) || !fs.statSync(path.join(source, root)).isDirectory()
             || fs.realpathSync(path.join(source, root)) !== path.resolve(source, root)) {
             throw new Error('Invalid Shopware ' + label + ': ' + root);
@@ -41,7 +41,7 @@ function project(metadata, source = 'src') {
     if (metadata.platform !== 'shopware') throw new Error('Missing Shopware project metadata');
     const supportedRoot = root => /^(?:src|assets|templates|custom\/(?:plugins|static-plugins|apps)\/[^/]+|vendor\/[^/]+\/[^/]+)(?:\/[^/]+)*$/.test(root);
     const roots = validateRoots(metadata.roots, source, supportedRoot, 'source root');
-    const allowedTwigRoot = root => !/^[/.]|[\\:\x00-\x1f]/.test(root)
+    const allowedTwigRoot = root => !root.startsWith('.')
         && (supportedRoot(root) || !/^(?:custom|vendor|public)(?:\/|$)/.test(root));
     const twigRoots = validateRoots(metadata.twigRoots, source, allowedTwigRoot, 'Twig source root');
     return {...metadata, roots, twigRoots};

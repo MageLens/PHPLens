@@ -7,20 +7,15 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
+const {temporaryCheckout} = require('@magelens/core/coverage-command/v1/contract');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {load: parseYaml} = require('js-yaml');
 const root = path.resolve(__dirname, '..');
-const yaml = fs.readFileSync(path.join(root, 'dependencies.yaml'), 'utf8');
-const keys = [...yaml.matchAll(/^([A-Z][A-Z0-9_]*):/gm)].map(match => match[1]);
-const configured = key => yaml.match(new RegExp(`^${key}: "([^"]+)"`, 'm'))[1];
-const select = (content, values) => Object.entries(values).reduce((text, [key, value]) =>
-    text.replace(new RegExp(`^${key}:.*$`, 'm'), `${key}: "${value}"`), content);
+const {yaml, keys, configured, select} = require('@magelens/core/coverage-command/v1/contract').dependencyFixture(root);
 
 function load(t, content, env = {}) {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dependencies-'));
-    t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
+    const directory = temporaryCheckout(t, 'dependencies-');
     const file = path.join(directory, 'dependencies.yaml');
     fs.writeFileSync(file, content);
     return spawnSync('bash', ['-eu', '-c', 'source "$1"; load_dependencies "$2"; for key in "${@:3}"; do printf "%s\\n" "${!key}"; done',
@@ -103,8 +98,7 @@ test('the host uses the same Core archive as npm and has no Compose implementati
 });
 
 test('Core download, verification and cache failures stop before Docker and clean up temporary archives', t => {
-    const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'phplens-cache-'));
-    t.after(() => fs.rmSync(cache, {recursive: true, force: true}));
+    const cache = temporaryCheckout(t, 'phplens-cache-');
     const run = command => spawnSync('bash', ['-eu', '-c', command + '; docker() { echo unexpected; }; source bin/common; dc up'],
         {cwd: root, encoding: 'utf8', env: {...process.env, XDG_CACHE_HOME: cache}});
     require('@magelens/core/coverage-command/v1/contract').seedLoader(cache);

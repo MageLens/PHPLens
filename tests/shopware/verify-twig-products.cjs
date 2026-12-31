@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const directory = process.argv[2] || 'coverage';
-const read = file => JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
+const read = require('@magelens/core/shared-coverage/v1/data').jsonReader(directory);
 const run = read('run.json');
 const file = run.twigSources.find(source => source.endsWith('/storefront/probe-products.html.twig'));
 assert.ok(file, 'Twig catalog is missing from scope');

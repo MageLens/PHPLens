@@ -6,7 +6,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
+const {temporaryCheckout} = require('@magelens/core/coverage-command/v1/contract');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {test} = require('node:test');
@@ -15,8 +15,7 @@ const repo = path.resolve(__dirname, '../..');
 const mountDirectory = 'config/packages/dev/zz-phplens';
 
 function workspace(t) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-redis-'));
-    t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+    const root = temporaryCheckout(t, 'shopware-redis-');
     for (const file of ['bin', 'dependencies.yaml', 'compose.yaml', 'compose.coverage.yaml']) {
         fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
     }
@@ -74,8 +73,7 @@ esac
 
 test('other Redis servers are reported by location without their addresses or passwords', t => {
     if (spawnSync('php', ['--version'], {stdio: 'ignore'}).status !== 0) return t.skip('PHP CLI unavailable');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-redis-settings-'));
-    t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+    const root = temporaryCheckout(t, 'shopware-redis-settings-');
     for (const [file, content] of Object.entries({
         '.env': '# REDIS_URL=redis://localhost\nAPP_ENV=prod\n',
         '.env.local': 'APP_ENV=prod\nREDIS_URL=redis://user:s3cret@cache.example.com:6379\n',
@@ -95,8 +93,7 @@ test('other Redis servers are reported by location without their addresses or pa
 
 test('a project without a config directory or environment files reports nothing', t => {
     if (spawnSync('php', ['--version'], {stdio: 'ignore'}).status !== 0) return t.skip('PHP CLI unavailable');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-redis-settings-'));
-    t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+    const root = temporaryCheckout(t, 'shopware-redis-settings-');
     const result = spawnSync('php', [path.join(repo, 'docker/shopware/redis-settings.php'), root], {encoding: 'utf8'});
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout, '');

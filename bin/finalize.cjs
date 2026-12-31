@@ -4,13 +4,12 @@
  * License: see LICENSE in the repository root.
  */
 
-const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const {digest} = require('@magelens/core/istanbul-coverage/v1');
 const command = require('@magelens/core/coverage-command/v1');
 const {metrics: badgeMetrics, prepare} = require('./badges.cjs');
 const suites = require('./test-suites.cjs');
-const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const {readJson: read} = require('@magelens/core/shared-coverage/v1/data');
 const run = read('coverage/run.json');
 assert.equal(run.platform, 'shopware', 'Expected a Shopware coverage run');
 const php = read('coverage/php/coverage-summary.json');
@@ -43,7 +42,7 @@ const metrics = badgeMetrics({php, js, ...(twig ? {twig} : {})});
 const saveBadges = prepare({runner, tests, metrics});
 const generatedAt = new Date().toISOString();
 require('./coverage/shopware-html.cjs').writeShopwareHtml({run, generatedAt, php, tests, javascript, twig: twigEvidence});
-command.checkReportPages(['index.html', ...['php', 'js', 'js-application', 'js-libraries', 'twig'].map(type => type + '/index.html')]);
+command.checkReportDirectories(['.', 'php', 'js', 'js-application', 'js-libraries', 'twig']);
 require('@magelens/core/shared-coverage/v1').publishSummary({
     summary: {run: run.id, generatedAt, collectors: run.collectors, metrics}, saveBadges, order: 'badges-first',
     message: 'Verified all reports, current HTTP collection and unchanged original sources.'

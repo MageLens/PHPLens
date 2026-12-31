@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const contract = require('@magelens/core/istanbul-coverage/v1/contract');
+const {suiteReport, unexpectedExits} = require('@magelens/core/coverage-command/v1/completion-contract');
 const {spawnSync} = require('node:child_process');
 const {test} = require('node:test');
 const suites = require('../../bin/test-suites.cjs');
@@ -397,10 +398,9 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const run = f.read('coverage/run.json');
     f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
     f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, collection: 'full-discovery', requests: [{run: run.id, mode: 'full'}]});
-    f.write(`coverage/${runner}-results.json`, {schema: 1, runner, projects: run.selection.projects, status: runner === 'cypress' ? 'finished' : 'passed',
-        ...(runner === 'playwright' ? {nativeExitCode: 0} : {}),
-        run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0, tests: [{title: 'storefront', status: 'passed'}],
-        totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file, tests: 1})) : run.specs,
+    f.write(`coverage/${runner}-results.json`, {
+        ...suiteReport(run.id, runner, ['passed'], run.specs[0]), projects: run.selection.projects,
+        tests: [{title: 'storefront', status: 'passed'}],
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
     assert.equal(f.execute('bin/report-browser.cjs').status, 0);
     const [twig] = run.twigSources;
@@ -434,7 +434,8 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const file = 'coverage/' + runner + '-results.json';
     const results = f.read(file);
     const tests = status => [{...results.tests[0], status}];
-    for (const change of [{specs: []}, {tests: tests('failed')}, {tests: []}, {schema: 2},
+    for (const change of [{nativeExitCode: undefined}, {infrastructureError: 'worker failure'},
+        ...[1, ...unexpectedExits].map(nativeExitCode => ({nativeExitCode})), {specs: []}, {tests: tests('failed')}, {tests: []}, {schema: 2},
         {totalPassed: 0, totalSkipped: 1, tests: tests('skipped')},
         {totalPassed: 0, totalPending: 1, tests: tests('pending')},
         {totalPassed: 0, totalFailed: 1, tests: tests('failed')}]) {
@@ -569,9 +570,9 @@ for (const runner of ['cypress', 'playwright']) {
             fixture.write('src/src/Probe.php', '<?php');
             fixture.write('src/assets/Setup/Live.php', '<?php function live() {}');
             fixture.write('src/assets/tailwind/live.twig', '{{ title }}');
-            fixture.write('src/assets/' + visited[0], 'function choose(active) { return active ? 1 : 0; } choose(true);');
+            fixture.write('src/assets/' + visited[0], contract.branchSources.executed);
             fixture.write('src/assets/' + visited[1], 'globalThis.seen = true;');
-            for (const file of unvisited) fixture.write('src/assets/' + file, 'function unused(x) { return x ? 1 : 0; }');
+            for (const file of unvisited) fixture.write('src/assets/' + file, contract.branchSources.declaration);
             for (const file of [...exact(runner), ...exact(other)]) fixture.write(file, 'runTest();');
             fixture.write('coverage.config.json', {tests: {[runner]: broad(runner), [other]: broad(other)}});
         });
@@ -916,7 +917,7 @@ for (const runner of ['cypress', 'playwright']) {
 test('removing unvisited statement, function or branch counters cannot increase coverage', t => {
     const unvisited = 'custom/plugins/Probe/src/Resources/app/administration/src/main.js';
     const f = prepared(t, 'cypress', fixture => {
-        fixture.write('src/' + unvisited, 'globalThis.admin = value => value ? 1 : 0;');
+        fixture.write('src/' + unvisited, contract.branchSources.global);
     });
     f.write('.nyc_output/out.json', browserCounters(f).counters);
     const file = '.runtime/js-baseline.json';

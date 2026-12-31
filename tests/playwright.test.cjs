@@ -32,7 +32,10 @@ function checkPublication(results, publish) {
     reporter.onBegin({projects: [], filteredProjects: []}, {suites: [], allTests: () => [scenario]});
     const override = reporter.onEnd({status: 'passed'});
     const report = JSON.parse(fs.readFileSync('coverage/playwright-results.json'));
-    assert.equal(suitePassed(report, ['spec.js']), publish, JSON.stringify(results));
+    assert.equal(Object.hasOwn(report, 'nativeExitCode'), false);
+    assert.equal(suitePassed(report, ['spec.js']), false, 'a reporter cannot confirm process completion');
+    assert.equal(suitePassed({...report, nativeExitCode: 0}, ['spec.js']), publish, JSON.stringify(results));
+    assert.equal(suitePassed({...report, nativeExitCode: 1}, ['spec.js']), false);
     assert.equal(override?.status ?? 'passed', publish ? 'passed' : 'failed');
     return report;
 }
