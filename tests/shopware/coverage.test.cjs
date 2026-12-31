@@ -398,6 +398,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
     f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, collection: 'full-discovery', requests: [{run: run.id, mode: 'full'}]});
     f.write(`coverage/${runner}-results.json`, {schema: 1, runner, projects: run.selection.projects, status: runner === 'cypress' ? 'finished' : 'passed',
+        ...(runner === 'playwright' ? {nativeExitCode: 0} : {}),
         run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0, tests: [{title: 'storefront', status: 'passed'}],
         totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file, tests: 1})) : run.specs,
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
