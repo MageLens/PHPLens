@@ -14,14 +14,9 @@ RUN php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 -r 'requi
 USER root
 RUN apk add --no-cache --virtual .pcov-build-deps $PHPIZE_DEPS \
     && sh /opt/php-coverage/build-pcov.sh /opt/pcov \
-    && ln -s /opt/pcov/tools /opt/pcov-tools \
-    && echo 'extension=/opt/pcov/pcov.so' > "$PHP_INI_DIR/conf.d/pcov.ini" \
     && apk del .pcov-build-deps \
-    && php -r 'if (extension_loaded("xdebug")) exit(1);'
-WORKDIR /opt/report
-RUN cp /opt/php-coverage/composer.json /opt/php-coverage/composer.lock ./ \
-    && composer install --no-dev --no-plugins --no-scripts --prefer-dist --no-interaction --no-progress \
-    && php /opt/php-coverage/verify.php /opt/report/vendor/autoload.php
+    && sh /opt/php-coverage/enable-pcov.sh /opt/pcov
+RUN sh /opt/php-coverage/install-report.sh /opt/report
 COPY --chmod=0644 docker/shopware/coverage.ini /usr/local/etc/php/conf.d/zz-coverage.ini
 RUN printf '[www]\nphp_admin_value[auto_prepend_file] = /application/docker/php/collect.php\n' > /usr/local/etc/php-fpm.d/zz-coverage.conf
 WORKDIR /var/www/html

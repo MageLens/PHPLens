@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const {checkRunner} = require('@magelens/core/coverage-command/v1');
-const {createHash} = require('node:crypto');
+const {digest} = require('@magelens/core/istanbul-coverage/v1');
 const suites = require('./test-suites.cjs');
 
 const markerLicense = `Copyright (c)  PHPLens
@@ -26,23 +26,23 @@ function installDemo(runner, checkOnly = false) {
 
     // Validate every destination before adding anything. Never follow a link or
     // replace an existing file, even when repairing an interrupted installation.
-    function plan(from, to, digest) {
+    function plan(from, to, inputs) {
         const input = fs.lstatSync(from);
         const existing = stat(to);
         if (input.isDirectory()) {
             if (existing && !existing.isDirectory()) throw new Error('Expected a directory at ' + to);
             for (const name of fs.readdirSync(from).sort()) {
                 if (name === '.DS_Store') continue;
-                plan(path.join(from, name), path.join(to, name), digest);
+                plan(path.join(from, name), path.join(to, name), inputs);
             }
             return;
         }
         if (!input.isFile()) throw new Error('Invalid demo file: ' + from);
         const content = fs.readFileSync(from);
-        if (digest) digest.update(from + '\0' + content.length + '\0').update(content);
+        if (inputs) inputs.push(Buffer.from(from + '\0' + content.length + '\0'), content);
         if (existing?.isFile() && content.equals(fs.readFileSync(to))) return;
         // An older, unmarked installation must match every bundled plugin file.
-        if (digest && installed && !owned) {
+        if (inputs && installed && !owned) {
             throw new Error('CoverageProbe already exists. Use a separate project for --demo.');
         }
         if (existing) throw new Error(to + ' differs from the demo. Use a separate project for --demo.');
@@ -59,9 +59,9 @@ function installDemo(runner, checkOnly = false) {
     const owned = stat(marker);
     if (owned && !owned.isFile()) throw new Error('Invalid demo installation marker.');
     // Identify the bundled plugin independently of the selected runner and checkout.
-    const digest = createHash('sha256');
-    plan(source + '/CoverageProbe', plugin, digest);
-    const revision = digest.digest('hex') + '\n';
+    const inputs = [];
+    plan(source + '/CoverageProbe', plugin, inputs);
+    const revision = digest(Buffer.concat(inputs)) + '\n';
     if (owned && fs.readFileSync(marker, 'utf8') !== revision) {
         throw new Error('CoverageProbe belongs to a different demo revision. Use a separate project for --demo.');
     }

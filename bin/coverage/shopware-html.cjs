@@ -7,7 +7,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash} = require('node:crypto');
+const {digest} = require('@magelens/core/istanbul-coverage/v1');
 const core = require('@magelens/core/shared-coverage/v1');
 
 const output = 'coverage';
@@ -22,7 +22,7 @@ const overview = file => ({label: 'Coverage overview', href: core.link(file, 'in
 function originalSource(run, file) {
     assert.ok(Object.hasOwn(run.sources, 'src/' + file), 'Unknown report source: ' + file);
     const source = fs.readFileSync(path.join('src', file));
-    assert.equal(createHash('sha256').update(source).digest('hex'), run.sources['src/' + file],
+    assert.equal(digest(source), run.sources['src/' + file],
         'Original report source changed: ' + file);
     return source.toString('utf8');
 }
@@ -35,7 +35,7 @@ function writeReport({directory, title, labels, guide, files, sourcePrefix = 'so
     const index = directory + '/index.html';
     const entries = [];
     for (const [file, metrics, renderSourcePage, lineTotals] of files) {
-        const name = sourcePrefix + '-' + createHash('sha256').update(file).digest('hex') + '.html';
+        const name = sourcePrefix + '-' + digest(file) + '.html';
         const target = directory + '/' + name;
         const totals = table('Source coverage', labels.map(metricHeading), [{cells: metrics.map(metric)}]);
         core.writePage(output, target, {title: file, breadcrumbs: [overview(target), {label: title, href: 'index.html'}],

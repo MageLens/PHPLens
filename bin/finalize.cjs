@@ -6,7 +6,7 @@
 
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const {createHash} = require('node:crypto');
+const {digest} = require('@magelens/core/istanbul-coverage/v1');
 const command = require('@magelens/core/coverage-command/v1');
 const {metrics: badgeMetrics, prepare} = require('./badges.cjs');
 const suites = require('./test-suites.cjs');
@@ -22,7 +22,7 @@ command.checkResults(selection, tests, run.id);
 command.checkCollection(run, php, js, {cli: 'unsupported'});
 const {inventory, deploymentSources} = require('./coverage/prepare.cjs');
 const config = suites.configuration();
-assert.equal(createHash('sha256').update(JSON.stringify(config)).digest('hex'), run.configHash, 'Coverage configuration changed');
+assert.equal(digest(JSON.stringify(config)), run.configHash, 'Coverage configuration changed');
 const {testFiles, testDirectories} = suites.discover(runner, config, selection);
 assert.deepEqual(testFiles, run.testFiles, 'Test exclusions changed during the run');
 const twigFiles = inventory(run.twigRoots, {testDirectories, twigOnly: true});

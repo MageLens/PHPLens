@@ -185,6 +185,22 @@ test('invalid, empty, escaping and symlinked suite discovery fails explicitly', 
     assert.throws(() => suites.resolve('playwright', {root: f.root}), /Symlinked/);
 });
 
+test('demo marker preserves the sorted path, byte length and raw content framing across both runners', t => {
+    const {root, write} = workspace(t);
+    const examples = 'examples/shopware/';
+    write(examples + 'CoverageProbe/b.txt', 'Ok');
+    write(examples + 'CoverageProbe/a.txt', 'é\n');
+    const marker = path.join(root, 'src/custom/plugins/CoverageProbe/.magelens-demo');
+    for (const runner of ['cypress', 'playwright']) {
+        for (const name of ['shopware', 'twig-products']) {
+            write(examples + 'e2e/' + runner + '/' + name + '.js', '');
+        }
+        const install = spawnSync(process.execPath, [path.join(repo, 'bin/install-demo.cjs'), runner], {cwd: root, encoding: 'utf8'});
+        assert.equal(install.status, 0, install.stderr);
+        assert.equal(fs.readFileSync(marker, 'utf8'), '1ff4ba24b52c13719d6425a298ba2891132bf86f61f19ecc65efb8acd7ba2a63\n');
+    }
+});
+
 for (const runner of ['cypress', 'playwright']) {
     const directory = 'src/tests/e2e/' + runner;
     const suffix = runner === 'cypress' ? '.cy.js' : '.spec.js';
