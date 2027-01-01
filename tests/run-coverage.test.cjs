@@ -161,25 +161,28 @@ test('Shopware metadata leaves existing or absent coverage configuration untouch
     }
 });
 
-test('Playwright rejects a linked spec before changing the shop or the published report', t => {
-    const f = coverageWorkspace(t, {runner: 'playwright', interrupted: true});
-    f.installCoverage();
-    const directory = 'src/tests/e2e/playwright';
-    fs.mkdirSync(path.join(f.root, directory), {recursive: true});
-    f.write(directory + '/valid.spec.js', '');
-    fs.symlinkSync('valid.spec.js', path.join(f.root, directory, 'linked.spec.ts'));
-    for (const args of [[], ['--start']]) {
-        f.write('calls', '');
-        const result = f.runCoverage(args, 'discovery');
-        assert.equal(result.status, 1, result.stderr);
-        assert.match(result.stderr, /Symlinked.*linked\.spec\.ts/);
-        assert.equal(f.read('calls').trim().split('\n').length, 1);
-        assert.equal(f.exists('.runtime/browser-spec-selection.json'), false);
-        assert.equal(f.read('coverage/.published'), 'old');
-        assert.equal(f.read('coverage/index.html'), '<html>previous report</html>');
-        assert.ok(f.exists('.runtime/hooks-active') && !f.exists('.runtime/workflow.lock'));
-    }
-});
+for (const mixed of [false, true]) {
+    test('Playwright rejects a linked spec ' + (mixed ? 'alongside a regular spec' : 'on its own') + ' before shop changes', t => {
+        const f = coverageWorkspace(t, {runner: 'playwright', interrupted: true});
+        f.installCoverage();
+        const directory = 'src/tests/e2e/playwright';
+        fs.mkdirSync(path.join(f.root, directory), {recursive: true});
+        if (mixed) f.write(directory + '/valid.spec.js', '');
+        f.write(directory + '/failure.js', 'throw Error("failing spec")');
+        fs.symlinkSync('failure.js', path.join(f.root, directory, 'linked.spec.ts'));
+        for (const args of [[], ['--start']]) {
+            f.write('calls', '');
+            const result = f.runCoverage(args, 'discovery');
+            assert.equal(result.status, 1, result.stderr);
+            assert.match(result.stderr, /Symlinked.*linked\.spec\.ts/);
+            assert.equal(f.read('calls').trim().split('\n').length, 1);
+            assert.equal(f.exists('.runtime/browser-spec-selection.json'), false);
+            assert.equal(f.read('coverage/.published'), 'old');
+            assert.equal(f.read('coverage/index.html'), '<html>previous report</html>');
+            assert.ok(f.exists('.runtime/hooks-active') && !f.exists('.runtime/workflow.lock'));
+        }
+    });
+}
 
 for (const runner of ['cypress', 'playwright']) {
     test(`${runner}: empty selection preserves reports, services, Redis and pending cleanup`, t => {

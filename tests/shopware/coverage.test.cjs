@@ -248,11 +248,13 @@ for (const runner of ['cypress', 'playwright']) {
 
 test('coverage configuration adds verified vendor directories to PHP and Twig scope', t => {
     const f = prepared(t, 'cypress', fixture => {
-        fixture.write('coverage.config.json', {vendorRoots: ['vendor/shop/core']});
+        fixture.write('coverage.config.json', {vendorRoots: ['vendor/shop/core', 'vendor/shop.example/cart']});
         fixture.write('src/vendor/shop/core/Controller.php', '<?php');
+        fixture.write('src/vendor/shop.example/cart/Cart.php', '<?php');
     });
     const run = f.read('coverage/run.json');
     assert.ok(run.roots.includes('vendor/shop/core') && run.twigRoots.includes('vendor/shop/core'));
+    assert.ok(run.roots.includes('vendor/shop.example/cart') && run.twigRoots.includes('vendor/shop.example/cart'));
     f.write('coverage.config.json', {vendorRoots: ['vendor/shop/missing']});
     assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Missing vendor coverage root/);
 });
