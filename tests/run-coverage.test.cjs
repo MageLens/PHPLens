@@ -167,7 +167,11 @@ for (const mixed of [false, true]) {
         f.installCoverage();
         const directory = 'src/tests/e2e/playwright';
         fs.mkdirSync(path.join(f.root, directory), {recursive: true});
-        if (mixed) f.write(directory + '/valid.spec.js', '');
+        if (mixed) {
+            fs.appendFileSync(path.join(f.root, 'playwright.config.cjs'), '\nmodule.exports.respectGitIgnore = true;\n');
+            f.write('src/tests/e2e/.gitignore', 'playwright/\n!playwright/linked.spec.ts\n!playwright/valid.spec.js\n');
+            f.write(directory + '/valid.spec.js', '');
+        }
         f.write(directory + '/failure.js', 'throw Error("failing spec")');
         fs.symlinkSync('failure.js', path.join(f.root, directory, 'linked.spec.ts'));
         for (const args of [[], ['--start']]) {

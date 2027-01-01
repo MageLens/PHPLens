@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@cypress/code-coverage": "*",
-    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.14.1",
+    "@magelens/core": "https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v0.14.2",
     "@playwright/test": "*",
     "cypress": "*",
     "istanbul-lib-coverage": "3.2.2",
