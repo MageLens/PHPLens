@@ -49,7 +49,7 @@ execute() {
         */tools/cache.php) [[ "$TEST_FAILURE" != redis-cache ]] || return 1 ;;
         *project.php) [[ "$TEST_FAILURE" != metadata ]] || return 1; echo '{}' ;;
         *test-suites.cjs*)
-            if [[ "$TEST_FAILURE" == empty ]]; then
+            if [[ "$TEST_FAILURE" == discovery ]]; then
                 node bin/test-suites.cjs "$PHPLENS_RUNNER" .runtime/browser-spec-selection.json || return $?
             fi ;;
         *prepare.cjs*)
@@ -161,6 +161,26 @@ test('Shopware metadata leaves existing or absent coverage configuration untouch
     }
 });
 
+test('Playwright rejects a linked spec before changing the shop or the published report', t => {
+    const f = coverageWorkspace(t, {runner: 'playwright', interrupted: true});
+    f.installCoverage();
+    const directory = 'src/tests/e2e/playwright';
+    fs.mkdirSync(path.join(f.root, directory), {recursive: true});
+    f.write(directory + '/valid.spec.js', '');
+    fs.symlinkSync('valid.spec.js', path.join(f.root, directory, 'linked.spec.ts'));
+    for (const args of [[], ['--start']]) {
+        f.write('calls', '');
+        const result = f.runCoverage(args, 'discovery');
+        assert.equal(result.status, 1, result.stderr);
+        assert.match(result.stderr, /Symlinked.*linked\.spec\.ts/);
+        assert.equal(f.read('calls').trim().split('\n').length, 1);
+        assert.equal(f.exists('.runtime/browser-spec-selection.json'), false);
+        assert.equal(f.read('coverage/.published'), 'old');
+        assert.equal(f.read('coverage/index.html'), '<html>previous report</html>');
+        assert.ok(f.exists('.runtime/hooks-active') && !f.exists('.runtime/workflow.lock'));
+    }
+});
+
 for (const runner of ['cypress', 'playwright']) {
     test(`${runner}: empty selection preserves reports, services, Redis and pending cleanup`, t => {
         const f = coverageWorkspace(t, {runner, interrupted: true});
@@ -168,9 +188,10 @@ for (const runner of ['cypress', 'playwright']) {
         assert.equal(f.read('.runtime/coverage-profile'), `1 application ${runner} managed\n${f.root}\n`);
         for (const args of [[], ['--start', '--refresh-cache', '--refresh-assets', '--restart-php']]) {
             f.write('calls', '');
-            const result = f.runCoverage(args, 'empty');
+            const result = f.runCoverage(args, 'discovery');
             assert.equal(result.status, 3, result.stderr);
-            assert.match(result.stdout, /Searched:/);
+            const patterns = require('../bin/test-suites.cjs').patterns(runner, {});
+            assert.ok(result.stdout.includes('Searched: ' + patterns.join(', ')), result.stdout);
             assert.equal(f.read('calls').trim().split('\n').length, 1);
             assert.match(f.read('calls'), args.length ? /run --rm --no-deps -T runner/ : /exec -T runner/);
             assert.equal(f.read('coverage/.published'), 'old');

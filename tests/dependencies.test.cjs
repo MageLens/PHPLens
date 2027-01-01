@@ -38,6 +38,7 @@ test('dependency YAML rejects missing, duplicate, unknown, unpinned and unsafe v
         [yaml + 'PCOV_VERSION=1.2.3\n', 'expected KEY: "value"'],
         [select(yaml, {SHOPWARE_CLI_VERSION: '$(touch must-not-execute)'}), 'expected KEY: "value"'],
         [select(yaml, {SHOPWARE_CLI_VERSION: 'latest'})],
+        [select(yaml, {CORE_REVISION: 'main'}), 'an immutable commit'],
         [yaml + 'PCOV_VERSION: "1.2.3"\n', 'unknown dependency key PCOV_VERSION'],
         [select(yaml, {CHROME_VERSION: '157.0.8103'})],
         [select(yaml, {CHROME_LINUX_X64_SHA256: '1234'})],
@@ -90,7 +91,11 @@ test('Dependabot leaves the runner versions to Core', () => {
 test('the host uses the same Core archive as npm and has no Compose implementation', () => {
     const entry = require('../package-lock.json').packages['node_modules/@magelens/core'];
     assert.equal(entry.version, configured('CORE_VERSION'));
-    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + configured('CORE_VERSION'));
+    const host = spawnSync('bash', ['-ec', 'source bin/dependencies; load_dependencies dependencies.yaml; printf %s "$CORE_ARCHIVE_URL"'],
+        {cwd: root, encoding: 'utf8'});
+    assert.equal(host.status, 0, host.stderr);
+    assert.equal(entry.resolved, host.stdout);
+    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/' + configured('CORE_REVISION'));
     assert.equal(entry.integrity, 'sha512-' + Buffer.from(configured('CORE_SHA512'), 'hex').toString('base64'));
     const copies = spawnSync('git', ['grep', '-nE', '^[[:space:]]*core_[[:alnum:]_]+[(][)]', '--', '.', ':!tests'],
         {cwd: root, encoding: 'utf8'});
