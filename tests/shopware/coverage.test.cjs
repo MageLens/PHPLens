@@ -4,11 +4,14 @@
  * License: see LICENSE in the repository root.
  */
 
+const {directoryData} = require('@magelens/core/shared-coverage/v1/data');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const contract = require('@magelens/core/istanbul-coverage/v1/contract');
+const {suiteReport, unexpectedExits} = require('@magelens/core/coverage-command/v1/completion-contract');
 const {spawnSync} = require('node:child_process');
 const {test} = require('node:test');
 const suites = require('../../bin/test-suites.cjs');
@@ -22,6 +25,17 @@ function workspace(t) {
         fs.writeFileSync(path.join(root, file), typeof content === 'string' ? content : JSON.stringify(content));
     };
     return {root, write};
+}
+
+function probe(root, runner) {
+    for (const file of ['bin/test-suites.cjs', 'bin/project.cjs', 'cypress.config.cjs', 'playwright.config.cjs', 'playwright/reporter.cjs']) {
+        fs.cpSync(path.join(repo, file), path.join(root, file));
+    }
+    fs.mkdirSync(path.join(root, '.runtime'), {recursive: true});
+    fs.rmSync(path.join(root, '.runtime/browser-spec-selection.json'), {force: true});
+    return spawnSync(process.execPath, ['bin/test-suites.cjs', runner, '.runtime/browser-spec-selection.json'], {
+        cwd: root, encoding: 'utf8', env: {...process.env, NODE_PATH: path.join(repo, 'node_modules')}
+    });
 }
 
 function defaultSuites(f) {
@@ -87,18 +101,21 @@ test('Cypress and Playwright configurations use the same discovery rules as cove
                 assert.equal(playwright.testIgnore.some(pattern =>
                     path.matchesGlob(path.join(${JSON.stringify(repo)}, file, 'playwright/shopware.js'), pattern)), excluded);
             }
-            console.log(JSON.stringify({cypress: cypress.e2e.specPattern, playwright: playwright.testMatch}));`],
+            console.log(JSON.stringify({cypress: cypress.e2e.specPattern, playwright: playwright.testMatch.map(String)}));`],
         {cwd: f.root, encoding: 'utf8', env: {...process.env, PHPLENS_PLATFORM: ''}});
         assert.equal(result.status, 0, result.stderr);
         return JSON.parse(result.stdout);
     };
+    const match = config => require('@magelens/core/coverage-command/v1').playwrightSpecMatch({
+        root: f.root, config: {tests: {playwright: suites.patterns('playwright', config)}}
+    }).map(String);
     for (const config of [undefined, {}, {tests: {playwright: ['src/acceptance/*.spec.js']}}, {tests: {cypress: ['src/acceptance/*.cy.js']}}]) {
-        const expected = {cypress: suites.patterns('cypress', config || {}), playwright: suites.patterns('playwright', config || {})};
+        const expected = {cypress: suites.patterns('cypress', config || {}), playwright: match(config || {})};
         assert.deepEqual(load(config), expected, JSON.stringify(config));
     }
     // A Magento-shaped checkout no longer switches the runners to Magento module discovery.
     f.write('src/app/code/Acme/Blog/etc/module.xml', '<module name="Acme_Blog"/>');
-    assert.deepEqual(load(undefined), {cypress: suites.patterns('cypress', {}), playwright: suites.patterns('playwright', {})});
+    assert.deepEqual(load(undefined), {cypress: suites.patterns('cypress', {}), playwright: match({})});
 });
 
 test('Playwright discovers current application specs after a previous coverage run', t => {
@@ -120,19 +137,29 @@ test('Playwright discovers current application specs after a previous coverage r
 
 test('coverage preparation reports the paths it searched when the suite is empty', t => {
     const {root} = workspace(t);
-    const result = spawnSync(process.execPath, [path.join(repo, 'bin/coverage/prepare.cjs')], {
-        cwd: root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: 'cypress'}
-    });
-    assert.equal(result.status, 1);
-    assert.equal(result.stderr, 'No cypress browser tests found. Searched: src/tests/e2e/cypress/**/*.cy.{js,ts}, src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}\n'
-        + 'Add a spec at a matching path or update tests.cypress in coverage.config.json.\n');
+    const result = probe(root, 'cypress');
+    assert.equal(result.status, 3);
+    assert.equal(result.stdout, 'No Cypress tests available. Searched: ' + suites.patterns('cypress', {}).join(', ') + '\n');
+});
+
+test('root and Shopware specs coexist unless the runner has an explicit replacement', t => {
+    const f = workspace(t);
+    defaultSuites(f);
+    for (const [runner, spec, defaults] of [['cypress', 'cypress/e2e/demo.cy.js', defaultCypress],
+        ['playwright', 'playwright/e2e/nested/demo.spec.ts', defaultPlaywright]]) {
+        f.write(spec, '');
+        f.write('nested/' + spec, '');
+        assert.deepEqual(suites.resolve(runner, {root: f.root}), [spec, ...defaults]);
+        const config = {tests: {[runner]: [spec]}};
+        assert.deepEqual(suites.resolve(runner, {root: f.root, config}), [spec]);
+    }
 });
 
 test('coverage configuration rejects non-object JSON roots', t => {
     const f = workspace(t);
     for (const value of [null, [], true, 42, 'tests']) {
         f.write('coverage.config.json', JSON.stringify(value));
-        assert.throws(() => suites.configuration(f.root), /must contain a JSON object/);
+        assert.throws(() => suites.configuration(f.root), /configuration must be an object/);
     }
 });
 
@@ -153,11 +180,27 @@ test('invalid, empty, escaping and symlinked suite discovery fails explicitly', 
     for (const patterns of [[], null, 'tests/*.js', ['../outside/*.spec.js'], ['/tmp/*.spec.js'], ['C:/tests/*.spec.js'], ['src/{broken.spec.js'], ['src/**/../*.spec.js']]) {
         assert.throws(() => suites.resolve('playwright', {root: f.root, config: {tests: {playwright: patterns}}}), /test|glob|pattern/i);
     }
-    assert.throws(() => suites.resolve('cypress', {root: f.root}), /No cypress browser tests/);
+    assert.throws(() => suites.resolve('cypress', {root: f.root}), /No Cypress tests available/);
     f.write('outside.spec.js', '');
     fs.mkdirSync(path.join(f.root, 'src/tests/e2e/playwright'), {recursive: true});
     fs.symlinkSync(path.join(f.root, 'outside.spec.js'), path.join(f.root, 'src/tests/e2e/playwright/link.spec.js'));
     assert.throws(() => suites.resolve('playwright', {root: f.root}), /Symlinked/);
+});
+
+test('demo marker preserves the sorted path, byte length and raw content framing across both runners', t => {
+    const {root, write} = workspace(t);
+    const examples = 'examples/shopware/';
+    write(examples + 'CoverageProbe/b.txt', 'Ok');
+    write(examples + 'CoverageProbe/a.txt', 'é\n');
+    const marker = path.join(root, 'src/custom/plugins/CoverageProbe/.magelens-demo');
+    for (const runner of ['cypress', 'playwright']) {
+        for (const name of ['shopware', 'twig-products']) {
+            write(examples + 'e2e/' + runner + '/' + name + '.js', '');
+        }
+        const install = spawnSync(process.execPath, [path.join(repo, 'bin/install-demo.cjs'), runner], {cwd: root, encoding: 'utf8'});
+        assert.equal(install.status, 0, install.stderr);
+        assert.equal(fs.readFileSync(marker, 'utf8'), '1ff4ba24b52c13719d6425a298ba2891132bf86f61f19ecc65efb8acd7ba2a63\n');
+    }
 });
 
 for (const runner of ['cypress', 'playwright']) {
@@ -170,11 +213,21 @@ for (const runner of ['cypress', 'playwright']) {
         fs.cpSync(path.join(repo, 'examples'), path.join(f.root, 'examples'), {recursive: true});
         assert.throws(() => suites.resolve(runner, {root: f.root}), suites.NoBrowserTestsError);
         f.write('coverage.config.json', broad);
-        const result = spawnSync(process.execPath, [path.join(repo, 'bin/coverage/prepare.cjs')], {
-            cwd: f.root, encoding: 'utf8', env: {...process.env, MAGELENS_RUNNER: runner}
+        const result = probe(f.root, runner);
+        assert.equal(result.status, 3);
+        assert.ok(result.stdout.includes('tests available. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
+    });
+
+    test(runner + ': demo planning accepts a selected directory without touching the application', t => {
+        const f = workspace(t);
+        fs.cpSync(path.join(repo, 'examples'), path.join(f.root, 'examples'), {recursive: true});
+        fs.cpSync(path.join(repo, 'bin'), path.join(f.root, 'bin'), {recursive: true});
+        f.write('coverage.config.json', {tests: {[runner]: [directory]}});
+        const result = spawnSync(process.execPath, ['bin/install-demo.cjs', runner, '--check'], {
+            cwd: f.root, encoding: 'utf8', env: {...process.env, NODE_PATH: path.join(repo, 'node_modules')}
         });
-        assert.equal(result.status, 1);
-        assert.ok(result.stderr.includes('No ' + runner + ' browser tests found. Searched: ' + broad.tests[runner].join(', ')), result.stderr);
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(fs.existsSync(path.join(f.root, 'src')), false);
     });
 
     test(runner + ': overlapping patterns prepare each application and installed demo spec once', t => {
@@ -193,6 +246,19 @@ for (const runner of ['cypress', 'playwright']) {
     });
 }
 
+test('coverage configuration adds verified vendor directories to PHP and Twig scope', t => {
+    const f = prepared(t, 'cypress', fixture => {
+        fixture.write('coverage.config.json', {vendorRoots: ['vendor/shop/core', 'vendor/shop.example/cart']});
+        fixture.write('src/vendor/shop/core/Controller.php', '<?php');
+        fixture.write('src/vendor/shop.example/cart/Cart.php', '<?php');
+    });
+    const run = f.read('coverage/run.json');
+    assert.ok(run.roots.includes('vendor/shop/core') && run.twigRoots.includes('vendor/shop/core'));
+    assert.ok(run.roots.includes('vendor/shop.example/cart') && run.twigRoots.includes('vendor/shop.example/cart'));
+    f.write('coverage.config.json', {vendorRoots: ['vendor/shop/missing']});
+    assert.match(f.execute('bin/coverage/prepare.cjs').stderr, /Missing vendor coverage root/);
+});
+
 function prepared(t, runner = 'playwright', setup = () => {}) {
     const f = workspace(t);
     for (const directory of ['bin', 'playwright', 'cypress', 'assets', 'docker']) fs.cpSync(path.join(repo, directory), path.join(f.root, directory), {recursive: true});
@@ -206,7 +272,7 @@ function prepared(t, runner = 'playwright', setup = () => {}) {
     f.write('src/custom/plugins/Probe/src/Probe.php', '<?php function visited() { return 1; }');
     f.write('src/custom/plugins/Probe/src/Resources/views/storefront/probe.html.twig', "{% if ready %}\n{{ title }}\n{% endif %}");
     f.write('src/custom/plugins/Probe/src/Resources/app/administration/src/component.html.twig', '{% block admin %}{% endblock %}');
-    const source = "globalThis.probe = function(input) { if (input) return 1; return 0; }; probe(true);";
+    const source = contract.loadedSource;
     f.write('src/custom/plugins/Probe/src/Resources/app/storefront/src/main.js', source);
     f.write('src/custom/plugins/Probe/src/Resources/app/storefront/src/lazy.ts', 'export function lazy(x: number): number { return x + 1; }');
     f.write('src/custom/plugins/Probe/src/Resources/app/administration/src/main.js', 'globalThis.adminProbe = 1;');
@@ -214,11 +280,19 @@ function prepared(t, runner = 'playwright', setup = () => {}) {
     f.write('src/custom/plugins/Probe/tests/unit/fixture.php', '<?php throw new Exception("not runtime");');
     f.write('src/custom/plugins/Probe/src/Resources/public/administration/assets/generated.js', 'throw new Error("generated output is not source");');
     const env = {...process.env, MAGELENS_RUNNER: runner, CHROME_VERSION: '157.0.8103.78'};
-    const execute = file => spawnSync(process.execPath, [file], {cwd: f.root, env, encoding: 'utf8'});
+    const execute = file => {
+        const args = [file];
+        if (file === 'bin/coverage/prepare.cjs') {
+            const result = probe(f.root, runner);
+            if (result.status !== 0) return result;
+            args.push('.runtime/browser-spec-selection.json');
+        }
+        return spawnSync(process.execPath, args, {cwd: f.root, env, encoding: 'utf8'});
+    };
     setup(f);
     const preparation = execute('bin/coverage/prepare.cjs');
     assert.equal(preparation.status, 0, preparation.stderr);
-    const read = file => JSON.parse(fs.readFileSync(path.join(f.root, file), 'utf8'));
+    const read = require('@magelens/core/shared-coverage/v1/data').jsonReader(f.root);
     return {...f, execute, read, source, runner};
 }
 
@@ -326,10 +400,10 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     });
     const run = f.read('coverage/run.json');
     f.write('coverage/php/line-coverage.json', {'custom/plugins/Probe/src/Probe.php': {1: 1}});
-    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, requests: [{run: run.id}]});
-    f.write(`coverage/${runner}-results.json`, {schema: 1, runner, status: runner === 'cypress' ? 'finished' : 'passed',
-        run: run.id, totalTests: 1, totalPassed: 1, totalFailed: 0, tests: [{title: 'storefront', status: 'passed'}],
-        totalPending: 0, totalSkipped: 0, specs: runner === 'cypress' ? run.specs.map(file => ({path: file, tests: 1})) : run.specs,
+    f.write('coverage/php/coverage-summary.json', {run: run.id, total: 1, covered: 1, percent: 100, collection: 'full-discovery', requests: [{run: run.id, mode: 'full'}]});
+    f.write(`coverage/${runner}-results.json`, {
+        ...suiteReport(run.id, runner, ['passed'], run.specs[0]), projects: run.selection.projects,
+        tests: [{title: 'storefront', status: 'passed'}],
         browser: {name: 'chrome-for-testing', version: run.browser.version}});
     assert.equal(f.execute('bin/report-browser.cjs').status, 0);
     const [twig] = run.twigSources;
@@ -363,15 +437,29 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
     const file = 'coverage/' + runner + '-results.json';
     const results = f.read(file);
     const tests = status => [{...results.tests[0], status}];
-    for (const change of [{specs: []}, {tests: tests('failed')}, {tests: []}, {schema: 2},
+    for (const change of [{nativeExitCode: undefined}, {infrastructureError: 'worker failure'},
+        ...[1, ...unexpectedExits].map(nativeExitCode => ({nativeExitCode})), {specs: []}, {tests: tests('failed')}, {tests: []}, {schema: 2},
         {totalPassed: 0, totalSkipped: 1, tests: tests('skipped')},
         {totalPassed: 0, totalPending: 1, tests: tests('pending')},
         {totalPassed: 0, totalFailed: 1, tests: tests('failed')}]) {
         f.write(file, {...results, ...change});
-        assert.match(f.execute('bin/finalize.cjs').stderr, /The configured full suite did not pass/);
+        assert.match(f.execute('bin/finalize.cjs').stderr, new RegExp('The full ' + (runner === 'cypress' ? 'Cypress' : 'Playwright') + ' suite did not pass'));
         assert.ok(!fs.existsSync(path.join(f.root, 'coverage/summary.json')));
     }
     f.write(file, results);
+    // Publication needs the same prepared inventory as execution, even if
+    // the external selection file still contains an otherwise valid snapshot.
+    for (const invalid of [{selection: undefined}, {specs: undefined}, {specs: null}]) {
+        f.write('coverage/run.json', {...run, ...invalid});
+        assert.match(f.execute('bin/finalize.cjs').stderr, /selection|inventory/i);
+        assert.equal(fs.existsSync(path.join(f.root, 'coverage/summary.json')), false);
+    }
+    f.write('coverage/run.json', run);
+    const php = f.read('coverage/php/coverage-summary.json');
+    f.write('coverage/php/coverage-summary.json', {...php, commands: [{}]});
+    assert.match(f.execute('bin/finalize.cjs').stderr, /CLI/);
+    assert.equal(fs.existsSync(path.join(f.root, 'coverage/badges')), false);
+    f.write('coverage/php/coverage-summary.json', php);
     const report = f.execute('bin/finalize.cjs');
     assert.equal(report.status, 0, report.stderr);
     const inactiveSpec = runner === 'cypress' ? 'src/tests/e2e/playwright/added.spec.js' : 'src/tests/e2e/cypress/added.cy.js';
@@ -385,19 +473,19 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: report includes
         return html;
     };
     const overview = publishedPage('index.html', 'report.css');
-    const overviewData = JSON.parse(overview.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+    const overviewData = directoryData(overview);
     assert.equal(overviewData.embedded, true);
     assert.ok(overviewData.files.some(file => file.path.endsWith('.twig')));
     assert.ok(overview.includes('src="tree.js"'));
     for (const type of ['php', 'js', 'js-application', 'js-libraries', 'twig']) {
         const index = publishedPage(type + '/index.html', '../report.css');
-        const data = JSON.parse(index.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]);
+        const data = directoryData(index);
         const sources = data.files.map(file => [null, file.href]);
         if (type !== 'js-libraries') assert.ok(sources.length > 0, 'No sources in ' + type);
         for (const [, source] of sources) publishedPage(type + '/' + source, '../report.css');
     }
     const twigIndex = fs.readFileSync(path.join(f.root, 'coverage/twig/index.html'), 'utf8');
-    const templatePage = JSON.parse(twigIndex.match(/<script type="application\/json" id="coverage-data">(.*?)<\/script>/s)[1]).files[0].href;
+    const templatePage = directoryData(twigIndex).files[0].href;
     const templateHtml = fs.readFileSync(path.join(f.root, 'coverage/twig', templatePage), 'utf8');
     assert.match(templateHtml, /&lt;probe&gt;/);
     assert.match(templateHtml, /&lt;p&gt;\{\{ title \}\}&lt;\/p&gt;/);
@@ -456,7 +544,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: broad custom sp
     const original = path.join(f.root, 'src', source);
     const sandbox = {};
     vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', source), 'utf8'), sandbox);
-    const input = runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json';
+    const input = contract.browserInput(runner);
     f.write(input, sandbox.__coverage__);
     const report = f.execute('bin/report-browser.cjs');
     assert.equal(report.status, 0, report.stderr);
@@ -471,7 +559,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: broad custom sp
 
 for (const runner of ['cypress', 'playwright']) {
     const other = runner === 'cypress' ? 'playwright' : 'cypress';
-    const input = runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json';
+    const input = contract.browserInput(runner);
 
     test(`${runner}: equivalent spec globs preserve application inventories and hits`, t => {
         const broad = name => [`src/**/*.${name}.e2e.js`];
@@ -485,9 +573,9 @@ for (const runner of ['cypress', 'playwright']) {
             fixture.write('src/src/Probe.php', '<?php');
             fixture.write('src/assets/Setup/Live.php', '<?php function live() {}');
             fixture.write('src/assets/tailwind/live.twig', '{{ title }}');
-            fixture.write('src/assets/' + visited[0], 'function choose(active) { return active ? 1 : 0; } choose(true);');
+            fixture.write('src/assets/' + visited[0], contract.branchSources.executed);
             fixture.write('src/assets/' + visited[1], 'globalThis.seen = true;');
-            for (const file of unvisited) fixture.write('src/assets/' + file, 'function unused(x) { return x ? 1 : 0; }');
+            for (const file of unvisited) fixture.write('src/assets/' + file, contract.branchSources.declaration);
             for (const file of [...exact(runner), ...exact(other)]) fixture.write(file, 'runTest();');
             fixture.write('coverage.config.json', {tests: {[runner]: broad(runner), [other]: broad(other)}});
         });
@@ -710,7 +798,7 @@ for (const runner of ['cypress', 'playwright']) test(`${runner}: Shopware JS rep
         ...excluded.map(file => 'src/' + root + file)]) {
         counters[path.join(f.root, file)] = {...stale, path: path.join(f.root, file)};
     }
-    f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', counters);
+    f.write(contract.browserInput(runner), counters);
     const result = f.execute('bin/report-browser.cjs');
     assert.equal(result.status, 0, result.stderr);
     const summary = f.read('coverage/js/coverage-summary.json');
@@ -742,10 +830,10 @@ test('JavaScript reports reject coverage outside the scope, stale counters and u
 test('rebuilding a Playwright report does not count its generated aggregate twice', t => {
     const f = prepared(t, 'playwright');
     f.write('.nyc_output/playwright-example.json', browserCounters(f).counters);
-    assert.equal(f.execute('bin/report-browser.cjs').status, 0);
-    const first = fs.readFileSync(path.join(f.root, 'coverage/js/coverage-final.json'), 'utf8');
-    assert.equal(f.execute('bin/report-browser.cjs').status, 0);
-    assert.equal(fs.readFileSync(path.join(f.root, 'coverage/js/coverage-final.json'), 'utf8'), first);
+    contract.checkRebuild(() => {
+        const result = f.execute('bin/report-browser.cjs');
+        assert.equal(result.status, 0, result.stderr);
+    }, f.root);
 });
 
 test('missing PHP scope fails before replacing previous evidence', t => {
@@ -758,7 +846,7 @@ test('missing PHP scope fails before replacing previous evidence', t => {
 
 test('preparation prints the viewer root URL for configured and default ports', t => {
     const f = prepared(t);
-    const runPrepare = extra => spawnSync(process.execPath, ['bin/coverage/prepare.cjs'], {
+    const runPrepare = extra => spawnSync(process.execPath, ['bin/coverage/prepare.cjs', '.runtime/browser-spec-selection.json'], {
         cwd: f.root, encoding: 'utf8',
         env: {...process.env, MAGELENS_RUNNER: 'playwright', CHROME_VERSION: '157.0.8103.78',
             APPLICATION_DOMAIN: 'shopware.test', RUNNER_VIEW_PORT: '', CYPRESS_VIEW_PORT: '', ...extra}
@@ -787,33 +875,15 @@ for (const runner of ['cypress', 'playwright']) test(`${runner} preserves JavaSc
     const loaded = root + 'storefront/src/main.js', unvisited = root + 'storefront/src/lazy.ts';
     const library = root + 'administration/src/main.js';
     const f = prepared(t, runner, fixture => {
-        fixture.write('src/' + library, 'globalThis.lib = x => x ? 1 : 0; lib(false);');
-        fixture.write('coverage.config.json', {javascript: {libraries: [library], requiredExecuted: [loaded]}});
+        contract.writeGroupFixture(fixture.write, loaded, library);
     });
-    const {read} = f;
     const {counters} = browserCounters(f);
     vm.runInNewContext(fs.readFileSync(path.join(f.root, '.runtime/coverage-app', library), 'utf8'), {__coverage__: counters});
-    f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', counters);
+    f.write(contract.browserInput(runner), counters);
     const result = f.execute('bin/report-browser.cjs');
     assert.equal(result.status, 0, result.stderr);
 
-    const {groups} = read('coverage/javascript-summary.json');
-    for (const [group, inventory, expected] of [
-        ['all', [loaded, unvisited, library], [[7, 9], [2, 3], [2, 4]]],
-        ['application', [loaded, unvisited], [[4, 6], [1, 2], [1, 2]]],
-        ['libraries', [library], [[3, 3], [1, 1], [1, 2]]]
-    ]) {
-        const dir = group === 'all' ? 'coverage/js' : 'coverage/js-' + group;
-        const counters = read(dir + '/coverage-final.json');
-        const {total, ...files} = read(dir + '/coverage-summary.json');
-        const paths = inventory.map(file => path.join(f.root, 'src', file)).sort();
-        assert.deepEqual(Object.keys(counters).sort(), paths);
-        assert.deepEqual(Object.keys(files).sort(), paths);
-        for (const [index, unit] of ['statements', 'functions', 'branches'].entries()) {
-            assert.deepEqual([total[unit].covered, total[unit].total], expected[index], group + ' ' + unit);
-            assert.deepEqual(groups[group][unit], total[unit]);
-        }
-    }
+    contract.checkGroups({loaded, unvisited, library, root: f.root});
 });
 
 for (const runner of ['cypress', 'playwright']) {
@@ -823,7 +893,7 @@ for (const runner of ['cypress', 'playwright']) {
         const f = prepared(t, runner, fixture => {
             fixture.write('coverage.config.json', {javascript: {libraries: [library], requiredExecuted: [required]}});
         });
-        f.write(runner === 'cypress' ? '.nyc_output/out.json' : '.nyc_output/playwright-example.json', browserCounters(f).counters);
+        f.write(contract.browserInput(runner), browserCounters(f).counters);
         const file = 'coverage/javascript-scope.json';
         const scope = f.read(file);
         assert.match(f.execute('bin/report-browser.cjs').stderr, /Required JavaScript asset did not execute/);
@@ -850,7 +920,7 @@ for (const runner of ['cypress', 'playwright']) {
 test('removing unvisited statement, function or branch counters cannot increase coverage', t => {
     const unvisited = 'custom/plugins/Probe/src/Resources/app/administration/src/main.js';
     const f = prepared(t, 'cypress', fixture => {
-        fixture.write('src/' + unvisited, 'globalThis.admin = value => value ? 1 : 0;');
+        fixture.write('src/' + unvisited, contract.branchSources.global);
     });
     f.write('.nyc_output/out.json', browserCounters(f).counters);
     const file = '.runtime/js-baseline.json';

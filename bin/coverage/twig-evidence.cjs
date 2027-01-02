@@ -7,9 +7,9 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createHash} = require('node:crypto');
+const {digest} = require('@magelens/core/istanbul-coverage/v1');
 
-const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+const {readJson: read} = require('@magelens/core/shared-coverage/v1/data');
 
 function twigEvidence(run) {
     const baseline = read('coverage/twig-baseline.json');
@@ -26,7 +26,7 @@ function twigEvidence(run) {
             && !name.split('/').some(part => part === '..' || part === '.' || !part),
             'Invalid Twig source path: ' + name);
         const source = fs.readFileSync(path.join('src', name));
-        const fingerprint = createHash('sha256').update(source).digest('hex');
+        const fingerprint = digest(source);
         assert.equal(file.fingerprint, run.sources['src/' + name], 'Twig baseline fingerprint changed: ' + name);
         assert.equal(fingerprint, file.fingerprint, 'Original Twig source changed: ' + name);
         const lines = source.toString('utf8').replace(/\r\n?/g, '\n').split('\n');

@@ -4,24 +4,13 @@
  * License: see LICENSE in the repository root.
  */
 
-const {test} = require('node:test');
-const assert = require('node:assert/strict');
+const {scopeContract} = require('@magelens/core/istanbul-coverage/v1/contract');
 const {createJavascriptScope} = require('../bin/javascript-scope.cjs');
 
-test('duplicate build selection retains unloaded application features and records reasons', () => {
-    const files = ['assets/Setup/unvisited.js', 'assets/tailwind/library.js', 'assets/tailwind/library.min.js', 'assets/tailwind/dist/config.js'];
-    const scope = createJavascriptScope(files.map(file => `src/${file}`), {libraries: [files[2]], exclude: [{path: files[1], replacement: files[2], reason: 'Templates load the minified build.'}], requiredExecuted: [files[2]]});
-    assert.deepEqual(scope.included.map(entry => [entry.path, entry.group]), [[files[0], 'application'], [files[2], 'libraries']]);
-    assert.deepEqual(scope.excluded.map(entry => entry.path), [files[3], files[1]]);
-    assert.equal(scope.metric, 'statements');
-    assert.equal(scope.inline, undefined);
-    assert.ok(scope.included.every(entry => entry.path.endsWith('.js')));
-});
-
-test('scope mistakes fail explicitly instead of silently changing the denominator', () => {
-    const files = ['src/app/code/A/example.js'];
-    for (const config of [{libraries: ['missing.js']}, {requiredExecuted: ['missing.js']},
-        {exclude: [{path: 'app/code/A/example.js'}]},
-        {exclude: [{path: 'app/code/A/example.js', replacement: 'missing.js', reason: 'duplicate'}]},
-        {metric: 'lines'}, {inline: 'false'}]) assert.throws(() => createJavascriptScope(files, config));
+scopeContract(createJavascriptScope, {
+    unvisited: 'assets/Setup/unvisited.js',
+    original: 'assets/tailwind/library.js',
+    minified: 'assets/tailwind/library.min.js',
+    excluded: 'assets/tailwind/dist/config.js',
+    example: 'app/code/A/example.js'
 });

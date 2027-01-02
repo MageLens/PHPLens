@@ -4,6 +4,7 @@
  * License: see LICENSE in the repository root.
  */
 
+const {copyFixtureFiles} = require('@magelens/core/coverage-command/v1/contract');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -15,15 +16,16 @@ function workspace(t) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shopware-install-'));
     t.after(() => fs.rmSync(root, {recursive: true, force: true}));
     const repo = path.resolve(__dirname, '../..');
-    for (const file of ['bin', 'install.sh', 'dependencies.yaml', 'examples']) {
-        fs.cpSync(path.join(repo, file), path.join(root, file), {recursive: true});
-    }
+    copyFixtureFiles(repo, root, ['bin', 'install.sh', 'dependencies.yaml', 'examples']);
     fs.mkdirSync(path.join(root, 'commands'));
     fs.writeFileSync(path.join(root, 'commands/docker'), `#!/usr/bin/env bash
 set -eu
 printf '%s\\n' "$*" >> docker-calls
 case "$1" in
     info) exit 0 ;;
+    build)
+        if [[ "$*" == *"--target tools"* ]]; then echo tools
+        elif [[ "$*" != *"--output type=local,dest=.runtime/core ." ]]; then exit 73; fi ;;
     ps) if [[ -n \${FOREIGN_CHECKOUT:-} ]]; then printf 'db\\t%s\\n' "$FOREIGN_CHECKOUT"; fi ;;
     volume)
         if [[ -n \${FOREIGN_VOLUME:-} ]]; then
@@ -38,16 +40,19 @@ case "$1" in
                 *' stop '*|*' up '*' db') exit 0 ;;
             esac
         fi
-        if [[ "$2" == version ]]; then echo 2.24.4
+        if [[ "$*" == *" node /opt/magelens/browser-smoke.cjs" ]]; then exit "\${SMOKE_STATUS:-0}"
+        elif [[ "$*" == *" node bin/test-suites.cjs "* ]]; then exit 3
+        elif [[ "$2" == version ]]; then echo 2.24.4
         elif [[ -z \${DATABASE_STATE:-} ]]; then echo "Unexpected Compose call" >&2; exit 71
         elif [[ "\${*: -5}" == 'ps --status running -q db' ]]; then echo "\${RUNNING_DB:-}"
         elif [[ "\${*: -2}" == '/tools/database.php state' ]]; then echo "$DATABASE_STATE"; fi ;;
     run)
         if [[ "$*" == *redis-settings.php* ]]; then printf '%s' "\${REDIS_SETTINGS:-}"; exit 0; fi
-        if [[ "$*" == *" node bin/install-demo.cjs "* ]]; then
+        if [[ "$*" == *" node /tools/bin/install-demo.cjs "* ]]; then
             [[ -d .runtime/workflow.lock ]] || exit 81
             while [[ "$1" != node ]]; do shift; done
-            exec "$@"
+            shift 2
+            exec node bin/install-demo.cjs "$@"
         fi
         case "\${*: -1}" in
             demo)
@@ -70,7 +75,7 @@ esac
 `, {mode: 0o755});
     const run = (args, env = {}) => spawnSync('bash', ['install.sh', ...args], {
         cwd: root, encoding: 'utf8', env: {
-            ...process.env, PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
+            ...process.env, NODE_PATH: path.join(repo, 'node_modules'), PHPLENS_RUNNER: '', MAGELENS_RUNNER: '', COMPOSE_PROJECT_NAME: '', APPLICATION_DOMAIN: '', APPLICATION_PORT: '',
             APPLICATION_HTTPS_PORT: '', PATH: path.join(root, 'commands') + ':' + process.env.PATH, ...env,
         },
     });
@@ -88,10 +93,8 @@ function adoptProject(f) {
 function acceptanceWorkspace(t) {
     const {root} = workspace(t);
     const options = {cwd: root, encoding: 'utf8'};
-    for (const file of ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
-        'compose.yaml', 'compose.coverage.yaml', 'coverage.config.json', 'package.json', 'package-lock.json', '.dockerignore']) {
-        fs.cpSync(path.resolve(__dirname, '../..', file), path.join(root, file), {recursive: true});
-    }
+    copyFixtureFiles(path.resolve(__dirname, '../..'), root, ['assets', 'docker', 'cypress', 'playwright', 'cypress.config.cjs', 'playwright.config.cjs',
+        'compose.yaml', 'compose.coverage.yaml', 'coverage.config.json', 'package.json', 'package-lock.json', '.dockerignore']);
     fs.mkdirSync(path.join(root, 'tests/shopware'), {recursive: true});
     fs.copyFileSync(path.join(__dirname, 'e2e.sh'), path.join(root, 'tests/shopware/e2e.sh'));
     fs.mkdirSync(path.join(root, 'src/custom/plugins/Local'), {recursive: true});
@@ -323,7 +326,7 @@ test('an active workflow lock protects source and readiness state', t => {
     const f = workspace(t);
     fs.mkdirSync(path.join(f.root, '.runtime/workflow.lock'), {recursive: true});
     fs.writeFileSync(path.join(f.root, '.runtime/installed'), 'previous');
-    assert.match(f.run([]).stderr, /installation is active/);
+    assert.match(f.run([]).stderr, /workflow\.lock.*active install/);
     assert.ok(f.exists('.runtime/installed') && f.exists('.runtime/workflow.lock') && !f.exists('.env'));
 });
 
@@ -347,7 +350,7 @@ for (const version of ['main (eeeb94118572b0675cbcf4a425c5513d8860125a)', undefi
     });
 }
 
-function demoWorkspace(t) {
+function demoWorkspace(t, withCoverage = false) {
     const f = workspace(t);
     const file = name => path.join(f.root, name);
     const write = (name, value) => {
@@ -355,13 +358,17 @@ function demoWorkspace(t) {
         fs.writeFileSync(file(name), value);
     };
     for (const name of ['composer.json', 'composer.lock', 'bin/console', 'public/index.php']) write('src/' + name, '');
-    write('bin/install-coverage', '#!/usr/bin/env bash\n');
-    write('bin/run-coverage', `#!/usr/bin/env bash
+    if (withCoverage) {
+        copyFixtureFiles(path.resolve(__dirname, '../..'), f.root, ['package.json', 'package-lock.json', 'compose.coverage.yaml', 'docker/shopware']);
+    } else {
+        write('bin/install-coverage', '#!/usr/bin/env bash\n');
+        write('bin/run-coverage', `#!/usr/bin/env bash
 set -eu
 [[ -f .runtime/installed && ! -d .runtime/workflow.lock ]] || exit 82
 echo "$PHPLENS_RUNNER" >> coverage-calls
 exit "\${COVERAGE_STATUS:-0}"
 `);
+    }
     return {...f, file, write, read: name => fs.readFileSync(file(name), 'utf8'),
         install: (args, env = {}) => f.run(['--container-only', ...args], {DATABASE_STATE: 'installed', ...env})};
 }
@@ -504,12 +511,13 @@ test('interrupted demo scaffolding cleans up both the staging directory and temp
     assert.ok(!fs.readdirSync(path.join(f.root, '.runtime')).some(name => name.startsWith('create.')));
 });
 
-test('incompatible demo login preserves the installed shop, saved selection and stopped database', t => {
+for (const current of [false, true]) test('incompatible demo login preserves the installed shop, saved selection and stopped database, current profile ' + current, t => {
     const f = demoWorkspace(t);
     const files = {
         '.env': 'COMPOSE_PROJECT_NAME=existing-shop\n',
         '.runtime/installed': '6.7.16.1\n',
         '.runtime/runner': 'cypress\n',
+        ...(current ? {'.runtime/coverage-profile': `1 application cypress managed\n${fs.realpathSync(f.root)}\n`} : {}),
         'src/tests/e2e/cypress/app.cy.js': 'local test',
         'src/composer.lock': 'original lock'
     };
@@ -536,7 +544,64 @@ test('demo rejects foreign plugins, symlinks and incompatible suites before chan
     assert.match(f.install(['--demo']).stderr, /Expected a directory/);
     fs.unlinkSync(f.file('src/tests'));
     f.write('coverage.config.json', JSON.stringify({tests: {cypress: ['custom/*.cy.js']}}));
-    assert.match(f.install(['--demo']).stderr, /excludes/);
+    const excluded = f.install(['--demo']);
+    assert.match(excluded.stderr, /excludes/);
+    assert.equal(excluded.status, 3);
     assert.ok(!f.exists(plugin) && !f.exists('.env') && !f.exists('other/e2e'));
     assert.doesNotMatch(f.read('docker-calls'), /compose --project-directory/);
+});
+
+test('an installed shop accepts explicit runner changes with CLI precedence and rejects a different checkout', t => {
+    const f = demoWorkspace(t, true);
+    const coverage = runner => spawnSync('bash', ['bin/run-coverage', '--runner=' + runner], {
+        cwd: f.root, encoding: 'utf8', env: {...process.env, PHPLENS_RUNNER: '', MAGELENS_RUNNER: '',
+            PATH: f.file('commands') + ':' + process.env.PATH, DATABASE_STATE: 'installed'},
+    });
+    f.write('.runtime/installed', '6.7.16.1\n');
+    f.write('.runtime/runner', 'cypress\n');
+    const profile = '.runtime/coverage-profile';
+    const target = fs.realpathSync(f.root);
+    f.write(profile, `1 application cypress managed\n${target}\n`);
+    const first = f.install([], {PHPLENS_RUNNER: 'playwright'});
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(f.read('.runtime/runner'), 'playwright\n');
+    const selected = `1 application playwright managed\n${target}\n`;
+    assert.equal(f.read(profile), selected);
+    assert.equal(coverage('playwright').status, 3, 'recovered profile must reach empty discovery');
+    assert.equal(f.install(['--runner=cypress'], {SMOKE_STATUS: '130'}).status, 130);
+    assert.equal(f.read(profile), selected);
+    assert.equal(coverage('cypress').status, 1, 'interrupted install must not start coverage');
+    const second = f.install(['--runner=cypress'], {PHPLENS_RUNNER: 'playwright'});
+    assert.equal(second.status, 0, second.stderr);
+    assert.equal(f.read('.runtime/runner'), 'cypress\n');
+    assert.equal(f.read(profile), `1 application cypress managed\n${target}\n`);
+    assert.equal(coverage('cypress').status, 3);
+    f.write(profile, `1 application damaged managed\n${target}\n`);
+    f.write('docker-calls', '');
+    assert.equal(f.install([]).status, 1);
+    assert.equal(f.read('docker-calls'), '');
+    assert.equal(f.install(['--playwright']).status, 0);
+    assert.equal(f.read(profile), selected);
+    assert.equal(coverage('playwright').status, 3);
+    fs.unlinkSync(f.file('.runtime/runner'));
+    assert.equal(coverage('playwright').status, 3, 'the current profile owns the runner');
+    assert.equal(f.exists('.runtime/runner'), false, 'coverage must not rewrite the legacy record');
+    assert.equal(f.install([]).status, 0);
+    assert.equal(f.read('.runtime/runner'), 'playwright\n');
+    f.write('.runtime/runner', 'playwright\ncypress\n');
+    assert.equal(coverage('playwright').status, 1);
+    assert.equal(f.install([]).status, 1);
+    f.write('docker-calls', '');
+    assert.equal(f.install(['--demo', '--playwright']).status, 1);
+    assert.equal(f.read('docker-calls'), '');
+    assert.equal(f.read(profile), selected);
+    assert.equal(f.read('.runtime/runner'), 'playwright\ncypress\n');
+    assert.equal(f.install(['--playwright']).status, 0);
+    assert.equal(f.read('.runtime/runner'), 'playwright\n');
+    assert.equal(coverage('playwright').status, 3);
+    f.write(profile, '1 application playwright managed\n/\n');
+    f.write('docker-calls', '');
+    assert.equal(f.install(['--runner=cypress']).status, 1);
+    assert.equal(f.read('docker-calls'), '');
+    assert.equal(f.read(profile), '1 application playwright managed\n/\n');
 });

@@ -7,14 +7,16 @@
 
 declare(strict_types=1);
 
+use MageLens\Core\PhpCoverage\V1 as Php;
 use MageLens\TwigCodeCoverage\TemplateParser;
 use Twig\Error\Error;
 use Twig\Source;
 
+require_once '/opt/php-coverage/index.php';
 require __DIR__ . '/twig-parser-bootstrap.php';
 require_once __DIR__ . '/twig-controls.php';
 
-$run = json_decode(file_get_contents('/coverage/run.json'), true, flags: JSON_THROW_ON_ERROR);
+$run = Php\readJson('/coverage/run.json');
 $files = [];
 if ($run['twigSources'] !== []) {
     $twig = phplensTwigEnvironment();

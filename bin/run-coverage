@@ -3,18 +3,8 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-source "$(dirname "$0")/common"
-start_services=0 refresh_cache=0 refresh_assets=0 restart_php=0
-runner=$PHPLENS_RUNNER
-for option in "$@"; do
-    case "$option" in
-        --start) start_services=1 ;;
-        --refresh-cache) refresh_cache=1 ;;
-        --refresh-assets) refresh_assets=1 ;;
-        --restart-php) restart_php=1 ;;
-        --runner=cypress|--runner=playwright) runner=${option#*=} ;;
-        --help|-h)
-            cat <<'HELP'
+adapter_usage() {
+    cat <<'HELP'
 Usage: ./bin/run-coverage [options]
 Run the configured Shopware browser suite and collect PHP, JavaScript and Twig coverage.
 Twig coverage measures server-rendered source. Inline scripts are excluded.
@@ -27,20 +17,32 @@ Twig coverage measures server-rendered source. Inline scripts are excluded.
   --help            Show this help
 
 Configure tests.cypress and tests.playwright in coverage.config.json.
+An empty suite exits 3 before service, cache or report changes.
 Coverage always builds disposable assets and restores the normal app afterward.
 HELP
-            exit 0 ;;
-        *) fail "Unknown option: $option. Use --help." ;;
-    esac
-done
-[[ "$runner" == "$PHPLENS_RUNNER" ]] || fail 'This runner is not installed. Rerun ./install.sh with the required runner selection.'
-preflight
-[[ -f .runtime/installed && -f .runtime/coverage-profile ]] || fail 'Run ./install.sh to install the coverage runtime and browser runner.'
-read -r schema selected fingerprint < .runtime/coverage-profile
-[[ "$schema" == 1 && "$selected" == "$runner" && "$fingerprint" == "$(coverage_fingerprint)" ]] || fail 'Coverage tooling changed. Rerun ./install.sh with your saved runner selection.'
-load_compose || fail 'Could not load the pinned Core Compose helper.'
-lock_workflow
-check_cache_paths src
+}
+case ${1:-} in --help|-h) adapter_usage; exit 0 ;; esac
+
+CORE_CHECK_STATE=1
+source "$(dirname "$0")/common"
+CORE_COVERAGE_FLAGS='start refresh-cache refresh-assets restart-php'
+CORE_REMEDY='Rerun ./install.sh with the required runner selection.'
+CORE_INSTALLED_RUNNER=$PHPLENS_RUNNER CORE_EXPECTED_TARGET=$SHOPWARE_CHECKOUT CORE_EXPECTED_SESSION=managed
+
+adapter_missing_profile() { fail 'Run ./install.sh to install the coverage runtime and browser runner.'; }
+check_installation() {
+    [[ -f .runtime/installed ]] || adapter_missing_profile
+    [[ "$(cat .runtime/coverage-build 2>/dev/null || true)" == "$CORE_RUNNER $(coverage_fingerprint)" ]] ||
+        fail 'Coverage tooling changed. Rerun ./install.sh with your saved runner selection.'
+    preflight || return 1
+    check_cache_paths src
+}
+select_tests() {
+    core_discover_managed core_runner_probe node bin/test-suites.cjs "$CORE_RUNNER"
+}
+run_coverage() {
+runner=$CORE_RUNNER
+selection=$CORE_SELECTION
 report_ready=0 override_active=0
 coverage_php() {
     coverage_dc exec -T app php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 "$@"
@@ -52,12 +54,6 @@ clear_cache() {
     coverage_php bin/console cache:clear --no-interaction
     flush_redis
 }
-cleanup_hooks() {
-    if [[ -f .runtime/hooks-active ]]; then
-        coverage_php /tools/hooks.php cleanup || return 1
-        rm -f .runtime/hooks-active
-    fi
-}
 restore_theme_state() {
     if [[ -f .runtime/pcov/theme-state.json ]]; then
         coverage_php /tools/theme-state.php restore || return 1
@@ -67,10 +63,8 @@ cleanup() {
     local result=$?
     trap - EXIT INT TERM
     if (( override_active )); then
-        if [[ -f coverage/.active-run ]]; then
-            coverage_php /application/docker/php/collection.php stop || result=1
-        fi
-        cleanup_hooks || result=1
+        core_stop_collection coverage_php /application/docker/php/collection.php || result=1
+        core_cleanup_fixtures coverage_php /tools/hooks.php || result=1
         local theme_restored=1
         restore_theme_state || { result=1; theme_restored=0; }
         # Retain this marker if restoration fails so the next run can recover.
@@ -83,12 +77,11 @@ cleanup() {
     fi
     if (( result == 0 && report_ready )); then
         local run_id
-        run_id=$(dc exec -T runner node -p "require('./coverage/run.json').id") || result=1
-        [[ "$run_id" =~ ^[a-f0-9]{32}$ ]] || result=1
+        run_id=$(core_run_id dc exec -T runner) || result=1
         if (( result == 0 )); then printf '%s\n' "$run_id" > coverage/.published.tmp || result=1; fi
         if (( result == 0 )); then mv coverage/.published.tmp coverage/.published || result=1; fi
     fi
-    rmdir "$ROOT/.runtime/workflow.lock" || result=1
+    core_release_workflow_lock || result=1
     if (( result == 0 && report_ready )); then
         printf '\nOpen the combined coverage report: %s/coverage/index.html\n' "$SHOPWARE_ORIGIN"
     else
@@ -100,30 +93,28 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 rm -f coverage/.published
-if (( start_services )); then dc --profile coverage up -d --wait --wait-timeout 180 app runner; fi
+if (( CORE_START )); then dc --profile coverage up -d --wait --wait-timeout 180 app runner; fi
 dc exec -T runner true || fail 'Browser runner is stopped. Use --start.'
 dc exec -T app true || fail 'Application is stopped. Use --start.'
 # Start the disposable application without cache entries from an earlier run.
 flush_redis || fail 'Redis is stopped. Use --start.'
 # Recover fixture cleanup in the previous disposable application before replacing it.
-if [[ -f .runtime/coverage-override-active || -f .runtime/hooks-active ]]; then
+if [[ -f .runtime/coverage-override-active ]] || core_fixtures_active; then
     override_active=1
     coverage_dc up -d --wait --wait-timeout 180 app
     coverage_php /application/docker/php/collection.php stop
-    cleanup_hooks
+    core_cleanup_fixtures coverage_php /tools/hooks.php
     restore_theme_state
     dc up -d --wait --wait-timeout 180 app
     rm -f .runtime/coverage-override-active
     override_active=0
 fi
 say 'Discovering active Shopware sources and preparing browser suites'
-# A bind mount would create a directory when the optional configuration is absent.
-if [[ -e coverage.config.json ]]; then cat coverage.config.json; else printf '{}'; fi |
-    dc exec -T app php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 /tools/project.php > .runtime/shopware-project.json
+dc exec -T app php -d error_reporting=-1 -d display_errors=stderr -d log_errors=0 /tools/project.php > .runtime/shopware-project.json
 viewer_env=()
 [[ -z ${APPLICATION_DOMAIN:-} ]] || viewer_env+=(-e "APPLICATION_DOMAIN=$APPLICATION_DOMAIN")
 [[ -z ${RUNNER_VIEW_PORT:-} ]] || viewer_env+=(-e "RUNNER_VIEW_PORT=$RUNNER_VIEW_PORT")
-dc exec -T ${viewer_env[@]+"${viewer_env[@]}"} runner node bin/coverage/prepare.cjs
+dc exec -T ${viewer_env[@]+"${viewer_env[@]}"} runner node bin/coverage/prepare.cjs "$selection"
 # Publish the override marker before recreation, including failure/interruption paths.
 touch .runtime/coverage-override-active
 override_active=1
@@ -131,30 +122,30 @@ coverage_dc up -d --wait --wait-timeout 180 app
 coverage_php /application/docker/php/collection.php stop
 coverage_php /tools/cache.php
 coverage_php /tools/theme-state.php save
-touch .runtime/hooks-active
-coverage_php /tools/hooks.php before
-coverage_php /tools/hooks.php prepare > coverage/project-fixtures.json
-if (( refresh_cache )); then clear_cache; fi
+core_prepare_fixtures coverage_php /tools/hooks.php
+if (( CORE_REFRESH_CACHE )); then clear_cache; fi
 say 'Building instrumented Storefront and Administration assets in the disposable application'
 build_flags=()
-(( ! refresh_assets )) || build_flags+=(--force-install-dependencies)
+(( ! CORE_REFRESH_ASSETS )) || build_flags+=(--force-install-dependencies)
 coverage_dc exec -T app shopware-cli project storefront-build --no-interaction ${build_flags[@]+"${build_flags[@]}"}
 coverage_dc exec -T app shopware-cli project admin-build --no-interaction ${build_flags[@]+"${build_flags[@]}"}
 coverage_php bin/console assets:install --no-interaction
 coverage_php bin/console theme:compile --sync --no-interaction
 clear_cache
-if (( restart_php )); then coverage_dc restart -t 60 app; coverage_dc up -d --wait --wait-timeout 180 app; fi
+if (( CORE_RESTART_PHP )); then coverage_dc restart -t 60 app; coverage_dc up -d --wait --wait-timeout 180 app; fi
 coverage_php /tools/ready.php
-browser_script=bin/run-browser.cjs
-[[ "$runner" != playwright ]] || browser_script=bin/run-playwright.cjs
+core_browser_commands
 coverage_php /tools/twig-baseline.php
 say 'Warming application pages without collecting execution'
-dc exec -T runner timeout --signal=TERM --kill-after=10s 600s node "$browser_script" --warmup
-coverage_php /application/docker/php/manifest.php
-coverage_php /application/docker/php/collection.php start
+dc exec -T runner "${CORE_WARMUP[@]}"
+core_start_collection /application/docker/php coverage_php
 say "Running all configured $runner scenarios"
-dc exec -T runner node "$browser_script"
+dc exec -T runner node "${CORE_BROWSER_ARGS[@]}"
 say 'Generating and verifying PHP, JavaScript and Twig reports'
 coverage_php /application/docker/php/report.php
 dc exec -T runner sh -c 'node bin/report-browser.cjs && node bin/coverage/twig-report.cjs && node bin/finalize.cjs'
 report_ready=1
+}
+
+CORE_WORKFLOW_PROCESS=current
+core_coverage_command .runtime/coverage-profile .runtime/workflow.lock check_installation select_tests run_coverage "$@"

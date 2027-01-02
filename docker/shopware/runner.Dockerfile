@@ -6,7 +6,8 @@
 ARG RUNNER_IMAGE
 FROM ${RUNNER_IMAGE} AS tools
 WORKDIR /tools
-COPY package.json package-lock.json ./
+# The demo probe loads Core as the checkout user, even after a private extraction.
+COPY --chmod=0644 package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 
 FROM scratch

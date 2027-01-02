@@ -3,36 +3,33 @@
 # SPDX-License-Identifier: Elastic-2.0
 # License: see LICENSE in the repository root.
 
-source "$(dirname "$0")/common"
 usage='Usage: ./install.sh [--version 6.7.x.y] [--playwright] [--demo] [--container-only] [--project-name NAME] [--domain-id ID] [domain]'
-demo=0
-requested_domain='' requested_project='' requested_version='' domain_id='' container_only=0
-while (( $# )); do
+adapter_usage() {
+    echo "$usage"
+    echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
+    echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
+}
+case ${1:-} in --help|-h) adapter_usage; exit 0 ;; esac
+CORE_CHECK_STATE=install
+source "$(dirname "$0")/common"
+requested_version='' domain_id=''
+adapter_option() {
     case "$1" in
-        --help|-h)
-            echo "$usage"
-            echo 'Cypress is the default. Use --playwright for Playwright. Reinstalling keeps the saved runner unless you select another with --runner=cypress|playwright.'
-            echo 'Demo: --demo installs CoverageProbe, runs the sample tests and generates coverage.'
-            exit 0 ;;
-        --demo) demo=1 ;;
-        --playwright) PHPLENS_RUNNER=playwright ;;
-        --container-only) container_only=1 ;;
-        --runner=cypress|--runner=playwright) PHPLENS_RUNNER=${1#*=}; export PHPLENS_RUNNER ;;
-        --project-name|--domain-id|--version)
+        --domain-id|--version)
             [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail "$usage"
-            case "$1" in
-                --project-name) requested_project=$2 ;;
-                --domain-id) domain_id=$2 ;;
-                --version) requested_version=$2 ;;
-            esac
-            shift ;;
-        --project-name=?*) requested_project=${1#*=} ;;
+            if [[ $1 == --domain-id ]]; then domain_id=$2; else requested_version=$2; fi
+            CORE_CONSUMED=1 ;;
         --version=?*) requested_version=${1#*=} ;;
-        -*) fail "$usage" ;;
-        *) [[ -z "$requested_domain" ]] || fail "$usage"; requested_domain=$1 ;;
+        *) fail "$usage" ;;
     esac
-    shift
-done
+}
+CORE_INSTALL_FLAGS='demo playwright runner container-only project-name domain'
+CORE_DEFAULT_RUNNER=cypress
+core_installation_command "$@"
+core_select_installation .runtime/coverage-profile "$CORE_LEGACY_RUNNER" "${PHPLENS_RUNNER:-}" keep allow-demo
+requested_project=$CORE_PROJECT requested_domain=$CORE_DOMAIN container_only=$CORE_CONTAINER_ONLY
+export PHPLENS_RUNNER=$CORE_RUNNER
+demo=$CORE_DEMO
 [[ -z "$domain_id" || "$domain_id" =~ ^[0-9a-fA-F]{32}$ ]] || fail '--domain-id takes a 32-character hexadecimal domain ID.'
 [[ -z "$requested_version" || "$requested_version" =~ ^v?6\.7\.[0-9]+\.[0-9]+$ ]] || fail '--version takes an exact stable Shopware 6.7 release (for example, 6.7.16.1).'
 requested_version=${requested_version#v}
@@ -44,16 +41,17 @@ if (( ${#source_files[@]} )); then
         [[ -f src/$file ]] || fail "Expected a complete Shopware project in src/ (missing $file). Move partial or Magento source to another checkout."
     done
 fi
-resolve_compose_project "$requested_project"
-preflight
-verify_compose_project_checkout
-lock_workflow
-resolve_compose_project "$requested_project"
+core_begin_install "$ROOT" "$requested_project" resolve_compose_project preflight verify_compose_project_checkout
 source_files=(src/*)
 
+# The first demo check runs before the runner volume exists. Use the same
+# locked tools stage as the runner bootstrap, with the network disabled at runtime.
+if (( demo )); then
+    demo_image=$(docker build -q --target tools --build-arg "RUNNER_IMAGE=$RUNNER_IMAGE" --file docker/shopware/runner.Dockerfile .)
+fi
 demo_files() {
     docker run --rm --network none --user "$LOCAL_UID:$LOCAL_GID" -v "$ROOT:/workspace" -w /workspace \
-        "$SHOPWARE_IMAGE" node bin/install-demo.cjs "$PHPLENS_RUNNER" "$@"
+        -v "$ROOT/bin:/tools/bin:ro" "$demo_image" node /tools/bin/install-demo.cjs "$PHPLENS_RUNNER" "$@"
 }
 if (( demo )); then demo_files --check; fi
 
@@ -86,7 +84,7 @@ cleanup_install() {
     local status=$?
     if (( stop_demo_db )); then (dc stop db) || status=1; fi
     if [[ -n "$stage" ]]; then rm -rf -- "$stage" || status=1; fi
-    rmdir "$ROOT/.runtime/workflow.lock" || status=1
+    core_release_workflow_lock || status=1
     exit "$status"
 }
 trap cleanup_install EXIT
@@ -119,7 +117,7 @@ compose_settings
 rm -f .runtime/installed
 # Create bind mounts as the checkout owner before Docker can create them as root.
 mkdir -p .runtime/composer .runtime/caddy coverage
-printf '%s\n' "$PHPLENS_RUNNER" > .runtime/runner
+core_project_runner .runtime/runner
 auth=()
 [[ -z ${COMPOSER_AUTH:-} ]] || auth=(-e COMPOSER_AUTH)
 cli_version=$(docker run --rm --network none "$SHOPWARE_IMAGE" shopware-cli --version)
@@ -201,7 +199,7 @@ dc exec -T app "${setup_php[@]}" /tools/cache.php
 if (( ! container_only )); then
     "$ROOT/bin/setup-domain" "$APPLICATION_DOMAIN" "$ROOT/.runtime/caddy/caddy/pki/authorities/local/root.crt"
 fi
-"$ROOT/bin/install-coverage"
+"$ROOT/bin/install-coverage" "$CORE_KIND"
 printf '%s\n' "$version" > .runtime/installed.tmp
 mv .runtime/installed.tmp .runtime/installed
 [[ ! -f .runtime/phplens-version ]] || printf 'PHPLens  %s\n' "$(cat .runtime/phplens-version)"
@@ -211,7 +209,5 @@ if [[ $state == empty ]]; then
 fi
 if (( demo )); then
     # Hand off to the same locked workflow used for subsequent runs.
-    rmdir "$ROOT/.runtime/workflow.lock"
-    trap - EXIT
-    exec "$ROOT/bin/run-coverage"
+    core_handoff_coverage "$ROOT"
 fi

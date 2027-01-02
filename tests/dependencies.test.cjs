@@ -7,20 +7,15 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
+const {temporaryCheckout} = require('@magelens/core/coverage-command/v1/contract');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {load: parseYaml} = require('js-yaml');
 const root = path.resolve(__dirname, '..');
-const yaml = fs.readFileSync(path.join(root, 'dependencies.yaml'), 'utf8');
-const keys = [...yaml.matchAll(/^([A-Z][A-Z0-9_]*):/gm)].map(match => match[1]);
-const configured = key => yaml.match(new RegExp(`^${key}: "([^"]+)"`, 'm'))[1];
-const select = (content, values) => Object.entries(values).reduce((text, [key, value]) =>
-    text.replace(new RegExp(`^${key}:.*$`, 'm'), `${key}: "${value}"`), content);
+const {yaml, keys, configured, select} = require('@magelens/core/coverage-command/v1/contract').dependencyFixture(root);
 
 function load(t, content, env = {}) {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dependencies-'));
-    t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
+    const directory = temporaryCheckout(t, 'dependencies-');
     const file = path.join(directory, 'dependencies.yaml');
     fs.writeFileSync(file, content);
     return spawnSync('bash', ['-eu', '-c', 'source "$1"; load_dependencies "$2"; for key in "${@:3}"; do printf "%s\\n" "${!key}"; done',
@@ -43,6 +38,7 @@ test('dependency YAML rejects missing, duplicate, unknown, unpinned and unsafe v
         [yaml + 'PCOV_VERSION=1.2.3\n', 'expected KEY: "value"'],
         [select(yaml, {SHOPWARE_CLI_VERSION: '$(touch must-not-execute)'}), 'expected KEY: "value"'],
         [select(yaml, {SHOPWARE_CLI_VERSION: 'latest'})],
+        [yaml + 'CORE_REVISION: "main"\n', 'unknown dependency key CORE_REVISION'],
         [yaml + 'PCOV_VERSION: "1.2.3"\n', 'unknown dependency key PCOV_VERSION'],
         [select(yaml, {CHROME_VERSION: '157.0.8103'})],
         [select(yaml, {CHROME_LINUX_X64_SHA256: '1234'})],
@@ -95,7 +91,11 @@ test('Dependabot leaves the runner versions to Core', () => {
 test('the host uses the same Core archive as npm and has no Compose implementation', () => {
     const entry = require('../package-lock.json').packages['node_modules/@magelens/core'];
     assert.equal(entry.version, configured('CORE_VERSION'));
-    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + entry.version);
+    const host = spawnSync('bash', ['-ec', 'source bin/dependencies; load_dependencies dependencies.yaml; printf %s "$CORE_ARCHIVE_URL"'],
+        {cwd: root, encoding: 'utf8'});
+    assert.equal(host.status, 0, host.stderr);
+    assert.equal(entry.resolved, host.stdout);
+    assert.equal(entry.resolved, 'https://codeload.github.com/MageLens/Core/tar.gz/refs/tags/v' + configured('CORE_VERSION'));
     assert.equal(entry.integrity, 'sha512-' + Buffer.from(configured('CORE_SHA512'), 'hex').toString('base64'));
     const copies = spawnSync('git', ['grep', '-nE', '^[[:space:]]*core_[[:alnum:]_]+[(][)]', '--', '.', ':!tests'],
         {cwd: root, encoding: 'utf8'});
@@ -103,23 +103,23 @@ test('the host uses the same Core archive as npm and has no Compose implementati
 });
 
 test('Core download, verification and cache failures stop before Docker and clean up temporary archives', t => {
-    const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'phplens-cache-'));
-    t.after(() => fs.rmSync(cache, {recursive: true, force: true}));
+    const cache = temporaryCheckout(t, 'phplens-cache-');
     const run = command => spawnSync('bash', ['-eu', '-c', command + '; docker() { echo unexpected; }; source bin/common; dc up'],
         {cwd: root, encoding: 'utf8', env: {...process.env, XDG_CACHE_HOME: cache}});
+    require('@magelens/core/coverage-command/v1/contract').seedLoader(cache);
     const cacheDir = path.join(cache, 'magelens/core');
     const failed = run('curl() { return 7; }');
     assert.notEqual(failed.status, 0);
     assert.equal(failed.stdout, '');
     assert.deepEqual(fs.readdirSync(cacheDir), []);
     const download = 'curl() { echo downloaded > "${!#}"; }';
-    const checksumFailure = download + '; openssl() { return 1; }';
+    const checksumFailure = download + '; openssl() { if [[ -n ${CORE_SHA512:-} ]]; then return 1; fi; command openssl "$@"; }';
     const unverified = run(checksumFailure);
     assert.notEqual(unverified.status, 0);
     assert.equal(unverified.stdout, '');
     assert.deepEqual(fs.readdirSync(cacheDir), []);
 
-    const moveFailed = run(download + '; openssl() { echo "$CORE_SHA512"; }; mv() { echo "move failed" >&2; return 1; }');
+    const moveFailed = run(download + '; openssl() { if [[ -n ${CORE_SHA512:-} ]]; then echo "$CORE_SHA512"; else command openssl "$@"; fi; }; mv() { echo "move failed" >&2; return 1; }');
     assert.notEqual(moveFailed.status, 0);
     assert.match(moveFailed.stderr, /move failed/);
     assert.equal(moveFailed.stdout, '');

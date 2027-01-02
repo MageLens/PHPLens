@@ -5,7 +5,8 @@
 
 # Called under the installer's workflow lock, after application readiness.
 source "$(dirname "$0")/common"
-expected_profile="1 $PHPLENS_RUNNER $(coverage_fingerprint)"
+load_compose
+fingerprint="$PHPLENS_RUNNER $(coverage_fingerprint)"
 say "Building PHP coverage and the $PHPLENS_RUNNER browser runner"
 mkdir -p .runtime/template-package
 docker build --build-arg "RUNNER_IMAGE=$RUNNER_IMAGE" --file docker/shopware/runner.Dockerfile \
@@ -15,11 +16,12 @@ coverage_dc build app
 [[ -f .runtime/php-scope.ini ]] || cp docker/shopware/coverage.ini .runtime/php-scope.ini
 dc --profile coverage up -d --wait --wait-timeout 180 runner
 # A named dependency volume survives rebuilds. Synchronize it from this image.
-if [[ "$(cat .runtime/coverage-profile 2>/dev/null || true)" != "$expected_profile" ]]; then
+if [[ "$(cat .runtime/coverage-build 2>/dev/null || true)" != "$fingerprint" ]]; then
     dc exec -T --user root runner rm -f /workspace/node_modules/.magelens-dependencies
 fi
 dc exec -T --user root runner node /opt/magelens/sync-node-modules.cjs
 dc exec -T --user root runner chown -R "$LOCAL_UID:$LOCAL_GID" /workspace/node_modules
 dc exec -T runner node /opt/magelens/browser-smoke.cjs
-printf '%s\n' "$expected_profile" > .runtime/coverage-profile.tmp
-mv .runtime/coverage-profile.tmp .runtime/coverage-profile
+printf '%s\n' "$fingerprint" > .runtime/coverage-build.tmp
+mv .runtime/coverage-build.tmp .runtime/coverage-build
+core_save_profile .runtime/coverage-profile "${1:-application}" "$PHPLENS_RUNNER" managed "$SHOPWARE_CHECKOUT"

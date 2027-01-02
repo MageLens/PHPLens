@@ -128,6 +128,8 @@ Pass a file path relative to `src/`. The command prints source units, block defi
 
 Installation provisions Cypress by default. Select Playwright with `./install.sh --playwright`; reinstalling preserves the saved runner. To select the runner through the environment, for example in CI, set `PHPLENS_RUNNER=cypress` or `PHPLENS_RUNNER=playwright`. The former `MAGELENS_RUNNER` is still read when `PHPLENS_RUNNER` is unset and prints a deprecation notice. After upgrading tooling, rerun installation before collecting coverage.
 
+To change or repair the saved runner, run `./install.sh --runner=cypress` or `./install.sh --runner=playwright` with your original installation options. Installer options take precedence over `PHPLENS_RUNNER`, which takes precedence over the saved runner. During coverage the runner is an assertion. If the saved installation kind or checkout cannot be verified, restore this checkout's verified profile backup first.
+
 ```bash
 ./bin/run-coverage
 ./bin/run-coverage --start
@@ -145,12 +147,12 @@ Application tests default to:
 
 | Runner | Default locations |
 | --- | --- |
-| Cypress | `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
-| Playwright | `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
+| Cypress | `cypress/e2e/**/*.cy.js`, `src/tests/e2e/cypress/**/*.cy.{js,ts}`, `src/custom/plugins/*/tests/e2e/cypress/**/*.cy.{js,ts}` |
+| Playwright | `playwright/e2e/**/*.spec.{js,ts}`, `src/tests/e2e/playwright/**/*.spec.{js,ts}`, `src/custom/plugins/*/tests/e2e/playwright/**/*.spec.{js,ts}` |
 
 `./bin/run-coverage` and both browser configurations use these defaults when `coverage.config.json`, its `tests` section or the selected runner's entry is missing. A runner's entry replaces its defaults. The root `tests/` directory is reserved for PHPLens tooling and is excluded from discovery.
 
-Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage reports the patterns it searched and exits.
+Use checkout-relative paths that stay inside the checkout. Empty lists and invalid patterns are configuration errors. If no specs match, coverage lists the patterns it searched and exits with status 3. Services, Redis, fixtures and the last published report stay unchanged, even with `--start`.
 
 Coverage excludes the specs discovered for both runners. Narrowing a glob from `src/**/*.e2e.js` to `src/assets/**/*.e2e.js` leaves neighboring application files in scope.
 

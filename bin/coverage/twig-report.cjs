@@ -5,9 +5,10 @@
  */
 
 const fs = require('node:fs');
+const {readJson} = require('@magelens/core/shared-coverage/v1/data');
 const {twigEvidence} = require('./twig-evidence.cjs');
 
-const run = JSON.parse(fs.readFileSync('coverage/run.json', 'utf8'));
+const run = readJson('coverage/run.json');
 const {summary} = twigEvidence(run);
 fs.mkdirSync('coverage/twig', {recursive: true});
 fs.writeFileSync('coverage/twig/coverage-summary.json', JSON.stringify(summary, null, 2) + '\n');
